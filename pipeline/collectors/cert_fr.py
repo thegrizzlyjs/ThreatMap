@@ -7,7 +7,7 @@ On ne conserve que le titre, le lien, la date et un **court extrait** : jamais l
 import html
 import re
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import date
 from time import struct_time
 from typing import Any
 
@@ -48,8 +48,9 @@ def parse_feed(content: bytes, kind: str) -> list[dict[str, Any]]:
         link = str(entry.get("link") or "")
         published = entry.get("published_parsed") or entry.get("updated_parsed")
         title = clean_text(str(entry.get("title") or ""))
-        valid_date = isinstance(published, struct_time)
-        if not link.startswith(ALLOWED_HOSTS) or not title or not valid_date:
+        if not isinstance(published, struct_time):
+            continue
+        if not link.startswith(ALLOWED_HOSTS) or not title:
             continue
         description = clean_text(str(entry.get("summary") or ""))
         items.append(
@@ -57,7 +58,7 @@ def parse_feed(content: bytes, kind: str) -> list[dict[str, Any]]:
                 "kind": kind,
                 "title": title[:300],
                 "url": link,
-                "published_at": datetime(*published[:6], tzinfo=UTC).date().isoformat(),
+                "published_at": date(*published[:3]).isoformat(),
                 "excerpt": excerpt(description),
                 "cves": sorted(set(CVE_PATTERN.findall(f"{title} {description}"))),
             }
