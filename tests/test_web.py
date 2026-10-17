@@ -41,3 +41,34 @@ def test_no_external_scripts_or_styles() -> None:
 
 def test_warning_about_claims_is_visible() -> None:
     assert "Revendiqué n'est pas confirmé" in (WEB / "index.html").read_text(encoding="utf-8")
+
+
+def test_map_uses_vendored_maplibre_and_local_contours() -> None:
+    map_js = (WEB / "js" / "map.js").read_text(encoding="utf-8")
+    assert 'from "../vendor/maplibre-gl/maplibre-gl.mjs"' in map_js
+    assert "geo/departements.geojson" in map_js
+    assert not re.search(r"https?://", map_js), "aucune tuile ni clé d'API tierce"
+    for name in ("maplibre-gl.mjs", "maplibre-gl-shared.mjs", "maplibre-gl-worker.mjs"):
+        assert (WEB / "vendor" / "maplibre-gl" / name).is_file()
+
+
+def test_popup_never_injects_html() -> None:
+    assert "innerHTML" not in "".join(
+        p.read_text(encoding="utf-8") for p in (WEB / "js").glob("*.js")
+    )
+
+
+def test_filters_are_reflected_in_shareable_url() -> None:
+    filters = (WEB / "js" / "filters.js").read_text(encoding="utf-8")
+    for param in ('"q"', '"statut"', '"groupe"', '"dep"', '"periode"'):
+        assert param in filters
+    assert "history.replaceState" in filters
+
+
+def test_incident_page_shows_claim_status_sources_and_warning() -> None:
+    tags = parse("incident.html").tags
+    ids = {a.get("id") for _, a in tags}
+    assert {"i-claim", "i-status", "i-sources", "i-dates", "i-warning"} <= ids
+    script = (WEB / "js" / "incident.js").read_text(encoding="utf-8")
+    assert "noopener" in script and "safeUrl" in script
+    assert "droit-de-reponse.html" in (WEB / "incident.html").read_text(encoding="utf-8")
