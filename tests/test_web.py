@@ -63,3 +63,12 @@ def test_filters_are_reflected_in_shareable_url() -> None:
     for param in ('"q"', '"statut"', '"groupe"', '"dep"', '"periode"'):
         assert param in filters
     assert "history.replaceState" in filters
+
+
+def test_incident_page_shows_claim_status_sources_and_warning() -> None:
+    tags = parse("incident.html").tags
+    ids = {a.get("id") for _, a in tags}
+    assert {"i-claim", "i-status", "i-sources", "i-dates", "i-warning"} <= ids
+    script = (WEB / "js" / "incident.js").read_text(encoding="utf-8")
+    assert "noopener" in script and "safeUrl" in script
+    assert "droit-de-reponse.html" in (WEB / "incident.html").read_text(encoding="utf-8")

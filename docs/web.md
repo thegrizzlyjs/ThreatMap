@@ -43,3 +43,18 @@ python3 -m http.server -d web 8000
   une vue filtrée se partage en copiant l'adresse.
 - La carte et la coloration des départements se recalculent sur la sélection.
 - Un clic dans la liste centre la carte sur l'incident, ou ouvre sa fiche s'il n'est pas localisé.
+
+## Fiche incident (T14)
+
+`incident.html?id=<id>` affiche :
+
+- le libellé de revendication en évidence (« Revendiqué par X ») et un badge de statut ;
+- un avertissement qui rappelle la règle et explique le statut ;
+- la chronologie (première revendication, dernière source) ;
+- le rattachement (SIREN lié à l'Annuaire des entreprises, commune avec la mention « centre de la
+  commune », département, secteur déclaré et section NAF) ;
+- la liste datée des sources ;
+- un lien vers la procédure de droit de réponse.
+
+Seules les URL http(s) deviennent des liens (`rel="noopener noreferrer nofollow"`). La page n'est
+pas indexée (`noindex`).
