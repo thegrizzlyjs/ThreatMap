@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Méthodologie — CyberCarte FR</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/theme.js"></script>
+</head>
+<body class="page">
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="CyberCarte FR, accueil">CyberCarte <span>FR</span></a>
+    <nav aria-label="Navigation principale">
+      <ul>
+        <li><a href="./">Carte</a></li>
+        <li><a href="about.html">À propos</a></li>
+        <li><a href="methodologie.html" aria-current="page">Méthodologie</a></li>
+      </ul>
+    </nav>
+    <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
+      <span class="visually-hidden">Activer le thème sombre</span><span aria-hidden="true">◐</span>
+    </button>
+  </header>
+  <main id="contenu" class="content prose">
+    <h1>Méthodologie et limites</h1>
+    <h2>Chaîne de traitement</h2>
+    <ol>
+      <li><strong>Collecte</strong> automatisée des sources validées dans <code>SOURCES.md</code>,
+        avec délai entre requêtes et archivage de la réponse brute (empreinte SHA-256).</li>
+      <li><strong>Normalisation</strong> : seuls des champs publics sont conservés (victime,
+        groupe, date, secteur déclaré, site web, liens). Captures d'écran, descriptions, liens
+        .onion, montants et volumes de données sont écartés.</li>
+      <li><strong>Déduplication</strong> : deux revendications visant la même organisation (même
+        domaine ou même nom normalisé) à moins de 30 jours d'écart forment un seul incident, avec
+        plusieurs sources.</li>
+      <li><strong>Rattachement</strong> à une entreprise via l'API Recherche d'entreprises :
+        accepté seulement si la correspondance est exacte, unique et concerne une personne morale
+        active. En cas de doute, l'incident reste non rattaché et non localisé.</li>
+      <li><strong>Géolocalisation</strong> au centre de la commune du siège, via la Géoplateforme
+        (IGN).</li>
+      <li><strong>Export</strong> statique validé par des schémas JSON, puis publication.</li>
+    </ol>
+    <h2>Niveaux de confiance du rattachement</h2>
+    <ul>
+      <li>Nom exact : 0,9</li>
+      <li>Domaine correspondant au nom : 0,8</li>
+      <li>Sigle exact : 0,7, sous le seuil de publication (0,8), donc non rattaché</li>
+    </ul>
+    <h2>Limites</h2>
+    <ul>
+      <li>Les groupes criminels mentent, exagèrent ou recyclent d'anciennes fuites : une
+        revendication n'est pas une preuve.</li>
+      <li>La couverture dépend des sources : de nombreuses attaques ne sont jamais revendiquées ni
+        rendues publiques. La carte n'est pas un recensement exhaustif.</li>
+      <li>Le siège social n'est pas forcément le site touché.</li>
+      <li>Le rattachement automatique peut se tromper malgré les précautions. Signalez toute
+        erreur via la <a href="droit-de-reponse.html">procédure de rectification</a>.</li>
+      <li>La coloration des départements est relative au département le plus touché : elle n'est
+        pas rapportée au nombre d'organisations présentes.</li>
+    </ul>
+    <h2>Attributions</h2>
+    <p>Source : Ransomware.live · Source : CERT-FR (ANSSI), Licence Ouverte 2.0 · CISA Known
+      Exploited Vulnerabilities Catalog (CC0 1.0) · Recherche d'entreprises (DINUM) ·
+      Géoplateforme (IGN) · Contours administratifs Etalab, © contributeurs OpenStreetMap (ODbL)
+      · MapLibre GL JS (BSD-3-Clause).</p>
+  </main>
+  <footer class="site-footer">
+    <p>Sources : Ransomware.live · CERT-FR (ANSSI, Licence Ouverte 2.0) · CISA KEV (CC0) ·
+      Recherche d'entreprises (DINUM) · Géoplateforme (IGN) · Contours Etalab (ODbL)</p>
+    <ul>
+      <li><a href="mentions-legales.html">Mentions légales</a></li>
+      <li><a href="droit-de-reponse.html">Droit de réponse et retrait</a></li>
+      <li><a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a></li>
+    </ul>
+  </footer>
+  <script type="module" src="js/app-theme.js"></script>
+</body>
+</html>

@@ -72,3 +72,21 @@ def test_incident_page_shows_claim_status_sources_and_warning() -> None:
     script = (WEB / "js" / "incident.js").read_text(encoding="utf-8")
     assert "noopener" in script and "safeUrl" in script
     assert "droit-de-reponse.html" in (WEB / "incident.html").read_text(encoding="utf-8")
+
+
+def test_trust_pages_exist_and_legal_drafts_are_flagged() -> None:
+    for page in ("about.html", "methodologie.html", "mentions-legales.html",
+                 "droit-de-reponse.html"):
+        tags = parse(page).tags
+        assert ("html", {"lang": "fr"}) in tags
+        assert any(t == "main" for t, _ in tags)
+    for page in ("mentions-legales.html", "droit-de-reponse.html"):
+        assert "Brouillon à valider" in (WEB / page).read_text(encoding="utf-8")
+
+
+def test_all_internal_links_resolve() -> None:
+    for page in WEB.glob("*.html"):
+        for tag, attrs in parse(page.name).tags:
+            href = attrs.get("href") if tag == "a" else None
+            if href and not re.match(r"^(https?:|#|\./?$)", href):
+                assert (WEB / href.split("?")[0]).is_file(), f"{page.name} -> {href}"
