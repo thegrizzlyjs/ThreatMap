@@ -54,6 +54,7 @@
     },
     "ExportSource": {
       "additionalProperties": false,
+      "description": "Source d'information rattachée à un incident dans l'export.",
       "properties": {
         "name": {
           "title": "Name",
@@ -87,6 +88,7 @@
     },
     "IncidentProperties": {
       "additionalProperties": false,
+      "description": "Propriétés GeoJSON associées à un incident publié.",
       "properties": {
         "id": {
           "title": "Id",
@@ -319,6 +321,7 @@
     }
   },
   "additionalProperties": false,
+  "description": "Flux complet des actualités et alertes cyber (feed.json).",
   "properties": {
     "generated_at": {
       "format": "date-time",

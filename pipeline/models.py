@@ -1,55 +1,220 @@
+"""Modèles de données du domaine (incidents, vulnérabilités, avis de sécurité)."""
+
+# Type de date standard Python
 from datetime import date
+
+# Énumération sous forme de chaîne de caractères
+from enum import StrEnum
+
+# Type Literal pour restreindre les valeurs possibles à un ensemble fixe
 from typing import Literal
 
+# Classes et validateurs Pydantic pour la modélisation et validation des données
 from pydantic import BaseModel, Field, HttpUrl
 
+# Statut de vérification d'un incident cyber
 VerificationStatus = Literal["claimed", "corroborated", "confirmed", "denied"]
 
 
+class ThreatType(StrEnum):
+    """Types de menaces ou d'attaques cybernétiques."""
+
+    # Attaque par rançongiciel avec chiffrement et/ou extorsion
+    RANSOMWARE = "ransomware"
+    # Fuite ou publication non autorisée de données sensibles
+    DATA_LEAK = "data_leak"
+    # Attaque par déni de service distribué
+    DDOS = "ddos"
+    # Campagne d'hameçonnage ou d'ingénierie sociale
+    PHISHING = "phishing"
+    # Logiciel voleur d'identifiants et de secrets
+    INFOSTEALER = "infostealer"
+    # Exploitation de vulnérabilité logicielle ou matérielle
+    VULNERABILITY = "vulnerability"
+    # Défiguration de site web ou altération visuelle
+    DEFACEMENT = "defacement"
+    # Intrusion ou anomalie au niveau du réseau
+    NETWORK = "network"
+    # Infection par logiciel malveillant générique
+    MALWARE = "malware"
+    # Incident ou alerte d'origine officielle
+    OFFICIAL = "official"
+
+
+class SourceType(StrEnum):
+    """Catégories de sources d'information sur les menaces."""
+
+    # Site de fuite opéré par un groupe cybercriminel
+    LEAK_SITE = "leak_site"
+    # Canal ou groupe Telegram public
+    TELEGRAM = "telegram"
+    # Forum de discussion ou communauté en ligne
+    FORUM = "forum"
+    # Article ou dépêche de presse généraliste ou spécialisée
+    PRESS = "press"
+    # Autorité cyber officielle (ex: ANSSI, CERT-FR, CISA)
+    OFFICIAL_AUTHORITY = "official_authority"
+    # Communication officielle de l'organisation victime
+    ORGANIZATION = "organization"
+    # Flux technique ou d'indicateurs de compromission
+    TECHNICAL_FEED = "technical_feed"
+    # Agrégateur tiers de revendications d'attaques
+    CLAIM_AGGREGATOR = "claim_aggregator"
+
+
+class GeoLocation(BaseModel):
+    """Informations de géolocalisation d'une organisation victime."""
+
+    # Nom de la commune ou ville
+    city: str | None = None
+    # Code postal à 5 chiffres
+    postal_code: str | None = None
+    # Code départemental français (ex: 75, 2A, 974)
+    department_code: str | None = None
+    # Code région administrative française
+    region_code: str | None = None
+    # Latitude géographique en degrés décimaux
+    latitude: float | None = None
+    # Longitude géographique en degrés décimaux
+    longitude: float | None = None
+
+
+class AttackerClaim(BaseModel):
+    """Revendication émise par un groupe attaquant."""
+
+    # Nom du groupe ou acteur malveillant
+    group_name: str
+    # Date à laquelle la revendication a été publiée
+    claim_date: date
+    # Volume de données annoncé par l'attaquant
+    claimed_data_volume: str | None = None
+    # Résumé court de la revendication
+    summary: str | None = None
+
+
+class VictimStatement(BaseModel):
+    """Déclaration ou communication publique de la victime."""
+
+    # Date de publication du communiqué
+    published_at: date
+    # Type de canal ou d'émetteur de la déclaration
+    source_type: str = "organization"
+    # Résumé du communiqué officiel
+    statement_summary: str | None = None
+    # Indique si un impact opérationnel a été reconnu
+    impact_acknowledged: bool | None = None
+    # Indique si une fuite de données a été confirmée par la victime
+    data_leak_confirmed: bool | None = None
+
+
+class TechnicalSignal(BaseModel):
+    """Signal technique corroborant un incident."""
+
+    # Type de signal technique observé
+    signal_type: str
+    # Date de détection du signal
+    detected_at: date
+    # Identifiant CVE associé si applicable
+    cve_id: str | None = None
+    # Flux source ayant rapporté le signal
+    source_feed: str | None = None
+
+
 class IncidentSource(BaseModel):
+    """Référence vers une source documentant un incident."""
+
+    # URL publique vers la source
     url: HttpUrl
-    type: str
+    # Type ou catégorie de la source
+    type: str | SourceType
+    # Date de publication ou de collecte de l'information
     date: date
 
 
 class Incident(BaseModel):
+    """Représentation consolidée d'un incident de sécurité."""
+
+    # Identifiant unique de l'incident
     id: str
+    # Nom de l'organisation ou de l'entité ciblée
     organization: str
+    # Domaine internet principal de la victime
     domain: str | None = None
+    # Numéro SIREN de l'entreprise ou administration
     siren: str | None = None
+    # Secteur d'activité économique
     sector: str | None = None
-    threat_type: str
-    group: str
+    # Catégorie de menace principale
+    threat_type: str | ThreatType
+    # Nom du groupe présumé responsable
+    group: str = "Inconnu"
+    # Date de la première revendication connue
     first_claim_date: date
-    verification_status: VerificationStatus
-    sources: list[IncidentSource]
+    # Statut de vérification de l'incident
+    verification_status: VerificationStatus = "claimed"
+    # Liste des sources corroborant l'incident
+    sources: list[IncidentSource] = Field(default_factory=list)
+    # Score de corroboration calculé entre 0 et 100
     corroboration_score: int | None = Field(default=None, ge=0, le=100)
+    # Données géographiques associées à la victime
+    location: GeoLocation | None = None
+    # Liste des revendications d'attaquants enregistrées
+    attacker_claims: list[AttackerClaim] = Field(default_factory=list)
+    # Liste des prises de parole de la victime
+    victim_statements: list[VictimStatement] = Field(default_factory=list)
+    # Signaux techniques associés à l'incident
+    technical_signals: list[TechnicalSignal] = Field(default_factory=list)
+
+    @property
+    def display_attribution(self) -> str:
+        """Formate le libellé d'attribution selon les règles de transparence."""
+        # Retourne une mention explicite 'claimed by' avec le statut
+        return f"claimed by {self.group} [status: {self.verification_status}]"
 
 
 class Vulnerability(BaseModel):
     """Vulnérabilité activement exploitée. Jamais rattachée à un lieu."""
 
+    # Identifiant CVE normalisé
     cve_id: str = Field(pattern=r"^CVE-\d{4}-\d{4,}$")
+    # Nom de l'éditeur ou du projet logiciel
     vendor_project: str
+    # Nom du produit affecté
     product: str
+    # Intitulé ou désignation courte de la vulnérabilité
     name: str
+    # Description synthétique de la faille
     short_description: str
+    # Mesure ou action corrective requise
     required_action: str
+    # Date d'ajout au catalogue de suivi
     date_added: date
+    # Date limite recommandée pour appliquer le correctif
     due_date: date | None = None
+    # Indique si l'exploitation est avérée dans des rançongiciels
     known_ransomware_use: bool
+    # Identifiants CWE associés aux faiblesses sous-jacentes
     cwes: list[str] = Field(default_factory=list)
+    # Nom de la source ayant catalogué la vulnérabilité
     source_name: str
+    # URL de référence sur la source
     source_url: HttpUrl
 
 
 class Advisory(BaseModel):
     """Publication d'une autorité : jamais le texte intégral, seulement un court extrait."""
 
+    # Nom de l'autorité ou source émettrice
     source_name: str
+    # Type d'avis ou de publication
     kind: str
+    # Titre de l'avis de sécurité
     title: str = Field(max_length=300)
+    # Lien officiel vers l'avis complet
     url: HttpUrl
+    # Date de publication initiale
     published_at: date
+    # Extrait court du résumé de l'avis
     excerpt: str = Field(max_length=300)
+    # Liste des identifiants CVE mentionnés
     cves: list[str] = Field(default_factory=list)

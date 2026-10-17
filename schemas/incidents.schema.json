@@ -2,6 +2,7 @@
   "$defs": {
     "ExportSource": {
       "additionalProperties": false,
+      "description": "Source d'information rattachée à un incident dans l'export.",
       "properties": {
         "name": {
           "title": "Name",
@@ -35,6 +36,7 @@
     },
     "IncidentFeature": {
       "additionalProperties": false,
+      "description": "Entité GeoJSON (Feature) représentant un incident.",
       "properties": {
         "type": {
           "const": "Feature",
@@ -68,6 +70,7 @@
     },
     "IncidentProperties": {
       "additionalProperties": false,
+      "description": "Propriétés GeoJSON associées à un incident publié.",
       "properties": {
         "id": {
           "title": "Id",
@@ -216,6 +219,7 @@
     },
     "PointGeometry": {
       "additionalProperties": false,
+      "description": "Géométrie GeoJSON de type Point pour une commune.",
       "properties": {
         "type": {
           "const": "Point",
@@ -249,6 +253,7 @@
     }
   },
   "additionalProperties": false,
+  "description": "Collection GeoJSON complète d'incidents (incidents.geojson).",
   "properties": {
     "type": {
       "const": "FeatureCollection",

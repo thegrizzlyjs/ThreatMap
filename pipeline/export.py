@@ -4,11 +4,19 @@ Seules des métadonnées publiques sont exportées : aucun contenu brut de sourc
 personnelle, et des coordonnées au niveau de la commune uniquement.
 """
 
+# Sérialisation JSON
 import json
+
+# Compteur d'éléments pour les agrégats statistiques
 from collections import Counter
+
+# Gestion des dates et horodatages UTC
 from datetime import UTC, datetime
+
+# Manipulation des chemins de fichiers
 from pathlib import Path
 
+# Modèles et constantes d'exportation
 from pipeline.export_models import (
     ATTRIBUTION,
     DISCLAIMER,
@@ -23,19 +31,31 @@ from pipeline.export_models import (
     SourceFreshness,
     Stats,
 )
+
+# Couche d'accès aux données
 from pipeline.storage import Repository
 
-FEED_LIMIT = 200
-SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schemas"
+# Limite du nombre d'éléments inclus dans feed.json
+FEED_LIMIT: int = 200
+# Répertoire où sont enregistrés les schémas JSON
+SCHEMA_DIR: Path = Path(__file__).resolve().parent.parent / "schemas"
 
 
 def build_features(repo: Repository) -> list[IncidentFeature]:
-    features = []
+    """Construit la liste des entités GeoJSON à partir des incidents stockés."""
+    # Liste des features GeoJSON
+    features: list[IncidentFeature] = []
+    # Parcourt tous les incidents en base
     for incident in repo.list_incidents():
+        # Récupère l'organisation rattachée si existante
         org = repo.get_organization(incident.organization_id) if incident.organization_id else None
-        located = org is not None and org.latitude is not None and org.longitude is not None
-        group = incident.group_name
-        claim = f"Revendiqué par {group}" if group else "Revendication d'origine inconnue"
+        # Indique si l'incident est géolocalisable au niveau de la commune
+        located: bool = org is not None and org.latitude is not None and org.longitude is not None
+        # Groupe d'attaquants
+        group: str | None = incident.group_name
+        # Libellé de revendication
+        claim: str = f"Revendiqué par {group}" if group else "Revendication d'origine inconnue"
+        # Construit les propriétés de l'incident
         properties = IncidentProperties(
             id=incident.id,
             organization=org.name if org else incident.victim_name,
@@ -60,29 +80,41 @@ def build_features(repo: Repository) -> list[IncidentFeature]:
                 for s in repo.list_incident_sources(incident.id)
             ],
         )
-        geometry = None
+        # Géométrie GeoJSON initiale à None
+        geometry: PointGeometry | None = None
+        # Associe les coordonnées si l'incident est localisé
         if located and org and org.latitude is not None and org.longitude is not None:
-            coords = (round(org.longitude, 4), round(org.latitude, 4))
+            coords: tuple[float, float] = (round(org.longitude, 4), round(org.latitude, 4))
             geometry = PointGeometry(type="Point", coordinates=coords)
+        # Ajoute l'entité à la liste
         features.append(IncidentFeature(type="Feature", geometry=geometry, properties=properties))
+    # Retourne l'ensemble des entités GeoJSON
     return features
 
 
 def build_exports(repo: Repository, now: datetime | None = None) -> dict[str, str]:
+    """Génère le contenu JSON textuel des trois exports publics."""
+    # Date et heure de génération
     now = now or datetime.now(UTC)
-    features = build_features(repo)
-    incidents = [f.properties for f in features]
+    # Construit la liste des features
+    features: list[IncidentFeature] = build_features(repo)
+    # Extrait la liste des propriétés d'incidents
+    incidents: list[IncidentProperties] = [f.properties for f in features]
+    # Récupère les vulnérabilités et avis de sécurité
     vulnerabilities = repo.list_vulnerabilities()
     advisories = repo.list_advisories()
+    # Instancie le modèle GeoJSON
     collection = IncidentCollection(
         type="FeatureCollection", generated_at=now, disclaimer=DISCLAIMER,
         attribution=ATTRIBUTION, features=features,
     )
+    # Instancie le flux feed.json
     feed = Feed(
         generated_at=now, disclaimer=DISCLAIMER, attribution=ATTRIBUTION,
         incidents=incidents[:FEED_LIMIT], vulnerabilities=vulnerabilities[:FEED_LIMIT],
         advisories=advisories[:FEED_LIMIT],
     )
+    # Instancie les statistiques stats.json
     stats = Stats(
         generated_at=now,
         incidents_total=len(incidents),
@@ -97,12 +129,17 @@ def build_exports(repo: Repository, now: datetime | None = None) -> dict[str, st
         advisories_total=len(advisories),
         sources=freshness(repo),
     )
+    # Regroupe les modèles instanciés
     models = {"incidents.geojson": collection, "feed.json": feed, "stats.json": stats}
+    # Sérialise chaque modèle en JSON indenté
     return {name: model.model_dump_json(indent=2) for name, model in models.items()}
 
 
 def freshness(repo: Repository) -> list[SourceFreshness]:
+    """Calcule l'état de fraîcheur et le dernier statut de chaque collecteur."""
+    # Dictionnaire des états par source
     result: dict[str, SourceFreshness] = {}
+    # Parcourt les exécutions triées par date de début
     for run in sorted(repo.list_collector_runs(), key=lambda r: r.started_at):
         previous = result.get(run.source)
         last_success = previous.last_success if previous else None
@@ -111,27 +148,37 @@ def freshness(repo: Repository) -> list[SourceFreshness]:
         result[run.source] = SourceFreshness(
             source=run.source, last_success=last_success, last_status=run.status
         )
+    # Retourne la liste des fraîcheurs
     return list(result.values())
 
 
 def write_exports(repo: Repository, out_dir: Path) -> list[Path]:
+    """Génère, écrit sur disque et valide l'ensemble des fichiers d'export."""
+    # Crée le dossier de destination si nécessaire
     out_dir.mkdir(parents=True, exist_ok=True)
-    written = []
+    # Liste des chemins de fichiers écrits
+    written: list[Path] = []
+    # Écrit chaque fichier d'export
     for name, content in build_exports(repo).items():
-        path = out_dir / name
+        path: Path = out_dir / name
         path.write_text(content + "\n", encoding="utf-8")
         written.append(path)
+    # Valide la conformité des exports produits
     validate_exports(out_dir)
+    # Retourne la liste des fichiers créés
     return written
 
 
 def validate_exports(out_dir: Path) -> None:
     """Lève une erreur si un fichier manque ou ne respecte pas son contrat."""
+    # Valide chaque fichier par rapport à son modèle Pydantic
     for name, model in EXPORTS.items():
         model.model_validate_json((out_dir / name).read_text(encoding="utf-8"))
 
 
 def schemas() -> dict[str, str]:
+    """Génère les schémas JSON Schema pour chaque contrat d'export."""
+    # Génère les schémas JSON au format texte indenté
     return {
         name.split(".")[0] + ".schema.json": json.dumps(
             model.model_json_schema(), indent=2, ensure_ascii=False
@@ -141,6 +188,9 @@ def schemas() -> dict[str, str]:
 
 
 def write_schemas(directory: Path = SCHEMA_DIR) -> None:
+    """Écrit les schémas JSON Schema dans le dossier cible."""
+    # Crée le dossier de destination
     directory.mkdir(exist_ok=True)
+    # Écrit chaque fichier de schéma
     for name, content in schemas().items():
         (directory / name).write_text(content, encoding="utf-8")
