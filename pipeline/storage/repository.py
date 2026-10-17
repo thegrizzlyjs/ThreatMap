@@ -137,17 +137,18 @@ class Repository:
         group_name: str | None = None,
         organization_id: int | None = None,
         corroboration_score: int | None = None,
+        claimed_sector: str | None = None,
     ) -> str:
         now = utc_now()
         self.conn.execute(
             "INSERT INTO incidents (id, organization_id, victim_name, normalized_name, domain, "
             "threat_type, group_name, first_claim_date, verification_status, "
-            "corroboration_score, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "corroboration_score, claimed_sector, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 incident_id, organization_id, victim_name, normalized_name, domain,
                 threat_type, group_name, first_claim_date, verification_status,
-                corroboration_score, now, now,
+                corroboration_score, claimed_sector, now, now,
             ),
         )
         return incident_id
@@ -188,7 +189,7 @@ class Repository:
     def update_incident(self, incident_id: str, **fields: Any) -> None:
         allowed = {
             "organization_id", "victim_name", "domain", "group_name", "first_claim_date",
-            "verification_status", "corroboration_score",
+            "verification_status", "corroboration_score", "claimed_sector",
         }
         unknown = set(fields) - allowed
         if unknown:
@@ -327,7 +328,8 @@ _ORG_COLUMNS = (
 _RAW_COLUMNS = "id, source, external_id, payload, payload_sha256, collected_at, processed_at"
 _INCIDENT_COLUMNS = (
     "id, organization_id, victim_name, normalized_name, domain, threat_type, group_name, "
-    "first_claim_date, verification_status, corroboration_score, created_at, updated_at"
+    "first_claim_date, verification_status, corroboration_score, claimed_sector, created_at, "
+    "updated_at"
 )
 
 

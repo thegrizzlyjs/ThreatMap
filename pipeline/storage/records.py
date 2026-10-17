@@ -44,6 +44,7 @@ class IncidentRecord:
     first_claim_date: str
     verification_status: str
     corroboration_score: int | None
+    claimed_sector: str | None
     created_at: str
     updated_at: str
 
