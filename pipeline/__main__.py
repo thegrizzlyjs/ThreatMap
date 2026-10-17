@@ -4,7 +4,9 @@ import argparse
 import logging
 import sys
 
+from pipeline.advisories import build_advisories
 from pipeline.collectors.base import Collector
+from pipeline.collectors.cert_fr import CertFrCollector
 from pipeline.collectors.cisa_kev import CisaKevCollector
 from pipeline.collectors.http import Fetcher
 from pipeline.collectors.ransomware_live import RansomwareLiveCollector
@@ -19,7 +21,11 @@ from pipeline.vulnerabilities import build_vulnerabilities
 
 
 def build_collectors(settings: Settings) -> list[Collector]:
-    return [RansomwareLiveCollector(settings), CisaKevCollector(settings)]
+    return [
+        RansomwareLiveCollector(settings),
+        CisaKevCollector(settings),
+        CertFrCollector(settings),
+    ]
 
 
 def open_repo(settings: Settings) -> Repository:
@@ -70,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             report = build_incidents(repo, resolver)
         print(f"Incidents : {report}")
         print(f"Vulnérabilités KEV mises à jour : {build_vulnerabilities(repo)}")
+        print(f"Publications CERT-FR mises à jour : {build_advisories(repo)}")
         return 0
     return 1
 

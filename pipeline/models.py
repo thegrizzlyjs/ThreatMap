@@ -41,3 +41,15 @@ class Vulnerability(BaseModel):
     cwes: list[str] = Field(default_factory=list)
     source_name: str
     source_url: HttpUrl
+
+
+class Advisory(BaseModel):
+    """Publication d'une autorité : jamais le texte intégral, seulement un court extrait."""
+
+    source_name: str
+    kind: str
+    title: str = Field(max_length=300)
+    url: HttpUrl
+    published_at: date
+    excerpt: str = Field(max_length=300)
+    cves: list[str] = Field(default_factory=list)

@@ -9,7 +9,7 @@ import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
-from pipeline.models import Vulnerability
+from pipeline.models import Advisory, Vulnerability
 from pipeline.storage.records import (
     CollectorRunRecord,
     IncidentRecord,
@@ -357,6 +357,32 @@ class Repository:
                 {**dict(row), "cwes": json.loads(row["cwes"]),
                  "known_ransomware_use": bool(row["known_ransomware_use"])}
             )
+            for row in rows
+        ]
+
+    # Publications d'autorités ------------------------------------------
+
+    def upsert_advisory(self, advisory: Advisory) -> None:
+        a = advisory
+        self.conn.execute(
+            "INSERT INTO advisories (url, source_name, kind, title, published_at, excerpt, cves, "
+            "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (url) DO UPDATE SET title = excluded.title, "
+            "published_at = excluded.published_at, excerpt = excluded.excerpt, "
+            "cves = excluded.cves, updated_at = excluded.updated_at",
+            (
+                str(a.url), a.source_name, a.kind, a.title, a.published_at.isoformat(),
+                a.excerpt, json.dumps(a.cves), utc_now(),
+            ),
+        )
+
+    def list_advisories(self) -> list[Advisory]:
+        rows = self.conn.execute(
+            "SELECT url, source_name, kind, title, published_at, excerpt, cves "
+            "FROM advisories ORDER BY published_at DESC, url"
+        ).fetchall()
+        return [
+            Advisory.model_validate({**dict(row), "cves": json.loads(row["cves"])})
             for row in rows
         ]
 
