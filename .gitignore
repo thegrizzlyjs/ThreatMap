@@ -27,3 +27,6 @@ data/cache/
 # Systèmes
 .DS_Store
 Thumbs.db
+
+# Exports statiques générés (publiés par la CI, jamais commités)
+web/data/

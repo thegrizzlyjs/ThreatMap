@@ -12,6 +12,7 @@ DEFAULT_USER_AGENT = "CyberCarteFR/0.1 (+https://github.com/thegrizzlyjs/ThreatM
 class Settings:
     db_path: str = "data/cybercarte.sqlite3"
     raw_dir: Path = Path("data/raw")
+    export_dir: Path = Path("web/data")
     sources_file: Path = Path("SOURCES.md")
     request_delay: float = 1.0
     max_retries: int = 3
@@ -27,6 +28,7 @@ class Settings:
         return cls(
             db_path=env.get("CYBERCARTE_DB_PATH", cls.db_path),
             raw_dir=Path(env.get("CYBERCARTE_RAW_DIR", str(cls.raw_dir))),
+            export_dir=Path(env.get("CYBERCARTE_EXPORT_DIR", str(cls.export_dir))),
             sources_file=Path(env.get("CYBERCARTE_SOURCES_FILE", str(cls.sources_file))),
             request_delay=float(env.get("CYBERCARTE_REQUEST_DELAY", cls.request_delay)),
             max_retries=int(env.get("CYBERCARTE_MAX_RETRIES", cls.max_retries)),

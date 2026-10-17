@@ -15,6 +15,7 @@ from pipeline.config import Settings
 from pipeline.enrichment.companies import CompanyDirectory
 from pipeline.enrichment.geocoding import CommuneGeocoder
 from pipeline.enrichment.resolver import OrganizationResolver
+from pipeline.export import validate_exports, write_exports, write_schemas
 from pipeline.incidents import build_incidents
 from pipeline.storage import Repository, connect, migrate
 from pipeline.vulnerabilities import build_vulnerabilities
@@ -42,6 +43,9 @@ def main(argv: list[str] | None = None) -> int:
     collect.add_argument("sources", nargs="*", help="Noms de sources (par défaut : toutes)")
     build = commands.add_parser("build-incidents", help="Crée les incidents à partir du brut")
     build.add_argument("--no-resolve", action="store_true", help="Sans rattachement Sirene")
+    export = commands.add_parser("export", help="Écrit et valide les exports statiques")
+    export.add_argument("--schemas", action="store_true", help="Régénère aussi schemas/")
+    commands.add_parser("validate-export", help="Valide les exports existants")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -77,6 +81,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Incidents : {report}")
         print(f"Vulnérabilités KEV mises à jour : {build_vulnerabilities(repo)}")
         print(f"Publications CERT-FR mises à jour : {build_advisories(repo)}")
+        return 0
+
+    if args.command == "export":
+        if args.schemas:
+            write_schemas()
+        for path in write_exports(open_repo(settings), settings.export_dir):
+            print(f"Écrit : {path}")
+        return 0
+
+    if args.command == "validate-export":
+        validate_exports(settings.export_dir)
+        print("Exports valides")
         return 0
     return 1
 
