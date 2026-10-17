@@ -58,3 +58,10 @@ python3 -m http.server -d web 8000
 
 Seules les URL http(s) deviennent des liens (`rel="noopener noreferrer nofollow"`). La page n'est
 pas indexée (`noindex`).
+
+## Pages de confiance (T15)
+
+`about.html`, `methodologie.html`, `mentions-legales.html` et `droit-de-reponse.html`. Les mentions
+légales et la procédure de droit de réponse sont des **brouillons**, signalés sur la page même.
+Les champs « À COMPLÉTER » (éditeur, contact, licence) doivent être renseignés et le texte relu
+juridiquement avant toute publication.
