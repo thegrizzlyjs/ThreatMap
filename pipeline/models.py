@@ -15,9 +15,9 @@ class IncidentSource(BaseModel):
 class Incident(BaseModel):
     id: str
     organization: str
-    domain: str
+    domain: str | None = None
     siren: str | None = None
-    sector: str
+    sector: str | None = None
     threat_type: str
     group: str
     first_claim_date: date
