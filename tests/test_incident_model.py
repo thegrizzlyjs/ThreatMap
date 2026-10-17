@@ -2,7 +2,7 @@ from datetime import date
 
 from pipeline.models import Incident, IncidentSource
 
-
+# Test that the Incident model accepts a valid payload
 def test_incident_model_accepts_valid_payload() -> None:
     incident = Incident(
         id="inc-001",
