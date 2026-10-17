@@ -1,6 +1,7 @@
 """Connexion SQLite et migrations versionnées."""
 
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
@@ -50,8 +51,8 @@ def migrate(conn: sqlite3.Connection) -> list[int]:
                 conn.execute(statement)
             conn.execute(
                 "INSERT INTO schema_migrations (version, name, applied_at) "
-                "VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
-                (number, path.name),
+                "VALUES (?, ?, ?)",
+                (number, path.name, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")),
             )
             conn.execute("COMMIT")
         except Exception:
