@@ -56,3 +56,10 @@ def test_popup_never_injects_html() -> None:
     assert "innerHTML" not in "".join(
         p.read_text(encoding="utf-8") for p in (WEB / "js").glob("*.js")
     )
+
+
+def test_filters_are_reflected_in_shareable_url() -> None:
+    filters = (WEB / "js" / "filters.js").read_text(encoding="utf-8")
+    for param in ('"q"', '"statut"', '"groupe"', '"dep"', '"periode"'):
+        assert param in filters
+    assert "history.replaceState" in filters

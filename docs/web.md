@@ -33,3 +33,13 @@ python3 -m http.server -d web 8000
   Elles sont signalées par un fichier `DEMO` et ne doivent jamais être publiées.
 - Performance mesurée en local (Chrome sans GPU, rendu WebGL logiciel) : avec 1 000 incidents,
   données chargées et affichées en ~0,5 s.
+
+## Flux, filtres et recherche (T13)
+
+- La sidebar propose une recherche plein texte, insensible aux accents (organisation, groupe,
+  commune, secteur), et des filtres par statut, groupe, département et période. Elle liste les
+  100 incidents les plus récents.
+- L'état des filtres est porté par l'URL (`?q=&statut=claimed,confirmed&groupe=&dep=69&periode=90`) :
+  une vue filtrée se partage en copiant l'adresse.
+- La carte et la coloration des départements se recalculent sur la sélection.
+- Un clic dans la liste centre la carte sur l'incident, ou ouvre sa fiche s'il n'est pas localisé.

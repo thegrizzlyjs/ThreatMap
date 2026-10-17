@@ -158,6 +158,11 @@ export function createMap(container, { onSelect } = {}) {
       map.setLayoutProperty("clusters", "visibility", visible ? "none" : "visible");
       map.setLayoutProperty("points", "visibility", visible ? "none" : "visible");
     },
+    focus(feature) {
+      map.flyTo({ center: feature.geometry.coordinates, zoom: Math.max(map.getZoom(), 10) });
+      new maplibregl.Popup({ maxWidth: "280px" }).setLngLat(feature.geometry.coordinates)
+        .setDOMContent(popupContent(feature.properties)).addTo(map);
+    },
     showTerritory(key) {
       map.fitBounds(TERRITORIES[key].bounds, { padding: 20, duration: 0 });
     },

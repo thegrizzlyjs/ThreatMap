@@ -108,3 +108,23 @@ a { color: var(--accent); }
 .maplibregl-popup-content { background: var(--surface); color: var(--text); }
 .maplibregl-popup-tip { border-top-color: var(--surface) !important; border-bottom-color: var(--surface) !important; }
 @media (max-width: 800px) { .legend { display: none; } }
+
+.filters { display: grid; gap: .6rem; margin-bottom: .75rem; }
+.field { display: grid; gap: .2rem; }
+.field label, .filters legend { font-size: .8rem; font-weight: 600; color: var(--muted); }
+.filters input[type=search], .filters select, .filters button {
+  min-height: 36px; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg); color: var(--text); font: inherit;
+}
+.filters fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 0; padding: .4rem .6rem; display: grid; gap: .2rem; }
+.filters .check { display: flex; align-items: center; gap: .3rem; font-size: .9rem; }
+.filters button { cursor: pointer; justify-self: start; }
+.feed li + li { border-top: 1px solid var(--border); }
+.feed-item {
+  display: grid; gap: .15rem; width: 100%; padding: .55rem .25rem; text-align: left; font: inherit;
+  background: none; border: 0; color: var(--text); cursor: pointer;
+}
+.feed-item:hover { background: var(--bg); }
+.feed-title { font-weight: 600; }
+.feed-meta { font-size: .8rem; color: var(--muted); }
+.feed-item .badge { justify-self: start; }

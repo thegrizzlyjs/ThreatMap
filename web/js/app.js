@@ -1,5 +1,6 @@
 import { loadData } from "./data.js";
 import { createMap, TERRITORIES } from "./map.js";
+import { initFilters } from "./filters.js";
 const toggle = document.getElementById("theme-toggle");
 
 function currentTheme() {
@@ -46,9 +47,11 @@ try {
   const started = performance.now();
   const { incidents, stats } = await loadData();
   Object.assign(state, { incidents, stats });
-  const { located } = await view.setIncidents(incidents.features);
-  const total = incidents.features.length;
-  statusEl.textContent = `${total} incidents, dont ${located} localisés à la commune.`;
+  const labels = Object.fromEntries(incidents.features.map((f) => [f.properties.status, f.properties.status_label]));
+  await initFilters({
+    features: incidents.features, labels, view, filtersRoot: document.getElementById("filters"),
+    feedList: document.getElementById("feed"), statusEl,
+  });
   freshnessEl.textContent = `Données générées le ${new Date(incidents.generated_at).toLocaleString("fr-FR")}`;
   document.dispatchEvent(new CustomEvent("dataready", { detail: state }));
   window.__mapReadyMs = Math.round(performance.now() - started);
