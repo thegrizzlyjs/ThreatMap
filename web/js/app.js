@@ -1,3 +1,5 @@
+import { loadData } from "./data.js";
+import { createMap, TERRITORIES } from "./map.js";
 const toggle = document.getElementById("theme-toggle");
 
 function currentTheme() {
@@ -22,3 +24,35 @@ toggle.addEventListener("click", () => {
   document.dispatchEvent(new CustomEvent("themechange", { detail: next }));
 });
 renderToggle();
+
+// --- Données et carte ---------------------------------------------------
+
+const statusEl = document.getElementById("status");
+const freshnessEl = document.getElementById("freshness");
+const territory = document.getElementById("territory");
+const heatmap = document.getElementById("heatmap");
+
+for (const [key, { label }] of Object.entries(TERRITORIES)) {
+  territory.append(new Option(label, key));
+}
+
+const view = createMap(document.getElementById("map"));
+territory.addEventListener("change", () => view.showTerritory(territory.value));
+heatmap.addEventListener("change", () => view.setHeatmap(heatmap.checked));
+
+export const state = { incidents: null, stats: null, view };
+
+try {
+  const started = performance.now();
+  const { incidents, stats } = await loadData();
+  Object.assign(state, { incidents, stats });
+  const { located } = await view.setIncidents(incidents.features);
+  const total = incidents.features.length;
+  statusEl.textContent = `${total} incidents, dont ${located} localisés à la commune.`;
+  freshnessEl.textContent = `Données générées le ${new Date(incidents.generated_at).toLocaleString("fr-FR")}`;
+  document.dispatchEvent(new CustomEvent("dataready", { detail: state }));
+  window.__mapReadyMs = Math.round(performance.now() - started);
+} catch (error) {
+  statusEl.textContent = "Données indisponibles pour le moment.";
+  console.error(error);
+}
