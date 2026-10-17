@@ -1,0 +1,124 @@
+{
+  "$defs": {
+    "SourceFreshness": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "last_success": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Success"
+        },
+        "last_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Status"
+        }
+      },
+      "required": [
+        "source",
+        "last_success",
+        "last_status"
+      ],
+      "title": "SourceFreshness",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "incidents_total": {
+      "title": "Incidents Total",
+      "type": "integer"
+    },
+    "incidents_located": {
+      "title": "Incidents Located",
+      "type": "integer"
+    },
+    "by_status": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "By Status",
+      "type": "object"
+    },
+    "by_department": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "By Department",
+      "type": "object"
+    },
+    "by_month": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "By Month",
+      "type": "object"
+    },
+    "by_group": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "By Group",
+      "type": "object"
+    },
+    "by_sector": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "By Sector",
+      "type": "object"
+    },
+    "vulnerabilities_total": {
+      "title": "Vulnerabilities Total",
+      "type": "integer"
+    },
+    "advisories_total": {
+      "title": "Advisories Total",
+      "type": "integer"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/SourceFreshness"
+      },
+      "title": "Sources",
+      "type": "array"
+    }
+  },
+  "required": [
+    "generated_at",
+    "incidents_total",
+    "incidents_located",
+    "by_status",
+    "by_department",
+    "by_month",
+    "by_group",
+    "by_sector",
+    "vulnerabilities_total",
+    "advisories_total",
+    "sources"
+  ],
+  "title": "Stats",
+  "type": "object"
+}

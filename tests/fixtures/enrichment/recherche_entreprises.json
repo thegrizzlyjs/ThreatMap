@@ -1,0 +1,44 @@
+{
+  "results": [
+    {
+      "siren": "123456789",
+      "nom_complet": "EXEMPLE INDUSTRIE (EXIND)",
+      "nom_raison_sociale": "EXEMPLE INDUSTRIE",
+      "sigle": "EXIND",
+      "nature_juridique": "5710",
+      "etat_administratif": "A",
+      "statut_diffusion": "O",
+      "activite_principale": "25.62B",
+      "section_activite_principale": "C",
+      "dirigeants": [{"nom": "DUPONT", "prenoms": "JEAN", "type_dirigeant": "personne physique"}],
+      "siege": {
+        "commune": "69123",
+        "libelle_commune": "LYON",
+        "departement": "69",
+        "adresse": "1 RUE FICTIVE 69001 LYON",
+        "latitude": "45.7600",
+        "longitude": "4.8300"
+      }
+    },
+    {
+      "siren": "987654321",
+      "nom_complet": "EXEMPLE INDUSTRIE",
+      "nom_raison_sociale": null,
+      "nature_juridique": "1000",
+      "etat_administratif": "A",
+      "siege": {"commune": "75056", "libelle_commune": "PARIS", "departement": "75"}
+    },
+    {
+      "siren": "111222333",
+      "nom_complet": "EXEMPLE INDUSTRIE",
+      "nom_raison_sociale": "EXEMPLE INDUSTRIE",
+      "nature_juridique": "5499",
+      "etat_administratif": "C",
+      "siege": {"commune": "13055", "libelle_commune": "MARSEILLE", "departement": "13"}
+    }
+  ],
+  "total_results": 3,
+  "page": 1,
+  "per_page": 10,
+  "total_pages": 1
+}

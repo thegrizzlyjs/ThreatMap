@@ -1,0 +1,371 @@
+{
+  "$defs": {
+    "Advisory": {
+      "description": "Publication d'une autorité : jamais le texte intégral, seulement un court extrait.",
+      "properties": {
+        "source_name": {
+          "title": "Source Name",
+          "type": "string"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 300,
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        },
+        "published_at": {
+          "format": "date",
+          "title": "Published At",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 300,
+          "title": "Excerpt",
+          "type": "string"
+        },
+        "cves": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cves",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source_name",
+        "kind",
+        "title",
+        "url",
+        "published_at",
+        "excerpt"
+      ],
+      "title": "Advisory",
+      "type": "object"
+    },
+    "ExportSource": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        },
+        "published_at": {
+          "format": "date",
+          "title": "Published At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "url",
+        "published_at"
+      ],
+      "title": "ExportSource",
+      "type": "object"
+    },
+    "IncidentProperties": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "organization": {
+          "title": "Organization",
+          "type": "string"
+        },
+        "claimed_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Claimed By"
+        },
+        "claim_label": {
+          "title": "Claim Label",
+          "type": "string"
+        },
+        "threat_type": {
+          "title": "Threat Type",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "claimed",
+            "corroborated",
+            "confirmed",
+            "denied"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "status_label": {
+          "title": "Status Label",
+          "type": "string"
+        },
+        "first_claim_date": {
+          "format": "date",
+          "title": "First Claim Date",
+          "type": "string"
+        },
+        "sector": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sector"
+        },
+        "naf_section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Naf Section"
+        },
+        "siren": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Siren"
+        },
+        "commune": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Commune"
+        },
+        "department": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Department"
+        },
+        "location_precision": {
+          "anyOf": [
+            {
+              "const": "commune",
+              "enum": [
+                "commune"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Location Precision"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/ExportSource"
+          },
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "organization",
+        "claimed_by",
+        "claim_label",
+        "threat_type",
+        "status",
+        "status_label",
+        "first_claim_date",
+        "sector",
+        "naf_section",
+        "siren",
+        "commune",
+        "department",
+        "location_precision",
+        "sources"
+      ],
+      "title": "IncidentProperties",
+      "type": "object"
+    },
+    "Vulnerability": {
+      "description": "Vulnérabilité activement exploitée. Jamais rattachée à un lieu.",
+      "properties": {
+        "cve_id": {
+          "pattern": "^CVE-\\d{4}-\\d{4,}$",
+          "title": "Cve Id",
+          "type": "string"
+        },
+        "vendor_project": {
+          "title": "Vendor Project",
+          "type": "string"
+        },
+        "product": {
+          "title": "Product",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "short_description": {
+          "title": "Short Description",
+          "type": "string"
+        },
+        "required_action": {
+          "title": "Required Action",
+          "type": "string"
+        },
+        "date_added": {
+          "format": "date",
+          "title": "Date Added",
+          "type": "string"
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Due Date"
+        },
+        "known_ransomware_use": {
+          "title": "Known Ransomware Use",
+          "type": "boolean"
+        },
+        "cwes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cwes",
+          "type": "array"
+        },
+        "source_name": {
+          "title": "Source Name",
+          "type": "string"
+        },
+        "source_url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Source Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cve_id",
+        "vendor_project",
+        "product",
+        "name",
+        "short_description",
+        "required_action",
+        "date_added",
+        "known_ransomware_use",
+        "source_name",
+        "source_url"
+      ],
+      "title": "Vulnerability",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "disclaimer": {
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "attribution": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Attribution",
+      "type": "array"
+    },
+    "incidents": {
+      "items": {
+        "$ref": "#/$defs/IncidentProperties"
+      },
+      "title": "Incidents",
+      "type": "array"
+    },
+    "vulnerabilities": {
+      "items": {
+        "$ref": "#/$defs/Vulnerability"
+      },
+      "title": "Vulnerabilities",
+      "type": "array"
+    },
+    "advisories": {
+      "items": {
+        "$ref": "#/$defs/Advisory"
+      },
+      "title": "Advisories",
+      "type": "array"
+    }
+  },
+  "required": [
+    "generated_at",
+    "disclaimer",
+    "attribution",
+    "incidents",
+    "vulnerabilities",
+    "advisories"
+  ],
+  "title": "Feed",
+  "type": "object"
+}
