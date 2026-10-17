@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Carte des menaces cyber visant la France : revendications publiques et alertes officielles, avec leur statut de vérification.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; worker-src 'self' blob:; connect-src 'self'">
+  <title>CyberCarte FR — carte des menaces cyber en France</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/theme.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="CyberCarte FR, accueil">CyberCarte <span>FR</span></a>
+    <nav aria-label="Navigation principale">
+      <ul>
+        <li><a href="about.html">À propos</a></li>
+        <li><a href="methodologie.html">Méthodologie</a></li>
+      </ul>
+    </nav>
+    <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
+      <span class="visually-hidden">Activer le thème sombre</span><span aria-hidden="true">◐</span>
+    </button>
+  </header>
+
+  <p class="warning" role="note">
+    <strong>Revendiqué n'est pas confirmé.</strong>
+    Une revendication publiée par un groupe criminel n'est pas une preuve d'attaque.
+    Chaque incident affiche son statut de vérification et ses sources.
+  </p>
+
+  <main id="contenu" class="layout">
+    <aside class="sidebar" id="sidebar" aria-label="Flux et filtres">
+      <h1 class="sidebar-title">Incidents récents</h1>
+      <div id="filters"></div>
+      <p id="status" class="status" role="status" aria-live="polite">Chargement des données…</p>
+      <ol id="feed" class="feed"></ol>
+    </aside>
+    <section class="map-area" aria-label="Carte de France des incidents">
+      <div id="map" class="map" role="region" aria-label="Carte interactive"></div>
+      <p id="freshness" class="freshness"></p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Sources : Ransomware.live · CERT-FR (ANSSI, Licence Ouverte 2.0) · CISA KEV (CC0) ·
+      Recherche d'entreprises (DINUM) · Géoplateforme (IGN)</p>
+    <ul>
+      <li><a href="mentions-legales.html">Mentions légales</a></li>
+      <li><a href="droit-de-reponse.html">Droit de réponse et retrait</a></li>
+      <li><a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a></li>
+    </ul>
+  </footer>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
