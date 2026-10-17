@@ -4,10 +4,12 @@ Les requêtes restent en SQL standard pour faciliter un passage à PostgreSQL.
 """
 
 import hashlib
+import json
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
 
+from pipeline.models import Vulnerability
 from pipeline.storage.records import (
     CollectorRunRecord,
     IncidentRecord,
@@ -319,6 +321,44 @@ class Repository:
             "fetched_at = excluded.fetched_at",
             (namespace, key, value, utc_now()),
         )
+
+    # Vulnérabilités ----------------------------------------------------
+
+    def upsert_vulnerability(self, vulnerability: Vulnerability) -> None:
+        v = vulnerability
+        self.conn.execute(
+            "INSERT INTO vulnerabilities (cve_id, vendor_project, product, name, "
+            "short_description, required_action, date_added, due_date, known_ransomware_use, "
+            "cwes, source_name, source_url, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (cve_id) DO UPDATE SET vendor_project = excluded.vendor_project, "
+            "product = excluded.product, name = excluded.name, "
+            "short_description = excluded.short_description, "
+            "required_action = excluded.required_action, date_added = excluded.date_added, "
+            "due_date = excluded.due_date, known_ransomware_use = excluded.known_ransomware_use, "
+            "cwes = excluded.cwes, source_url = excluded.source_url, "
+            "updated_at = excluded.updated_at",
+            (
+                v.cve_id, v.vendor_project, v.product, v.name, v.short_description,
+                v.required_action, v.date_added.isoformat(),
+                v.due_date.isoformat() if v.due_date else None, int(v.known_ransomware_use),
+                json.dumps(v.cwes), v.source_name, str(v.source_url), utc_now(),
+            ),
+        )
+
+    def list_vulnerabilities(self) -> list[Vulnerability]:
+        rows = self.conn.execute(
+            "SELECT cve_id, vendor_project, product, name, short_description, required_action, "
+            "date_added, due_date, known_ransomware_use, cwes, source_name, source_url "
+            "FROM vulnerabilities ORDER BY date_added DESC, cve_id"
+        ).fetchall()
+        return [
+            Vulnerability.model_validate(
+                {**dict(row), "cwes": json.loads(row["cwes"]),
+                 "known_ransomware_use": bool(row["known_ransomware_use"])}
+            )
+            for row in rows
+        ]
 
 
 _ORG_COLUMNS = (

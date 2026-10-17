@@ -5,6 +5,7 @@ import logging
 import sys
 
 from pipeline.collectors.base import Collector
+from pipeline.collectors.cisa_kev import CisaKevCollector
 from pipeline.collectors.http import Fetcher
 from pipeline.collectors.ransomware_live import RansomwareLiveCollector
 from pipeline.collectors.runner import run_collector
@@ -14,10 +15,11 @@ from pipeline.enrichment.geocoding import CommuneGeocoder
 from pipeline.enrichment.resolver import OrganizationResolver
 from pipeline.incidents import build_incidents
 from pipeline.storage import Repository, connect, migrate
+from pipeline.vulnerabilities import build_vulnerabilities
 
 
 def build_collectors(settings: Settings) -> list[Collector]:
-    return [RansomwareLiveCollector(settings)]
+    return [RansomwareLiveCollector(settings), CisaKevCollector(settings)]
 
 
 def open_repo(settings: Settings) -> Repository:
@@ -67,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         with fetcher:
             report = build_incidents(repo, resolver)
         print(f"Incidents : {report}")
+        print(f"Vulnérabilités KEV mises à jour : {build_vulnerabilities(repo)}")
         return 0
     return 1
 

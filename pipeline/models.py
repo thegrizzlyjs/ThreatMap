@@ -24,3 +24,20 @@ class Incident(BaseModel):
     verification_status: VerificationStatus
     sources: list[IncidentSource]
     corroboration_score: int | None = Field(default=None, ge=0, le=100)
+
+
+class Vulnerability(BaseModel):
+    """Vulnérabilité activement exploitée. Jamais rattachée à un lieu."""
+
+    cve_id: str = Field(pattern=r"^CVE-\d{4}-\d{4,}$")
+    vendor_project: str
+    product: str
+    name: str
+    short_description: str
+    required_action: str
+    date_added: date
+    due_date: date | None = None
+    known_ransomware_use: bool
+    cwes: list[str] = Field(default_factory=list)
+    source_name: str
+    source_url: HttpUrl

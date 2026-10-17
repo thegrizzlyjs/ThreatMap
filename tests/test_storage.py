@@ -17,9 +17,9 @@ def repo() -> Repository:
 
 def test_migrations_are_applied_once(tmp_path: Path) -> None:
     conn = connect(tmp_path / "db.sqlite3")
-    assert migrate(conn) == [1, 2, 3, 4]
+    assert migrate(conn) == [1, 2, 3, 4, 5]
     assert migrate(conn) == []
-    assert current_version(conn) == 4
+    assert current_version(conn) == 5
 
 
 def test_incident_can_have_several_sources(repo: Repository) -> None:
