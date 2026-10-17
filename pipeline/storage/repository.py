@@ -293,6 +293,32 @@ class Repository:
         rows = self.conn.execute(query + " ORDER BY id", params).fetchall()
         return [CollectorRunRecord(**dict(row)) for row in rows]
 
+    # Cache des API publiques -------------------------------------------
+
+    def get_cached(
+        self, namespace: str, key: str, *, max_age_days: int | None = None
+    ) -> str | None:
+        row = self.conn.execute(
+            "SELECT value, fetched_at FROM lookup_cache WHERE namespace = ? AND cache_key = ?",
+            (namespace, key),
+        ).fetchone()
+        if row is None:
+            return None
+        if max_age_days is not None:
+            fetched = datetime.strptime(row["fetched_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+            if (datetime.now(UTC) - fetched).days > max_age_days:
+                return None
+        return str(row["value"])
+
+    def put_cached(self, namespace: str, key: str, value: str) -> None:
+        self.conn.execute(
+            "INSERT INTO lookup_cache (namespace, cache_key, value, fetched_at) "
+            "VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (namespace, cache_key) DO UPDATE SET value = excluded.value, "
+            "fetched_at = excluded.fetched_at",
+            (namespace, key, value, utc_now()),
+        )
+
 
 _ORG_COLUMNS = (
     "id, name, normalized_name, domain, siren, sector, naf_code, commune_code, commune_name, "
