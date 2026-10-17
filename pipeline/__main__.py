@@ -12,6 +12,7 @@ from pipeline.collectors.http import Fetcher
 from pipeline.collectors.ransomware_live import RansomwareLiveCollector
 from pipeline.collectors.runner import run_collector
 from pipeline.config import Settings
+from pipeline.demo import write_demo
 from pipeline.enrichment.companies import CompanyDirectory
 from pipeline.enrichment.geocoding import CommuneGeocoder
 from pipeline.enrichment.resolver import OrganizationResolver
@@ -46,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     export = commands.add_parser("export", help="Écrit et valide les exports statiques")
     export.add_argument("--schemas", action="store_true", help="Régénère aussi schemas/")
     commands.add_parser("validate-export", help="Valide les exports existants")
+    demo = commands.add_parser("demo-export", help="Exports fictifs pour le développement")
+    demo.add_argument("--count", type=int, default=1000)
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -88,6 +91,11 @@ def main(argv: list[str] | None = None) -> int:
             write_schemas()
         for path in write_exports(open_repo(settings), settings.export_dir):
             print(f"Écrit : {path}")
+        return 0
+
+    if args.command == "demo-export":
+        write_demo(settings.export_dir, args.count)
+        print(f"Données fictives écrites dans {settings.export_dir} (à ne jamais publier)")
         return 0
 
     if args.command == "validate-export":

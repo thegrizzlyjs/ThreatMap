@@ -6,6 +6,7 @@
   <meta name="description" content="Carte des menaces cyber visant la France : revendications publiques et alertes officielles, avec leur statut de vérification.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; worker-src 'self' blob:; connect-src 'self'">
   <title>CyberCarte FR — carte des menaces cyber en France</title>
+  <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
   <link rel="stylesheet" href="css/style.css">
   <script src="js/theme.js"></script>
 </head>
@@ -35,10 +36,26 @@
       <h1 class="sidebar-title">Incidents récents</h1>
       <div id="filters"></div>
       <p id="status" class="status" role="status" aria-live="polite">Chargement des données…</p>
-      <ol id="feed" class="feed"></ol>
+      <ol id="feed" class="feed" aria-label="Incidents correspondant aux filtres"></ol>
     </aside>
     <section class="map-area" aria-label="Carte de France des incidents">
-      <div id="map" class="map" role="region" aria-label="Carte interactive"></div>
+      <div id="map" class="map" role="region" aria-label="Carte interactive des incidents localisés à la commune"></div>
+      <div class="map-controls">
+        <label for="territory">Territoire</label>
+        <select id="territory"></select>
+        <label class="check"><input type="checkbox" id="heatmap"> Densité</label>
+      </div>
+      <div class="legend" aria-label="Légende">
+        <p class="legend-title">Statut</p>
+        <ul>
+          <li><span class="dot dot-claimed"></span>Revendiqué (non confirmé)</li>
+          <li><span class="dot dot-corroborated"></span>Corroboré</li>
+          <li><span class="dot dot-confirmed"></span>Confirmé</li>
+          <li><span class="dot dot-denied"></span>Démenti</li>
+        </ul>
+        <p class="legend-note">Département : part relative au département le plus touché.
+          Position : centre de la commune, jamais l'adresse.</p>
+      </div>
       <p id="freshness" class="freshness"></p>
     </section>
   </main>

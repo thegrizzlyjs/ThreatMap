@@ -81,3 +81,10 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
 - **Note** : les pages `cisa.gov` en HTML (catalogue, licence) renvoient une erreur 403 aux
   clients automatisés. La licence a été lue sur le dépôt GitHub officiel `cisagov`. **À
   relire dans un navigateur** par le mainteneur.
+
+## Données de référence (non collectées)
+
+| Donnée | Lien | Licence | Attribution | Vérifié le |
+|---|---|---|---|---|
+| Contours des départements (Etalab 2025, simplifiés à 1 000 m) | https://www.data.gouv.fr/datasets/contours-administratifs | ODbL (métadonnées data.gouv.fr) | « Contours : Etalab, © contributeurs OpenStreetMap (ODbL) », affichée sur la carte | 2026-10-17 |
+| MapLibre GL JS 6.9.1 | https://github.com/maplibre/maplibre-gl-js | BSD-3-Clause | `web/vendor/maplibre-gl/LICENSE.txt` | 2026-10-17 |
