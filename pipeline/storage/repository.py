@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pipeline.storage.records import (
+    CollectorRunRecord,
     IncidentRecord,
     IncidentSourceRecord,
     OrganizationRecord,
@@ -254,6 +255,43 @@ class Repository:
             (incident_id,),
         ).fetchall()
         return [VerificationEventRecord(**dict(row)) for row in rows]
+
+    # Exécutions des collecteurs ----------------------------------------
+
+    def start_collector_run(self, source: str, *, status: str = "running") -> int:
+        cursor = self.conn.execute(
+            "INSERT INTO collector_runs (source, started_at, status) VALUES (?, ?, ?)",
+            (source, utc_now(), status),
+        )
+        return _lastrowid(cursor)
+
+    def finish_collector_run(
+        self,
+        run_id: int,
+        *,
+        status: str,
+        items_seen: int = 0,
+        items_new: int = 0,
+        responses: int = 0,
+        error: str | None = None,
+    ) -> None:
+        self.conn.execute(
+            "UPDATE collector_runs SET finished_at = ?, status = ?, items_seen = ?, "
+            "items_new = ?, responses = ?, error = ? WHERE id = ?",
+            (utc_now(), status, items_seen, items_new, responses, error, run_id),
+        )
+
+    def list_collector_runs(self, source: str | None = None) -> list[CollectorRunRecord]:
+        query = (
+            "SELECT id, source, started_at, finished_at, status, items_seen, items_new, "
+            "responses, error FROM collector_runs"
+        )
+        params: tuple[str, ...] = ()
+        if source is not None:
+            query += " WHERE source = ?"
+            params = (source,)
+        rows = self.conn.execute(query + " ORDER BY id", params).fetchall()
+        return [CollectorRunRecord(**dict(row)) for row in rows]
 
 
 _ORG_COLUMNS = (

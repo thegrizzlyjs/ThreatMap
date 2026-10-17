@@ -67,3 +67,16 @@ class VerificationEventRecord:
     occurred_at: str
     reason: str
     source_url: str | None
+
+
+@dataclass(frozen=True)
+class CollectorRunRecord:
+    id: int
+    source: str
+    started_at: str
+    finished_at: str | None
+    status: str
+    items_seen: int
+    items_new: int
+    responses: int
+    error: str | None
