@@ -42,7 +42,7 @@ git config --global user.signingkey ~/.ssh/id_ed25519.pub
 git config --global commit.gpgsign true
 ```
 
-Ajoutez ensuite la clé comme **Signing key** dans GitHub → Settings → SSH and GPG keys.
+Ajoutez ensuite la clé comme **Signing key** dans GitHub → Parametres → SSH and GPG keys.
 
 ## Ajouter une source
 

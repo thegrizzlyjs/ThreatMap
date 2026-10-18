@@ -10,101 +10,107 @@ import logging
 import sys
 
 # Fonction de construction des avis de sécurité
-from pipeline.advisories import build_advisories
+from pipeline.avis import construire_avis
 
 # Classe de base abstraite pour les collecteurs
-from pipeline.collectors.base import Collector
+from pipeline.collecteurs.base import Collecteur
 
 # Collecteur pour le flux CERT-FR
-from pipeline.collectors.cert_fr import CertFrCollector
+from pipeline.collecteurs.cert_fr import CollecteurCertFr
 
 # Collecteur pour le flux CISA KEV
-from pipeline.collectors.cisa_kev import CisaKevCollector
+from pipeline.collecteurs.cisa_kev import CollecteurCisaKev
 
 # Client HTTP robuste avec gestion du cache et des retries
-from pipeline.collectors.http import Fetcher
-
-# Collecteur pour l'API Ransomware.live
-from pipeline.collectors.ransomware_live import RansomwareLiveCollector
+from pipeline.collecteurs.http import ClientHttp
 
 # Fonction d'exécution orchestrée d'un collecteur
-from pipeline.collectors.runner import run_collector
+from pipeline.collecteurs.lanceur import executer_collecteur
+
+# Collecteur pour l'API Ransomware.live
+from pipeline.collecteurs.ransomware_live import CollecteurRansomwareLive
 
 # Modèle de configuration par variables d'environnement
-from pipeline.config import Settings
+from pipeline.configuration import Parametres
 
 # Générateur de fausses données pour les démonstrations
-from pipeline.demo import write_demo
+from pipeline.demonstration import ecrire_demonstration
 
 # Répertoire d'entreprises pour la réconciliation Sirene
-from pipeline.enrichment.companies import CompanyDirectory
+from pipeline.enrichissement.entreprises import RepertoireEntreprises
 
 # Géocodeur de communes françaises
-from pipeline.enrichment.geocoding import CommuneGeocoder
+from pipeline.enrichissement.geocodage import GeocodeurCommunes
 
 # Résolveur consolidant l'enrichissement des organisations
-from pipeline.enrichment.resolver import OrganizationResolver
+from pipeline.enrichissement.resoluteur import ResouteurOrganisations
 
 # Fonctions d'exportation et de validation des schémas JSON
-from pipeline.export import validate_exports, write_exports, write_schemas
+from pipeline.exportation import ecrire_exports, ecrire_schemas, valider_exports
 
 # Fonction de consolidation des incidents depuis les données brutes
-from pipeline.incidents import build_incidents
+from pipeline.incidents import construire_incidents
 
 # Accès à la base de données et gestionnaire de migrations
-from pipeline.storage import Repository, connect, migrate
+from pipeline.stockage import Depot, connecter, migrer
 
 # Fonction de mise à jour du catalogue de vulnérabilités
-from pipeline.vulnerabilities import build_vulnerabilities
+from pipeline.vulnerabilites import construire_vulnerabilites
 
 
-def build_collectors(settings: Settings) -> list[Collector]:
+def construire_collecteurs(parametres: Parametres) -> list[Collecteur]:
     """Construit et retourne la liste de tous les collecteurs configurés."""
     # Instancie et retourne les collecteurs disponibles
     return [
         # Collecteur des revendications de rançongiciels
-        RansomwareLiveCollector(settings),
+        CollecteurRansomwareLive(parametres),
         # Collecteur des vulnérabilités CISA KEV
-        CisaKevCollector(settings),
+        CollecteurCisaKev(parametres),
         # Collecteur des avis et alertes du CERT-FR
-        CertFrCollector(settings),
+        CollecteurCertFr(parametres),
     ]
 
 
-def open_repo(settings: Settings) -> Repository:
+def ouvrir_depot(parametres: Parametres) -> Depot:
     """Ouvre la base de données SQLite, applique les migrations et retourne le repository."""
     # Ouvre ou initialise la connexion SQLite
-    conn = connect(settings.db_path)
+    conn = connecter(parametres.chemin_bd)
     # Exécute les migrations de schéma manquantes
-    migrate(conn)
+    migrer(conn)
     # Retourne l'instance du repository
-    return Repository(conn)
+    return Depot(conn)
 
 
-def main(argv: list[str] | None = None) -> int:
+def principal(argv: list[str] | None = None) -> int:
     """Point d'entrée principal analysant la CLI et dispatchant les commandes."""
     # Instancie le parseur d'arguments CLI
     parser = argparse.ArgumentParser(prog="python -m pipeline")
     # Définit le conteneur de sous-commandes obligatoires
     commands = parser.add_subparsers(dest="command", required=True)
     # Commande pour migrer la base de données
-    commands.add_parser("migrate", help="Crée ou met à jour le schéma de la base")
+    commands.add_parser("migrer", help="Crée ou met à jour le schéma de la base")
     # Commande pour exécuter les collecteurs
-    collect = commands.add_parser("collect", help="Exécute les collecteurs validés")
+    collect = commands.add_parser("collecter", help="Exécute les collecteurs validés")
     # Argument optionnel pour restreindre aux sources spécifiées
     collect.add_argument("sources", nargs="*", help="Noms de sources (par défaut : toutes)")
     # Commande pour compiler les incidents
-    build = commands.add_parser("build-incidents", help="Crée les incidents à partir du brut")
+    build = commands.add_parser(
+        "construire-incidents", help="Crée les incidents à partir du brut"
+    )
     # Option pour désactiver la résolution Sirene
-    build.add_argument("--no-resolve", action="store_true", help="Sans rattachement Sirene")
+    build.add_argument("--no-resoudre", action="store_true", help="Sans rattachement Sirene")
     # Commande pour exporter les fichiers GeoJSON/JSON
-    export = commands.add_parser("export", help="Écrit et valide les exports statiques")
+    export = commands.add_parser("exporter", help="Écrit et valide les exports statiques")
     # Option pour exporter également les schémas JSON
-    export.add_argument("--schemas", action="store_true", help="Régénère aussi schemas/")
+    export.add_argument(
+        "--schemas", action="store_true", help="Régénère aussi les schémas/"
+    )
     # Commande pour valider la conformité des exports
-    commands.add_parser("validate-export", help="Valide les exports existants")
+    commands.add_parser("valider-exportations", help="Valide les exports existants")
     # Commande pour générer un jeu de données de test
-    demo = commands.add_parser("demo-export", help="Exports fictifs pour le développement")
+    demo = commands.add_parser(
+        "exporter-demonstration", help="Exports fictifs pour le développement"
+    )
     # Nombre d'incidents fictifs à générer
     demo.add_argument("--count", type=int, default=1000)
     # Analyse les arguments reçus
@@ -113,30 +119,30 @@ def main(argv: list[str] | None = None) -> int:
     # Configure le format et le niveau de log
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     # Charge la configuration depuis les variables d'environnement
-    settings = Settings.from_env()
+    parametres = Parametres.depuis_env()
 
-    # Traitement de la sous-commande 'migrate'
-    if args.command == "migrate":
+    # Traitement de la sous-commande 'migrer'
+    if args.command == "migrer":
         # Applique les migrations et récupère la liste des scripts appliqués
-        applied = migrate(connect(settings.db_path))
+        applied = migrer(connecter(parametres.chemin_bd))
         # Affiche le résumé des migrations appliquées
         print(f"Migrations appliquées : {applied or 'aucune'}")
         # Termine avec succès
         return 0
 
     # Traitement de la sous-commande 'collect'
-    if args.command == "collect":
+    if args.command == "collecter":
         # Ouvre le repository
-        repo = open_repo(settings)
+        repo = ouvrir_depot(parametres)
         # Normalise les noms des sources demandées
         wanted = {name.lower() for name in args.sources}
         # Parcourt l'ensemble des collecteurs
-        for collector in build_collectors(settings):
+        for collector in construire_collecteurs(parametres):
             # Ignore le collecteur s'il ne fait pas partie du filtre
-            if wanted and collector.source_name.lower() not in wanted:
+            if wanted and collector.nom_source.lower() not in wanted:
                 continue
             # Exécute le collecteur
-            result = run_collector(collector, repo)
+            result = executer_collecteur(collector, repo)
             # Prépare le message récapitulatif
             summary = f"{result.source}: {result.status}, {result.items_new} nouveaux"
             # Affiche le résultat avec la raison éventuelle
@@ -145,58 +151,62 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # Traitement de la sous-commande 'build-incidents'
-    if args.command == "build-incidents":
+    if args.command == "construire-incidents":
         # Ouvre le repository
-        repo = open_repo(settings)
+        repo = ouvrir_depot(parametres)
         # Instancie le client HTTP pour l'enrichissement
-        fetcher = Fetcher(user_agent=settings.user_agent, max_retries=settings.max_retries,
-                          timeout=settings.timeout, delay=settings.request_delay)
+        fetcher = ClientHttp(
+            agent_utilisateur=parametres.agent_utilisateur,
+            tentatives_max=parametres.tentatives_max,
+            delai_attente=parametres.delai_attente,
+            delai=parametres.delai_requete,
+        )
         # Initialise le résolveur à None
-        resolver = None
-        # Configure le résolveur d'organisation si l'option no-resolve n'est pas passée
-        if not args.no_resolve:
+        resoluteur = None
+        # Configure le résolveur d'organisation si l'option no-resoudre n'est pas passée
+        if not args.no_resoudre:
             # Construit le résolveur avec les annuaires d'entreprises et de géocodage
-            resolver = OrganizationResolver(
-                CompanyDirectory(fetcher, repo), CommuneGeocoder(fetcher, repo)
+            resoluteur = ResouteurOrganisations(
+                RepertoireEntreprises(fetcher, repo), GeocodeurCommunes(fetcher, repo)
             )
         # Exécute la construction dans le contexte du fetcher HTTP
         with fetcher:
             # Agrège et construit les incidents consolidés
-            report = build_incidents(repo, resolver)
+            report = construire_incidents(repo, resoluteur)
         # Affiche le bilan des incidents
         print(f"Incidents : {report}")
         # Met à jour les vulnérabilités KEV et affiche le bilan
-        print(f"Vulnérabilités KEV mises à jour : {build_vulnerabilities(repo)}")
+        print(f"Vulnérabilités KEV mises à jour : {construire_vulnerabilites(repo)}")
         # Met à jour les avis CERT-FR et affiche le bilan
-        print(f"Publications CERT-FR mises à jour : {build_advisories(repo)}")
+        print(f"Publications CERT-FR mises à jour : {construire_avis(repo)}")
         # Termine avec succès
         return 0
 
     # Traitement de la sous-commande 'export'
-    if args.command == "export":
+    if args.command == "exporter":
         # Écrit les schémas JSON si demandé
         if args.schemas:
-            write_schemas()
+            ecrire_schemas()
         # Génère tous les fichiers d'exportation statiques
-        for path in write_exports(open_repo(settings), settings.export_dir):
+        for path in ecrire_exports(ouvrir_depot(parametres), parametres.dossier_export):
             # Affiche chaque fichier produit
             print(f"Écrit : {path}")
         # Termine avec succès
         return 0
 
     # Traitement de la sous-commande 'demo-export'
-    if args.command == "demo-export":
+    if args.command == "exporter-demonstration":
         # Génère des données de démonstration fictives
-        write_demo(settings.export_dir, args.count)
+        ecrire_demonstration(parametres.dossier_export, args.count)
         # Avertit l'utilisateur que ces données ne doivent pas être diffusées
-        print(f"Données fictives écrites dans {settings.export_dir} (à ne jamais publier)")
+        print(f"Données fictives écrites dans {parametres.dossier_export} (à ne jamais publier)")
         # Termine avec succès
         return 0
 
     # Traitement de la sous-commande 'validate-export'
-    if args.command == "validate-export":
+    if args.command == "valider-exportations":
         # Valide la conformité JSON Schema des exports
-        validate_exports(settings.export_dir)
+        valider_exports(parametres.dossier_export)
         # Confirme la validité des exports
         print("Exports valides")
         # Termine avec succès
@@ -207,5 +217,5 @@ def main(argv: list[str] | None = None) -> int:
 
 # Point d'entrée direct lors de l'exécution du script
 if __name__ == "__main__":
-    # Exécute main et quitte avec le code de retour approprié
-    sys.exit(main())
+    # Exécute principal et quitte avec le code de retour approprié
+    sys.exit(principal())

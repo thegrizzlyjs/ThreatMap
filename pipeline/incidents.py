@@ -19,19 +19,19 @@ from dataclasses import dataclass
 from datetime import date
 
 # Modèle et parseur de revendications
-from pipeline.collectors.ransomware_live import Claim, parse_claim
+from pipeline.collecteurs.ransomware_live import Revendication, analyser_revendication
 
 # Normalisation de noms
-from pipeline.enrichment.normalize import normalize_name
+from pipeline.enrichissement.normalisation import normaliser_nom
 
 # Résolution d'organisations
-from pipeline.enrichment.resolver import OrganizationResolver
+from pipeline.enrichissement.resoluteur import ResouteurOrganisations
 
 # Couche d'accès aux données
-from pipeline.storage import Repository
+from pipeline.stockage import Depot
 
 # Enregistrement d'incident
-from pipeline.storage.records import IncidentRecord
+from pipeline.stockage.enregistrements import EnregistrementIncident
 
 # Logger du module incidents
 logger: logging.Logger = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ DEDUP_WINDOW_DAYS: int = 30
 
 
 @dataclass
-class BuildReport:
+class RapportConstruction:
     """Compte-rendu du traitement des éléments bruts vers les incidents."""
 
     # Nombre total d'éléments traités
@@ -58,16 +58,18 @@ class BuildReport:
     located: int = 0
 
 
-def build_incidents(repo: Repository, resolver: OrganizationResolver | None = None) -> BuildReport:
+def construire_incidents(
+    repo: Depot, resoluteur: ResouteurOrganisations | None = None
+) -> RapportConstruction:
     """Consolide les éléments bruts de revendications en incidents dédoublonnés."""
     # Instancie le rapport de compilation
-    report: BuildReport = BuildReport()
+    report: RapportConstruction = RapportConstruction()
     # Parcourt chaque élément brut non encore traité
-    for item in repo.list_unprocessed_raw_items(CLAIM_SOURCE):
+    for item in repo.lister_elements_bruts_non_traites(CLAIM_SOURCE):
         # Incrémente le compteur des éléments examinés
         report.processed += 1
-        # Parse la charge utile en modèle Claim
-        claim: Claim | None = parse_claim(json.loads(item.payload))
+        # Parse la charge utile en modèle Revendication
+        claim: Revendication | None = analyser_revendication(json.loads(item.payload))
         # Ignore l'élément s'il est invalide ou incomplet
         if claim is None:
             # Avertit dans les logs
@@ -75,38 +77,40 @@ def build_incidents(repo: Repository, resolver: OrganizationResolver | None = No
             # Incrémente les rejets
             report.rejected += 1
             # Marque l'élément brut comme traité
-            repo.mark_raw_item_processed(item.id)
+            repo.marquer_element_brut_traite(item.id)
             continue
         # Recherche un éventuel incident existant en doublon
-        existing: IncidentRecord | None = find_duplicate(repo, claim)
+        existing: EnregistrementIncident | None = trouver_doublon(repo, claim)
         # Si aucun doublon, crée un nouvel incident
         if existing is None:
-            incident_id: str = create_claimed_incident(repo, claim, resolver, report)
+            identifiant_incident: str = creer_incident_revendique(repo, claim, resoluteur, report)
             report.created += 1
         else:
             # Conserve l'ID de l'incident existant
-            incident_id = existing.id
+            identifiant_incident = existing.id
             # Met à jour la date la plus ancienne si nécessaire
             if claim.claim_date.isoformat() < existing.first_claim_date:
-                repo.update_incident(incident_id, first_claim_date=claim.claim_date.isoformat())
+                repo.mettre_a_jour_incident(
+                    identifiant_incident, first_claim_date=claim.claim_date.isoformat()
+                )
             # Incrémente le compteur de fusions
             report.merged += 1
         # Rattache les sources documentant la revendication
-        attach_sources(repo, incident_id, claim, item.id)
+        associer_sources(repo, identifiant_incident, claim, item.id)
         # Marque l'élément brut comme traité
-        repo.mark_raw_item_processed(item.id)
+        repo.marquer_element_brut_traite(item.id)
         # Valide la transaction
-        repo.commit()
+        repo.valider()
     # Retourne le rapport complet
     return report
 
 
-def find_duplicate(repo: Repository, claim: Claim) -> IncidentRecord | None:
+def trouver_doublon(repo: Depot, claim: Revendication) -> EnregistrementIncident | None:
     """Recherche un incident existant correspondant à la victime dans la fenêtre temporelle."""
     # Normalise le nom de la victime
-    normalized: str = normalize_name(claim.victim)
+    normalized: str = normaliser_nom(claim.victim)
     # Parcourt les incidents candidats par nom ou domaine
-    for incident in repo.find_incidents(normalized_name=normalized, domain=claim.domain):
+    for incident in repo.rechercher_incidents(normalized_name=normalized, domain=claim.domain):
         # Ne compare qu'au sein du même type de menace
         if incident.threat_type != "ransomware":
             continue
@@ -119,16 +123,19 @@ def find_duplicate(repo: Repository, claim: Claim) -> IncidentRecord | None:
     return None
 
 
-def create_claimed_incident(
-    repo: Repository, claim: Claim, resolver: OrganizationResolver | None, report: BuildReport
+def creer_incident_revendique(
+    repo: Depot,
+    claim: Revendication,
+    resoluteur: ResouteurOrganisations | None,
+    report: RapportConstruction,
 ) -> str:
     """Crée un nouvel incident avec rattachement d'organisation optionnel."""
     # Identifiant de l'organisation initialisé à None
     organization_id: int | None = None
     # Tente la résolution Sirene si un résolveur est fourni
-    if resolver is not None:
+    if resoluteur is not None:
         try:
-            resolution = resolver.resolve(claim.victim, claim.domain)
+            resolution = resoluteur.resoudre(claim.victim, claim.domain)
         except Exception as exc:  # noqa: BLE001 - l'enrichissement ne bloque jamais la création
             # Enregistre un avertissement sans bloquer le pipeline
             logger.warning("Rattachement impossible pour %s : %s", claim.victim, exc)
@@ -136,9 +143,9 @@ def create_claimed_incident(
         # Si la résolution aboutit, enregistre l'organisation
         if resolution is not None:
             candidate, location = resolution.candidate, resolution.location
-            organization_id = repo.upsert_organization(
+            organization_id = repo.enregistrer_organisation(
                 name=candidate.name,
-                normalized_name=normalize_name(candidate.name),
+                normalized_name=normaliser_nom(candidate.name),
                 domain=claim.domain,
                 siren=candidate.siren,
                 sector=candidate.naf_section,
@@ -154,13 +161,13 @@ def create_claimed_incident(
             # Incrémente le compteur de géolocalisations
             report.located += int(location is not None)
     # Génère l'identifiant unique de l'incident
-    incident_id: str = make_incident_id(claim)
+    identifiant_incident: str = creer_identifiant_incident(claim)
     # Crée l'enregistrement d'incident
-    repo.create_incident(
-        incident_id=incident_id,
+    repo.creer_incident(
+        identifiant_incident=identifiant_incident,
         organization_id=organization_id,
         victim_name=claim.victim,
-        normalized_name=normalize_name(claim.victim),
+        normalized_name=normaliser_nom(claim.victim),
         domain=claim.domain,
         threat_type="ransomware",
         group_name=claim.group,
@@ -169,21 +176,23 @@ def create_claimed_incident(
         claimed_sector=claim.sector,
     )
     # Enregistre l'événement initial de vérification
-    repo.add_verification_event(
-        incident_id=incident_id,
+    repo.ajouter_evenement_verification(
+        identifiant_incident=identifiant_incident,
         status="claimed",
         reason=f"Revendiqué par {claim.group} (relevé par {CLAIM_SOURCE}) ; non confirmé",
         source_url=str(claim.source_url),
     )
     # Retourne l'identifiant de l'incident créé
-    return incident_id
+    return identifiant_incident
 
 
-def attach_sources(repo: Repository, incident_id: str, claim: Claim, raw_item_id: int) -> None:
+def associer_sources(
+    repo: Depot, identifiant_incident: str, claim: Revendication, raw_item_id: int
+) -> None:
     """Rattache les sources de données (agrégateur, presse) à l'incident."""
     # Ajoute la source de l'agrégateur de revendications
-    repo.add_incident_source(
-        incident_id=incident_id,
+    repo.ajouter_source_incident(
+        identifiant_incident=identifiant_incident,
         source_name=CLAIM_SOURCE,
         source_type="claim_aggregator",
         url=str(claim.source_url),
@@ -192,8 +201,8 @@ def attach_sources(repo: Repository, incident_id: str, claim: Claim, raw_item_id
     )
     # Ajoute la source de presse si mentionnée
     if claim.press_url is not None:
-        repo.add_incident_source(
-            incident_id=incident_id,
+        repo.ajouter_source_incident(
+            identifiant_incident=identifiant_incident,
             source_name="presse",
             source_type="press",
             url=str(claim.press_url),
@@ -201,12 +210,16 @@ def attach_sources(repo: Repository, incident_id: str, claim: Claim, raw_item_id
         )
 
 
-def make_incident_id(claim: Claim) -> str:
+def creer_identifiant_incident(claim: Revendication) -> str:
     """Construit un identifiant SHA-256 déterministe pour une revendication."""
     # Concatène les attributs discriminants
     key: str = "|".join(
-        ["ransomware", claim.domain or normalize_name(claim.victim), claim.group.lower(),
-         claim.claim_date.isoformat()]
+        [
+            "ransomware",
+            claim.domain or normaliser_nom(claim.victim),
+            claim.group.lower(),
+            claim.claim_date.isoformat(),
+        ]
     )
     # Hache la clé et retourne le préfixe identifiant
     return "inc-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]

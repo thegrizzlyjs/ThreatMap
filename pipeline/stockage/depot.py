@@ -1,0 +1,595 @@
+"""Couche d'accès aux données : seul module autorisé à contenir du SQL.
+
+Les requêtes restent en SQL standard pour faciliter un passage à PostgreSQL.
+"""
+
+# Fonctions de hachage SHA-256
+import hashlib
+
+# Sérialisation et désérialisation JSON
+import json
+
+# Module standard SQLite
+import sqlite3
+
+# Gestion des dates et horodatages UTC
+from datetime import UTC, datetime
+
+# Type générique pour les paramètres SQL
+from typing import Any
+
+# Modèles de données applicatifs
+from pipeline.modeles import AvisSecurite, Vulnerabilite
+
+# Enregistrements bruts et typés de la base de données
+from pipeline.stockage.enregistrements import (
+    EnregistrementElementBrut,
+    EnregistrementEvenementVerification,
+    EnregistrementExecutionCollecteur,
+    EnregistrementIncident,
+    EnregistrementOrganisation,
+    EnregistrementSourceIncident,
+)
+
+
+def maintenant_utc() -> str:
+    """Retourne la date et l'heure UTC courante au format ISO 8601."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def sha256_texte(texte: str) -> str:
+    """Calcule l'empreinte hexadécimale SHA-256 d'une chaîne UTF-8."""
+    return hashlib.sha256(texte.encode("utf-8")).hexdigest()
+
+
+class Depot:
+    """Gestionnaire de persistance et d'accès aux données relationnelles."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        """Initialise le dépôt avec une connexion de base de données."""
+        # Conserve la référence à la connexion SQLite
+        self.conn: sqlite3.Connection = conn
+
+    def valider(self) -> None:
+        """Valide la transaction SQL en cours."""
+        self.conn.commit()
+
+    # Organisations -----------------------------------------------------
+
+    def enregistrer_organisation(
+        self,
+        *,
+        name: str,
+        normalized_name: str,
+        domain: str | None = None,
+        siren: str | None = None,
+        sector: str | None = None,
+        naf_code: str | None = None,
+        commune_code: str | None = None,
+        commune_name: str | None = None,
+        department_code: str | None = None,
+        latitude: float | None = None,
+        longitude: float | None = None,
+        match_method: str | None = None,
+        match_confidence: float | None = None,
+    ) -> int:
+        """Crée l'organisation, ou la met à jour si le SIREN existe déjà."""
+        # Horodatage courant
+        maintenant: str = maintenant_utc()
+        # Tuple des valeurs à insérer ou mettre à jour
+        valeurs = (
+            name,
+            normalized_name,
+            domain,
+            siren,
+            sector,
+            naf_code,
+            commune_code,
+            commune_name,
+            department_code,
+            latitude,
+            longitude,
+            match_method,
+            match_confidence,
+        )
+        # Recherche si l'organisation existe déjà par son SIREN
+        existante: EnregistrementOrganisation | None = (
+            self.obtenir_organisation_par_siren(siren) if siren else None
+        )
+        # Si existante, effectue une mise à jour
+        if existante is not None:
+            # Exécute la requête de mise à jour
+            self.conn.execute(
+                "UPDATE organizations SET name = ?, normalized_name = ?, domain = ?, siren = ?, "
+                "sector = ?, naf_code = ?, commune_code = ?, commune_name = ?, "
+                "department_code = ?, latitude = ?, longitude = ?, match_method = ?, "
+                "match_confidence = ?, updated_at = ? WHERE id = ?",
+                (*valeurs, maintenant, existante.id),
+            )
+            # Retourne l'identifiant existant
+            return existante.id
+        # Sinon, effectue une nouvelle insertion
+        curseur = self.conn.execute(
+            "INSERT INTO organizations (name, normalized_name, domain, siren, sector, naf_code, "
+            "commune_code, commune_name, department_code, latitude, longitude, match_method, "
+            "match_confidence, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (*valeurs, maintenant, maintenant),
+        )
+        # Retourne l'identifiant de la nouvelle ligne
+        return _dernier_id_insere(curseur)
+
+    def obtenir_organisation(self, organization_id: int) -> EnregistrementOrganisation | None:
+        """Récupère une organisation par son identifiant unique."""
+        # Exécute la requête de sélection par ID
+        ligne = self.conn.execute(
+            f"SELECT {_COLONNES_ORG} FROM organizations WHERE id = ?", (organization_id,)
+        ).fetchone()
+        # Retourne l'enregistrement typé ou None
+        return EnregistrementOrganisation(**dict(ligne)) if ligne else None
+
+    def obtenir_organisation_par_siren(self, siren: str) -> EnregistrementOrganisation | None:
+        """Récupère une organisation par son numéro SIREN."""
+        # Exécute la requête de sélection par SIREN
+        ligne = self.conn.execute(
+            f"SELECT {_COLONNES_ORG} FROM organizations WHERE siren = ?", (siren,)
+        ).fetchone()
+        # Retourne l'enregistrement typé ou None
+        return EnregistrementOrganisation(**dict(ligne)) if ligne else None
+
+    # Éléments bruts ----------------------------------------------------
+
+    def inserer_element_brut(
+        self, *, source: str, external_id: str, payload: str, collected_at: str | None = None
+    ) -> tuple[int, bool]:
+        """Insère un élément brut. Renvoie ``(id, créé)`` ; ne duplique jamais."""
+        # Recherche si l'élément brut a déjà été enregistré
+        existant = self.conn.execute(
+            "SELECT id FROM raw_items WHERE source = ? AND external_id = ?",
+            (source, external_id),
+        ).fetchone()
+        # Retourne l'ID existant et False si déjà présent
+        if existant:
+            return int(existant["id"]), False
+        # Insère le nouvel élément brut
+        curseur = self.conn.execute(
+            "INSERT INTO raw_items (source, external_id, payload, payload_sha256, collected_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (source, external_id, payload, sha256_texte(payload), collected_at or maintenant_utc()),
+        )
+        # Retourne le nouvel ID et True
+        return _dernier_id_insere(curseur), True
+
+    def lister_elements_bruts_non_traites(self, source: str) -> list[EnregistrementElementBrut]:
+        """Liste les éléments bruts d'une source qui n'ont pas encore été traités."""
+        # Sélectionne les éléments où processed_at est NULL
+        lignes = self.conn.execute(
+            f"SELECT {_COLONNES_BRUTES} FROM raw_items WHERE source = ? AND processed_at IS NULL "
+            "ORDER BY id",
+            (source,),
+        ).fetchall()
+        # Convertit les lignes en instances de EnregistrementElementBrut
+        return [EnregistrementElementBrut(**dict(ligne)) for ligne in lignes]
+
+    def marquer_element_brut_traite(self, raw_item_id: int) -> None:
+        """Marque un élément brut comme traité en lui associant l'heure courante."""
+        self.conn.execute(
+            "UPDATE raw_items SET processed_at = ? WHERE id = ?", (maintenant_utc(), raw_item_id)
+        )
+
+    # Incidents ---------------------------------------------------------
+
+    def creer_incident(
+        self,
+        *,
+        identifiant_incident: str,
+        victim_name: str,
+        normalized_name: str,
+        threat_type: str,
+        first_claim_date: str,
+        verification_status: str,
+        domain: str | None = None,
+        group_name: str | None = None,
+        organization_id: int | None = None,
+        corroboration_score: int | None = None,
+        claimed_sector: str | None = None,
+    ) -> str:
+        """Crée un nouvel incident en base de données."""
+        # Horodatage actuel
+        maintenant: str = maintenant_utc()
+        # Exécute la requête d'insertion de l'incident
+        self.conn.execute(
+            "INSERT INTO incidents (id, organization_id, victim_name, normalized_name, domain, "
+            "threat_type, group_name, first_claim_date, verification_status, "
+            "corroboration_score, claimed_sector, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                identifiant_incident,
+                organization_id,
+                victim_name,
+                normalized_name,
+                domain,
+                threat_type,
+                group_name,
+                first_claim_date,
+                verification_status,
+                corroboration_score,
+                claimed_sector,
+                maintenant,
+                maintenant,
+            ),
+        )
+        # Retourne l'identifiant de l'incident inséré
+        return identifiant_incident
+
+    def obtenir_incident(self, identifiant_incident: str) -> EnregistrementIncident | None:
+        """Récupère un incident par son identifiant unique."""
+        # Sélectionne l'incident correspondant
+        ligne = self.conn.execute(
+            f"SELECT {_COLONNES_INCIDENTS} FROM incidents WHERE id = ?", (identifiant_incident,)
+        ).fetchone()
+        # Retourne l'enregistrement typé ou None
+        return EnregistrementIncident(**dict(ligne)) if ligne else None
+
+    def lister_incidents(self) -> list[EnregistrementIncident]:
+        """Retourne la liste de tous les incidents par ordre antéchronologique."""
+        # Sélectionne tous les incidents triés par date décroissante
+        lignes = self.conn.execute(
+            f"SELECT {_COLONNES_INCIDENTS} FROM incidents ORDER BY first_claim_date DESC, id"
+        ).fetchall()
+        # Retourne la liste des objets EnregistrementIncident
+        return [EnregistrementIncident(**dict(ligne)) for ligne in lignes]
+
+    def rechercher_incidents(
+        self, *, normalized_name: str | None = None, domain: str | None = None
+    ) -> list[EnregistrementIncident]:
+        """Incidents dont le nom normalisé OU le domaine correspond."""
+        # Liste des clauses WHERE
+        clauses: list[str] = []
+        # Paramètres associés aux clauses
+        parametres: list[Any] = []
+        # Ajoute le critère de nom normalisé si fourni
+        if normalized_name:
+            clauses.append("normalized_name = ?")
+            parametres.append(normalized_name)
+        # Ajoute le critère de domaine si fourni
+        if domain:
+            clauses.append("domain = ?")
+            parametres.append(domain)
+        # Retourne une liste vide si aucun critère n'est spécifié
+        if not clauses:
+            return []
+        # Exécute la requête de recherche combinée
+        lignes = self.conn.execute(
+            f"SELECT {_COLONNES_INCIDENTS} FROM incidents WHERE {' OR '.join(clauses)} "
+            "ORDER BY first_claim_date, id",
+            parametres,
+        ).fetchall()
+        # Retourne les incidents trouvés
+        return [EnregistrementIncident(**dict(ligne)) for ligne in lignes]
+
+    def mettre_a_jour_incident(self, identifiant_incident: str, **champs: Any) -> None:
+        """Met à jour les champs spécifiés d'un incident."""
+        # Ensemble des colonnes modifiables
+        autorisees: set[str] = {
+            "organization_id",
+            "victim_name",
+            "domain",
+            "group_name",
+            "first_claim_date",
+            "verification_status",
+            "corroboration_score",
+            "claimed_sector",
+        }
+        # Détecte d'éventuels champs interdits
+        inconnus: set[str] = set(champs) - autorisees
+        if inconnus:
+            raise ValueError(f"Champs non modifiables : {sorted(inconnus)}")
+        # Ne rien faire si aucun champ n'est fourni
+        if not champs:
+            return
+        # Construit la clause d'affectation SQL
+        affectations: str = ", ".join(f"{nom} = ?" for nom in champs)
+        # Exécute la mise à jour
+        self.conn.execute(
+            f"UPDATE incidents SET {affectations}, updated_at = ? WHERE id = ?",
+            (*champs.values(), maintenant_utc(), identifiant_incident),
+        )
+
+    # Sources d'un incident ---------------------------------------------
+
+    def ajouter_source_incident(
+        self,
+        *,
+        identifiant_incident: str,
+        source_name: str,
+        source_type: str,
+        url: str,
+        published_at: str,
+        raw_item_id: int | None = None,
+    ) -> bool:
+        """Rattache une source à un incident. Renvoie ``False`` si elle y était déjà."""
+        # Insère la source en ignorant les doublons grâce à la clause ON CONFLICT
+        curseur = self.conn.execute(
+            "INSERT INTO incident_sources (incident_id, raw_item_id, source_name, source_type, "
+            "url, published_at) VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (incident_id, url) DO NOTHING",
+            (identifiant_incident, raw_item_id, source_name, source_type, url, published_at),
+        )
+        # Retourne True si une ligne a été insérée
+        return curseur.rowcount == 1
+
+    def lister_sources_incident(
+        self, identifiant_incident: str
+    ) -> list[EnregistrementSourceIncident]:
+        """Retourne la liste ordonnée des sources rattachées à un incident."""
+        # Sélectionne les sources associées à l'incident
+        lignes = self.conn.execute(
+            "SELECT id, incident_id, raw_item_id, source_name, source_type, url, published_at "
+            "FROM incident_sources WHERE incident_id = ? ORDER BY published_at, id",
+            (identifiant_incident,),
+        ).fetchall()
+        # Convertit les lignes en objets EnregistrementSourceIncident
+        return [
+            EnregistrementSourceIncident(
+                **{
+                    **{k: v for k, v in dict(ligne).items() if k != "incident_id"},
+                    "identifiant_incident": ligne["incident_id"],
+                }
+            )
+            for ligne in lignes
+        ]
+
+    # Vérification -----------------------------------------------------
+
+    def ajouter_evenement_verification(
+        self,
+        *,
+        identifiant_incident: str,
+        status: str,
+        reason: str,
+        source_url: str | None = None,
+        occurred_at: str | None = None,
+    ) -> int:
+        """Enregistre un événement d'évaluation du statut de vérification."""
+        # Insère l'événement de vérification
+        curseur = self.conn.execute(
+            "INSERT INTO verification_events (incident_id, status, occurred_at, reason, "
+            "source_url) VALUES (?, ?, ?, ?, ?)",
+            (identifiant_incident, status, occurred_at or maintenant_utc(), reason, source_url),
+        )
+        # Retourne l'identifiant de l'événement inséré
+        return _dernier_id_insere(curseur)
+
+    def lister_evenements_verification(
+        self, identifiant_incident: str
+    ) -> list[EnregistrementEvenementVerification]:
+        """Retourne l'historique chronologique des événements de vérification d'un incident."""
+        # Sélectionne les événements triés par horodatage
+        lignes = self.conn.execute(
+            "SELECT id, incident_id, status, occurred_at, reason, source_url "
+            "FROM verification_events WHERE incident_id = ? ORDER BY occurred_at, id",
+            (identifiant_incident,),
+        ).fetchall()
+        # Convertit les lignes en objets EnregistrementEvenementVerification
+        return [
+            EnregistrementEvenementVerification(
+                **{
+                    **{k: v for k, v in dict(ligne).items() if k != "incident_id"},
+                    "identifiant_incident": ligne["incident_id"],
+                }
+            )
+            for ligne in lignes
+        ]
+
+    # Exécutions des collecteurs ----------------------------------------
+
+    def demarrer_execution_collecteur(self, source: str, *, status: str = "running") -> int:
+        """Enregistre le démarrage de l'exécution d'un collecteur."""
+        # Insère une entrée de suivi de run
+        curseur = self.conn.execute(
+            "INSERT INTO collector_runs (source, started_at, status) VALUES (?, ?, ?)",
+            (source, maintenant_utc(), status),
+        )
+        # Retourne l'identifiant du run
+        return _dernier_id_insere(curseur)
+
+    def terminer_execution_collecteur(
+        self,
+        run_id: int,
+        *,
+        status: str,
+        items_seen: int = 0,
+        items_new: int = 0,
+        responses: int = 0,
+        error: str | None = None,
+    ) -> None:
+        """Clôture une exécution de collecteur avec ses métriques et son statut final."""
+        # Met à jour l'enregistrement du run
+        self.conn.execute(
+            "UPDATE collector_runs SET finished_at = ?, status = ?, items_seen = ?, "
+            "items_new = ?, responses = ?, error = ? WHERE id = ?",
+            (maintenant_utc(), status, items_seen, items_new, responses, error, run_id),
+        )
+
+    def lister_executions_collecteurs(
+        self, source: str | None = None
+    ) -> list[EnregistrementExecutionCollecteur]:
+        """Liste les exécutions passées de collecteurs, optionnellement filtrées par source."""
+        # Prépare la requête de base
+        requete: str = (
+            "SELECT id, source, started_at, finished_at, status, items_seen, items_new, "
+            "responses, error FROM collector_runs"
+        )
+        # Paramètres de filtre
+        parametres: tuple[str, ...] = ()
+        # Ajoute le filtre de source si spécifié
+        if source is not None:
+            requete += " WHERE source = ?"
+            parametres = (source,)
+        # Exécute la requête
+        lignes = self.conn.execute(requete + " ORDER BY id", parametres).fetchall()
+        # Convertit les lignes en EnregistrementExecutionCollecteur
+        return [EnregistrementExecutionCollecteur(**dict(ligne)) for ligne in lignes]
+
+    # Cache des API publiques -------------------------------------------
+
+    def obtenir_cache(
+        self, namespace: str, key: str, *, max_age_days: int | None = None
+    ) -> str | None:
+        """Récupère une valeur mise en cache sous réserve de validité temporelle."""
+        # Sélectionne la valeur et son horodatage de collecte
+        ligne = self.conn.execute(
+            "SELECT value, fetched_at FROM lookup_cache WHERE namespace = ? AND cache_key = ?",
+            (namespace, key),
+        ).fetchone()
+        # Retourne None si la clé n'existe pas
+        if ligne is None:
+            return None
+        # Contrôle l'expiration si une durée maximale est définie
+        if max_age_days is not None:
+            # Parse la date d'enregistrement
+            date_collecte: datetime = datetime.strptime(
+                ligne["fetched_at"], "%Y-%m-%dT%H:%M:%SZ"
+            ).replace(tzinfo=UTC)
+            # Invalide la valeur si elle a expiré
+            if (datetime.now(UTC) - date_collecte).days > max_age_days:
+                return None
+        # Retourne la valeur stockée
+        return str(ligne["value"])
+
+    def enregistrer_cache(self, namespace: str, key: str, value: str) -> None:
+        """Enregistre ou met à jour une valeur dans le cache avec horodatage UTC."""
+        # Insère ou met à jour la valeur et son horodatage
+        self.conn.execute(
+            "INSERT INTO lookup_cache (namespace, cache_key, value, fetched_at) "
+            "VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (namespace, cache_key) DO UPDATE SET value = excluded.value, "
+            "fetched_at = excluded.fetched_at",
+            (namespace, key, value, maintenant_utc()),
+        )
+
+    # Vulnérabilités ----------------------------------------------------
+
+    def enregistrer_vulnerabilite(self, vulnerabilite: Vulnerabilite | Vulnerabilite) -> None:
+        """Insère ou met à jour une vulnérabilité du catalogue."""
+        v = vulnerabilite
+        self.conn.execute(
+            "INSERT INTO vulnerabilities (cve_id, vendor_project, product, name, "
+            "short_description, required_action, date_added, due_date, known_ransomware_use, "
+            "cwes, source_name, source_url, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (cve_id) DO UPDATE SET vendor_project = excluded.vendor_project, "
+            "product = excluded.product, name = excluded.name, "
+            "short_description = excluded.short_description, "
+            "required_action = excluded.required_action, date_added = excluded.date_added, "
+            "due_date = excluded.due_date, known_ransomware_use = excluded.known_ransomware_use, "
+            "cwes = excluded.cwes, source_url = excluded.source_url, "
+            "updated_at = excluded.updated_at",
+            (
+                v.cve_id,
+                v.vendor_project,
+                v.product,
+                v.name,
+                v.short_description,
+                v.required_action,
+                v.date_added.isoformat(),
+                v.due_date.isoformat() if v.due_date else None,
+                int(v.known_ransomware_use),
+                json.dumps(v.cwes),
+                v.source_name,
+                str(v.source_url),
+                maintenant_utc(),
+            ),
+        )
+
+    def lister_vulnerabilites(self) -> list[Vulnerabilite]:
+        """Retourne l'ensemble des vulnérabilités triées par date d'ajout décroissante."""
+        lignes = self.conn.execute(
+            "SELECT cve_id, vendor_project, product, name, short_description, required_action, "
+            "date_added, due_date, known_ransomware_use, cwes, source_name, source_url "
+            "FROM vulnerabilities ORDER BY date_added DESC, cve_id"
+        ).fetchall()
+        return [
+            Vulnerabilite.model_validate(
+                {
+                    **dict(ligne),
+                    "cwes": json.loads(ligne["cwes"]),
+                    "known_ransomware_use": bool(ligne["known_ransomware_use"]),
+                }
+            )
+            for ligne in lignes
+        ]
+
+    # Publications d'autorités ------------------------------------------
+
+    def enregistrer_avis(self, avis: AvisSecurite | AvisSecurite) -> None:
+        """Insère ou met à jour un avis ou une alerte de sécurité d'autorité."""
+        a = avis
+        self.conn.execute(
+            "INSERT INTO advisories (url, source_name, kind, title, published_at, excerpt, cves, "
+            "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (url) DO UPDATE SET title = excluded.title, "
+            "published_at = excluded.published_at, excerpt = excluded.excerpt, "
+            "cves = excluded.cves, updated_at = excluded.updated_at",
+            (
+                str(a.url),
+                a.source_name,
+                a.kind,
+                a.title,
+                a.published_at.isoformat(),
+                a.extraire_resume,
+                json.dumps(a.cves),
+                maintenant_utc(),
+            ),
+        )
+
+    def lister_avis(self) -> list[AvisSecurite]:
+        """Retourne la liste ordonnée des avis d'autorités par date de publication décroissante."""
+        lignes = self.conn.execute(
+            "SELECT url, source_name, kind, title, published_at, excerpt, cves "
+            "FROM advisories ORDER BY published_at DESC, url"
+        ).fetchall()
+        return [
+            AvisSecurite.model_validate(
+                {
+                    **dict(ligne),
+                    "extraire_resume": ligne["excerpt"],
+                    "cves": json.loads(ligne["cves"]),
+                }
+            )
+            for ligne in lignes
+        ]
+
+
+# Alias de classe
+Depot = Depot
+
+# Colonnes de sélection de la table organizations
+_COLONNES_ORG: str = (
+    "id, name, normalized_name, domain, siren, sector, naf_code, commune_code, commune_name, "
+    "department_code, latitude, longitude, match_method, match_confidence"
+)
+_ORG_COLUMNS: str = _COLONNES_ORG
+
+# Colonnes de sélection de la table raw_items
+_COLONNES_BRUTES: str = (
+    "id, source, external_id, payload, payload_sha256, collected_at, processed_at"
+)
+_RAW_COLUMNS: str = _COLONNES_BRUTES
+
+# Colonnes de sélection de la table incidents
+_COLONNES_INCIDENTS: str = (
+    "id, organization_id, victim_name, normalized_name, domain, threat_type, group_name, "
+    "first_claim_date, verification_status, corroboration_score, claimed_sector, created_at, "
+    "updated_at"
+)
+_INCIDENT_COLUMNS: str = _COLONNES_INCIDENTS
+
+
+def _dernier_id_insere(curseur: sqlite3.Cursor) -> int:
+    """Extrait l'identifiant auto-incrémenté généré par une insertion SQL."""
+    if curseur.lastrowid is None:
+        raise RuntimeError("L'insertion n'a pas renvoyé d'identifiant.")
+    return curseur.lastrowid
+

@@ -1,0 +1,266 @@
+"""Collecteur ransomware.live (API PRO).
+
+Documentation officielle : https://api-pro.ransomware.live/docs (Swagger :
+https://api-pro.ransomware.live/swagger.json). Authentification par l'en-tête ``X-API-KEY``
+(clé gratuite, personnelle, dans ``RANSOMWARE_LIVE_API_KEY``).
+
+Conditions (voir SOURCES.md) : usage non commercial, attribution « Source : Ransomware.live »,
+**pas de republication des données brutes**. On ne garde que les champs publics utiles ; les
+captures d'écran, données d'infostealer, descriptions et liens ``.onion`` sont écartés.
+"""
+
+# Décodage et encodage base64 pour les identifiants stables
+import base64
+
+# Fonctions de hachage SHA-256 pour les identifiants d'incidents
+import hashlib
+
+# Types itérables pour les générateurs
+from collections.abc import Iterable
+
+# Gestion des dates calendaires et des horodatages UTC
+from datetime import UTC, date, datetime
+
+# Type générique pour les données désérialisées
+from typing import Any
+
+# Modèles et validateurs Pydantic
+from pydantic import BaseModel, HttpUrl, ValidationError
+
+# Interfaces de base pour les collecteurs
+from pipeline.collecteurs.base import Collecteur, ElementCollecte
+from pipeline.collecteurs.http import ClientHttp
+
+# Configuration générale du pipeline
+from pipeline.configuration import Parametres
+
+# Modèles d'incidents et de sources associées
+from pipeline.modeles import Incident, SourceIncident
+
+# URL de base de l'API PRO
+BASE_API: str = "https://api-pro.ransomware.live"
+API_BASE = BASE_API
+
+# URL du site web public de Ransomware.live
+BASE_SITE: str = "https://www.ransomware.live"
+SITE_BASE = BASE_SITE
+
+# Code pays ciblé (France)
+PAYS_CIBLE: str = "FR"
+COUNTRY = PAYS_CIBLE
+
+# Champs conservés, avec leurs anciens noms (API v2) entre parenthèses
+CHAMPS_CONSERVES: dict[str, tuple[str, ...]] = {
+    "victim": ("victim", "post_title"),
+    "group": ("group", "group_name"),
+    "attackdate": ("attackdate", "published"),
+    "discovered": ("discovered",),
+    "country": ("country",),
+    "activity": ("activity",),
+    "website": ("website",),
+    "press": ("press",),
+    "permalink": ("permalink",),
+    "id": ("id",),
+}
+KEPT_FIELDS = CHAMPS_CONSERVES
+
+
+class CollecteurRansomwareLive(Collecteur):
+    """Collecteur des revendications de rançongiciels ciblant la France via Ransomware.live."""
+
+    nom_source: str = "ransomware.live"
+
+    def __init__(
+        self,
+        parametres: Parametres | Parametres,
+        *,
+        months: int = 2,
+        mois: int | None = None,
+        today: date | None = None,
+        aujourdhui: date | None = None,
+    ) -> None:
+        """Initialise le collecteur avec la fenêtre d'historique en mois."""
+        super().__init__(parametres)
+        self.mois: int = mois or months
+        self.months: int = self.mois
+        self.aujourdhui: date = aujourdhui or today or datetime.now(UTC).date()
+        self.today: date = self.aujourdhui
+
+    def verifier_configuration(self) -> str | None:
+        """Vérifie la présence de la clé d'API obligatoire."""
+        if not self.parametres.cle_api_ransomware_live:
+            return "RANSOMWARE_LIVE_API_KEY absente"
+        return None
+
+    def collecter(self, client_http: ClientHttp | ClientHttp) -> Iterable[ElementCollecte]:
+        """Interroge l'API mois par mois et émet les victimes françaises."""
+        en_tetes: dict[str, str] = {
+            "X-API-KEY": self.parametres.cle_api_ransomware_live or "",
+            "Accept": "application/json",
+        }
+        for annee, mois_num in mois_recents(self.aujourdhui, self.mois):
+            reponse = client_http.recuperer(
+                f"{BASE_API}/victims/",
+                params={"country": PAYS_CIBLE, "year": f"{annee:04d}", "month": f"{mois_num:02d}"},
+                headers=en_tetes,
+            )
+            for entree in extraire_victimes(reponse.json()):
+                charge_utile = selectionner_champs(entree)
+                if charge_utile.get("country", "").upper() != PAYS_CIBLE or not charge_utile.get(
+                    "victim"
+                ):
+                    continue
+                yield ElementCollecte(
+                    external_id=identifiant_victime(charge_utile), payload=charge_utile
+                )
+
+
+CollecteurRansomwareLive = CollecteurRansomwareLive
+
+
+def mois_recents(aujourdhui: date, quantite: int) -> list[tuple[int, int]]:
+    """Génère la liste chronologique décroissante des (année, mois) récents."""
+    liste_mois: list[tuple[int, int]] = []
+    annee: int = aujourdhui.year
+    mois_num: int = aujourdhui.month
+    for _ in range(max(1, quantite)):
+        liste_mois.append((annee, mois_num))
+        annee, mois_num = (annee - 1, 12) if mois_num == 1 else (annee, mois_num - 1)
+    return liste_mois
+
+
+def extraire_victimes(donnees: Any) -> list[dict[str, Any]]:
+    """Accepte une liste ou un objet ``{"victims": [...]}``."""
+    if isinstance(donnees, dict):
+        donnees = donnees.get("victims", donnees.get("data", []))
+    if not isinstance(donnees, list):
+        raise ValueError("Réponse ransomware.live inattendue : liste de victimes absente")
+    return [entree for entree in donnees if isinstance(entree, dict)]
+
+
+def selectionner_champs(entree: dict[str, Any]) -> dict[str, str]:
+    """Sélectionne et nettoie uniquement les champs autorisés d'une entrée."""
+    charge_utile: dict[str, str] = {}
+    for nom, alias_liste in CHAMPS_CONSERVES.items():
+        for alias in alias_liste:
+            valeur = entree.get(alias)
+            if isinstance(valeur, str) and valeur.strip():
+                charge_utile[nom] = valeur.strip()
+                break
+    for lien in ("press", "permalink"):
+        if lien in charge_utile and not charge_utile[lien].startswith("https://"):
+            del charge_utile[lien]
+    return charge_utile
+
+
+def identifiant_victime(charge_utile: dict[str, str]) -> str:
+    """Identifiant stable : celui de l'API, sinon Base64 de ``victim@group`` comme l'API."""
+    if charge_utile.get("id"):
+        return charge_utile["id"]
+    brut: str = f"{charge_utile['victim']}@{charge_utile.get('group', '')}"
+    return base64.b64encode(brut.encode("utf-8")).decode("ascii")
+
+
+class Revendication(BaseModel):
+    """Revendication publique : jamais un fait établi."""
+
+    # Nom de l'organisation ciblée
+    victim: str
+    # Nom du groupe d'extorsion
+    group: str
+    # Date annoncée de la revendication
+    claim_date: date
+    # Nom de domaine web normalisé
+    domain: str | None
+    # Secteur d'activité déclaré
+    sector: str | None
+    # URL de la fiche Ransomware.live
+    source_url: HttpUrl
+    # URL de l'article de presse corroborant
+    press_url: HttpUrl | None
+
+
+Revendication = Revendication
+
+
+def analyser_revendication(charge_utile: dict[str, str]) -> Revendication | None:
+    """Valide et parse un dictionnaire de revendication brute."""
+    try:
+        date_rev = _analyser_date(charge_utile.get("attackdate") or charge_utile["discovered"])
+        return Revendication.model_validate(
+            {
+                "victim": charge_utile["victim"],
+                "group": charge_utile.get("group") or "inconnu",
+                "claim_date": date_rev,
+                "domain": normaliser_domaine(charge_utile.get("website")),
+                "sector": _nettoyer_secteur(charge_utile.get("activity")),
+                "source_url": charge_utile.get("permalink") or f"{BASE_SITE}/",
+                "press_url": charge_utile.get("press"),
+            }
+        )
+    except (KeyError, ValueError, ValidationError):
+        return None
+
+
+def vers_incident(revendication: Revendication | Revendication) -> Incident:
+    """Convertit une revendication validée en objet Incident complet."""
+    sources: list[SourceIncident] = [
+        SourceIncident(
+            url=revendication.source_url,
+            type="claim_aggregator",
+            date=revendication.claim_date,
+        )
+    ]
+    if revendication.press_url is not None:
+        sources.append(
+            SourceIncident(
+                url=revendication.press_url,
+                type="press",
+                date=revendication.claim_date,
+            )
+        )
+    return Incident(
+        id=identifiant_incident(revendication),
+        organization=revendication.victim,
+        domain=revendication.domain,
+        sector=revendication.sector,
+        threat_type="ransomware",
+        group=revendication.group,
+        first_claim_date=revendication.claim_date,
+        verification_status="claimed",
+        sources=sources,
+    )
+
+
+def identifiant_incident(revendication: Revendication | Revendication) -> str:
+    """Génère un identifiant déterministe pour l'incident."""
+    cle: str = (
+        f"ransomware|{revendication.domain or revendication.victim.lower()}|"
+        f"{revendication.group.lower()}"
+    )
+    return "inc-" + hashlib.sha256(cle.encode("utf-8")).hexdigest()[:16]
+
+
+def normaliser_domaine(valeur: str | None) -> str | None:
+    """Nettoie et normalise une URL ou un nom de domaine internet."""
+    if not valeur:
+        return None
+    domaine: str = valeur.strip().lower()
+    for prefixe in ("https://", "http://"):
+        domaine = domaine.removeprefix(prefixe)
+    domaine = domaine.split("/", 1)[0].split(":", 1)[0].removeprefix("www.")
+    if "." not in domaine or " " in domaine or domaine.endswith(".onion"):
+        return None
+    return domaine
+
+
+def _nettoyer_secteur(valeur: str | None) -> str | None:
+    """Nettoie le libellé d'un secteur d'activité."""
+    if not valeur or valeur.strip().lower() in {"not found", "unknown", "n/a"}:
+        return None
+    return valeur.strip()
+
+
+def _analyser_date(valeur: str) -> date:
+    """Parse une chaîne ISO 8601 en objet date."""
+    return datetime.fromisoformat(valeur.replace("Z", "+00:00").replace(" ", "T")).date()

@@ -1,40 +1,6 @@
 {
   "$defs": {
-    "ExportSource": {
-      "additionalProperties": false,
-      "description": "Source d'information rattachée à un incident dans l'export.",
-      "properties": {
-        "name": {
-          "title": "Name",
-          "type": "string"
-        },
-        "type": {
-          "title": "Type",
-          "type": "string"
-        },
-        "url": {
-          "format": "uri",
-          "maxLength": 2083,
-          "minLength": 1,
-          "title": "Url",
-          "type": "string"
-        },
-        "published_at": {
-          "format": "date",
-          "title": "Published At",
-          "type": "string"
-        }
-      },
-      "required": [
-        "name",
-        "type",
-        "url",
-        "published_at"
-      ],
-      "title": "ExportSource",
-      "type": "object"
-    },
-    "IncidentFeature": {
+    "ElementIncident": {
       "additionalProperties": false,
       "description": "Entité GeoJSON (Feature) représentant un incident.",
       "properties": {
@@ -49,7 +15,7 @@
         "geometry": {
           "anyOf": [
             {
-              "$ref": "#/$defs/PointGeometry"
+              "$ref": "#/$defs/GeometriePoint"
             },
             {
               "type": "null"
@@ -57,7 +23,7 @@
           ]
         },
         "properties": {
-          "$ref": "#/$defs/IncidentProperties"
+          "$ref": "#/$defs/ProprietesIncident"
         }
       },
       "required": [
@@ -65,10 +31,44 @@
         "geometry",
         "properties"
       ],
-      "title": "IncidentFeature",
+      "title": "ElementIncident",
       "type": "object"
     },
-    "IncidentProperties": {
+    "GeometriePoint": {
+      "additionalProperties": false,
+      "description": "Géométrie GeoJSON de type Point pour une commune.",
+      "properties": {
+        "type": {
+          "const": "Point",
+          "enum": [
+            "Point"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "coordinates": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Coordinates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "coordinates"
+      ],
+      "title": "GeometriePoint",
+      "type": "object"
+    },
+    "ProprietesIncident": {
       "additionalProperties": false,
       "description": "Propriétés GeoJSON associées à un incident publié.",
       "properties": {
@@ -190,7 +190,7 @@
         },
         "sources": {
           "items": {
-            "$ref": "#/$defs/ExportSource"
+            "$ref": "#/$defs/SourceExport"
           },
           "minItems": 1,
           "title": "Sources",
@@ -214,41 +214,41 @@
         "location_precision",
         "sources"
       ],
-      "title": "IncidentProperties",
+      "title": "ProprietesIncident",
       "type": "object"
     },
-    "PointGeometry": {
+    "SourceExport": {
       "additionalProperties": false,
-      "description": "Géométrie GeoJSON de type Point pour une commune.",
+      "description": "Source d'information rattachée à un incident dans l'export.",
       "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
         "type": {
-          "const": "Point",
-          "enum": [
-            "Point"
-          ],
           "title": "Type",
           "type": "string"
         },
-        "coordinates": {
-          "maxItems": 2,
-          "minItems": 2,
-          "prefixItems": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "number"
-            }
-          ],
-          "title": "Coordinates",
-          "type": "array"
+        "url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        },
+        "published_at": {
+          "format": "date",
+          "title": "Published At",
+          "type": "string"
         }
       },
       "required": [
+        "name",
         "type",
-        "coordinates"
+        "url",
+        "published_at"
       ],
-      "title": "PointGeometry",
+      "title": "SourceExport",
       "type": "object"
     }
   },
@@ -281,7 +281,7 @@
     },
     "features": {
       "items": {
-        "$ref": "#/$defs/IncidentFeature"
+        "$ref": "#/$defs/ElementIncident"
       },
       "title": "Features",
       "type": "array"
@@ -294,6 +294,6 @@
     "attribution",
     "features"
   ],
-  "title": "IncidentCollection",
+  "title": "CollectionIncidents",
   "type": "object"
 }

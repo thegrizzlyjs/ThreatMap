@@ -1,0 +1,108 @@
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from pipeline.collecteurs.cert_fr import analyser_flux, vers_avis_securite
+from pipeline.enrichissement.entreprises import CandidatEntreprise
+from pipeline.enrichissement.geocodage import LocalisationCommune
+from pipeline.enrichissement.resoluteur import Resolution
+from pipeline.exportation import construire_exports, ecrire_exports, schemas_export, valider_exports
+from pipeline.incidents import construire_incidents
+from pipeline.stockage import Depot, ouvrir_depot
+
+FIXTURES = Path(__file__).parent / "fixtures"
+SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schemas"
+NOW = datetime(2026, 10, 17, 12, tzinfo=UTC)
+
+
+class FakeResolver:
+    def resoudre(self, victim_name: str, domain: str | None) -> Resolution | None:
+        if victim_name != "Exemple Industrie":
+            return None
+        candidate = CandidatEntreprise(
+            "123456789", "EXEMPLE INDUSTRIE", None, "25.62B", "C", "69123", "LYON", "69"
+        )
+        return Resolution(
+            candidate, "nom_exact", 0.9, LocalisationCommune("69123", "Lyon", 45.758, 4.8357)
+        )
+
+
+def claim(victim: str, day: str) -> str:
+    return json.dumps(
+        {
+            "victim": victim,
+            "group": "groupe-a",
+            "attackdate": f"{day}T10:00:00Z",
+            "country": "FR",
+            "permalink": f"https://www.ransomware.live/id/{victim}",
+            "screenshot": "https://exemple.invalid/capture.png",
+        }
+    )
+
+
+@pytest.fixture
+def repo() -> Depot:
+    repo = ouvrir_depot(":memory:")
+    for victim, day in (("Exemple Industrie", "2026-10-05"), ("Inconnue", "2026-09-30")):
+        repo.inserer_element_brut(
+            source="ransomware.live", external_id=victim, payload=claim(victim, day)
+        )
+    construire_incidents(repo, FakeResolver())  # type: ignore[arg-type]
+    for payload in analyser_flux((FIXTURES / "cert_fr" / "alerte_feed.xml").read_bytes(), "alerte"):
+        advisory = vers_avis_securite(payload)
+        assert advisory is not None
+        repo.enregistrer_avis(advisory)
+    return repo
+
+
+def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
+    ecrire_exports(repo, tmp_path)
+    geo = json.loads((tmp_path / "incidents.geojson").read_text())
+    assert geo["type"] == "FeatureCollection" and len(geo["features"]) == 2
+    located = [f for f in geo["features"] if f["geometry"]]
+    assert len(located) == 1
+    assert located[0]["geometry"]["coordinates"] == [4.8357, 45.758]
+    props = located[0]["properties"]
+    assert props["status"] == "claimed" and props["claim_label"] == "Revendiqué par groupe-a"
+    assert props["status_label"] == "Revendiqué (non confirmé)"
+    assert props["location_precision"] == "commune" and props["commune"] == "Lyon"
+    unlocated = [f for f in geo["features"] if not f["geometry"]][0]["properties"]
+    assert unlocated["commune"] is None and unlocated["location_precision"] is None
+    assert "capture" not in (tmp_path / "incidents.geojson").read_text()
+    stats = json.loads((tmp_path / "stats.json").read_text())
+    assert stats["incidents_total"] == 2 and stats["incidents_located"] == 1
+    assert stats["by_month"] == {"2026-09": 1, "2026-10": 1}
+    feed = json.loads((tmp_path / "feed.json").read_text())
+    assert len(feed["advisories"]) == 2 and "pas une preuve" in geo["disclaimer"]
+
+
+def test_invalid_export_fails_validation(repo: Depot, tmp_path: Path) -> None:
+    ecrire_exports(repo, tmp_path)
+    geo = json.loads((tmp_path / "incidents.geojson").read_text())
+    geo["features"][0]["properties"]["status"] = "certain"
+    (tmp_path / "incidents.geojson").write_text(json.dumps(geo))
+    with pytest.raises(ValidationError):
+        valider_exports(tmp_path)
+
+
+def test_unknown_field_is_rejected(repo: Depot, tmp_path: Path) -> None:
+    ecrire_exports(repo, tmp_path)
+    stats = json.loads((tmp_path / "stats.json").read_text())
+    stats["raw_payload"] = "interdit"
+    (tmp_path / "stats.json").write_text(json.dumps(stats))
+    with pytest.raises(ValidationError):
+        valider_exports(tmp_path)
+
+
+def test_exports_are_deterministic(repo: Depot) -> None:
+    assert construire_exports(repo, NOW) == construire_exports(repo, NOW)
+
+
+def test_committed_schemas_are_up_to_date() -> None:
+    for name, content in schemas_export().items():
+        assert (
+            (SCHEMA_DIR / name).read_text(encoding="utf-8") == content
+        ), f"{name} obsolète : lancer `uv run python -m pipeline export --schemas_export`"

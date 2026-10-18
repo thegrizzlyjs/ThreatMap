@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "Advisory": {
+    "AvisSecurite": {
       "description": "Publication d'une autorité : jamais le texte intégral, seulement un court extrait.",
       "properties": {
         "source_name": {
@@ -49,44 +49,10 @@
         "published_at",
         "excerpt"
       ],
-      "title": "Advisory",
+      "title": "AvisSecurite",
       "type": "object"
     },
-    "ExportSource": {
-      "additionalProperties": false,
-      "description": "Source d'information rattachée à un incident dans l'export.",
-      "properties": {
-        "name": {
-          "title": "Name",
-          "type": "string"
-        },
-        "type": {
-          "title": "Type",
-          "type": "string"
-        },
-        "url": {
-          "format": "uri",
-          "maxLength": 2083,
-          "minLength": 1,
-          "title": "Url",
-          "type": "string"
-        },
-        "published_at": {
-          "format": "date",
-          "title": "Published At",
-          "type": "string"
-        }
-      },
-      "required": [
-        "name",
-        "type",
-        "url",
-        "published_at"
-      ],
-      "title": "ExportSource",
-      "type": "object"
-    },
-    "IncidentProperties": {
+    "ProprietesIncident": {
       "additionalProperties": false,
       "description": "Propriétés GeoJSON associées à un incident publié.",
       "properties": {
@@ -208,7 +174,7 @@
         },
         "sources": {
           "items": {
-            "$ref": "#/$defs/ExportSource"
+            "$ref": "#/$defs/SourceExport"
           },
           "minItems": 1,
           "title": "Sources",
@@ -232,10 +198,44 @@
         "location_precision",
         "sources"
       ],
-      "title": "IncidentProperties",
+      "title": "ProprietesIncident",
       "type": "object"
     },
-    "Vulnerability": {
+    "SourceExport": {
+      "additionalProperties": false,
+      "description": "Source d'information rattachée à un incident dans l'export.",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "url": {
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        },
+        "published_at": {
+          "format": "date",
+          "title": "Published At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "url",
+        "published_at"
+      ],
+      "title": "SourceExport",
+      "type": "object"
+    },
+    "Vulnerabilite": {
       "description": "Vulnérabilité activement exploitée. Jamais rattachée à un lieu.",
       "properties": {
         "cve_id": {
@@ -316,7 +316,7 @@
         "source_name",
         "source_url"
       ],
-      "title": "Vulnerability",
+      "title": "Vulnerabilite",
       "type": "object"
     }
   },
@@ -341,21 +341,21 @@
     },
     "incidents": {
       "items": {
-        "$ref": "#/$defs/IncidentProperties"
+        "$ref": "#/$defs/ProprietesIncident"
       },
       "title": "Incidents",
       "type": "array"
     },
     "vulnerabilities": {
       "items": {
-        "$ref": "#/$defs/Vulnerability"
+        "$ref": "#/$defs/Vulnerabilite"
       },
       "title": "Vulnerabilities",
       "type": "array"
     },
     "advisories": {
       "items": {
-        "$ref": "#/$defs/Advisory"
+        "$ref": "#/$defs/AvisSecurite"
       },
       "title": "Advisories",
       "type": "array"
@@ -369,6 +369,6 @@
     "vulnerabilities",
     "advisories"
   ],
-  "title": "Feed",
+  "title": "Flux",
   "type": "object"
 }

@@ -4,83 +4,83 @@
 from pathlib import Path
 
 
-def load_source_statuses(path: Path) -> dict[str, str]:
+def charger_statuts_sources(chemin: Path) -> dict[str, str]:
     """Renvoie ``{nom de la source en minuscules: statut}`` depuis le tableau principal."""
     # Dictionnaire associant chaque nom de source à son statut
-    statuses: dict[str, str] = {}
+    statuts: dict[str, str] = {}
     # Liste des noms de colonnes de l'en-tête du tableau Markdown
-    header: list[str] | None = None
+    en_tete: list[str] | None = None
     # Parcourt chaque ligne du fichier SOURCES.md
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for ligne in chemin.read_text(encoding="utf-8").splitlines():
         # Supprime les espaces superflus en début et fin de ligne
-        stripped: str = line.strip()
+        ligne_nettoyee: str = ligne.strip()
         # Ignore les lignes qui ne sont pas des lignes de tableau Markdown
-        if not stripped.startswith("|"):
+        if not ligne_nettoyee.startswith("|"):
             # Arrête la lecture si le tableau principal est déjà terminé
-            if header is not None and statuses:
+            if en_tete is not None and statuts:
                 break
             continue
         # Découpe la ligne en cellules et nettoie chaque valeur
-        cells: list[str] = [cell.strip() for cell in stripped.strip("|").split("|")]
+        cellules: list[str] = [cellule.strip() for cellule in ligne_nettoyee.strip("|").split("|")]
         # Identifie l'en-tête du tableau
-        if header is None:
+        if en_tete is None:
             # Normalise les noms des colonnes
-            lowered: list[str] = [_column_key(cell) for cell in cells]
+            en_tete_minuscule: list[str] = [_cle_colonne(cellule) for cellule in cellules]
             # Vérifie si les colonnes nécessaires 'name' et 'status' sont présentes
-            if "name" in lowered and "status" in lowered:
-                header = lowered
+            if "name" in en_tete_minuscule and "status" in en_tete_minuscule:
+                en_tete = en_tete_minuscule
             continue
         # Ignore la ligne de séparation du tableau (|---|---|)
-        if set("".join(cells)) <= set("-: "):
+        if set("".join(cellules)) <= set("-: "):
             continue
         # Associe les cellules aux en-têtes
-        row: dict[str, str] = dict(zip(header, cells, strict=False))
+        ligne_dict: dict[str, str] = dict(zip(en_tete, cellules, strict=False))
         # Enregistre le nom normalisé et le statut
-        statuses[row["name"].lower()] = row["status"].lower()
+        statuts[ligne_dict["name"].lower()] = ligne_dict["status"].lower()
     # Retourne le dictionnaire complet des statuts
-    return statuses
+    return statuts
 
 
-def is_source_enabled(
-    name: str, statuses: dict[str, str], disabled: frozenset[str] = frozenset()
+def est_source_active(
+    nom: str, statuts: dict[str, str], desactivees: frozenset[str] = frozenset()
 ) -> tuple[bool, str]:
     """Indique si une source est activée et retourne la raison associée."""
     # Convertit le nom de la source en minuscules
-    key: str = name.lower()
+    cle: str = nom.lower()
     # Vérifie si la source a été désactivée explicitement par configuration
-    if key in disabled:
+    if cle in desactivees:
         return False, "désactivée par configuration"
     # Récupère le statut de la source dans SOURCES.md
-    status: str | None = statuses.get(key)
+    statut: str | None = statuts.get(cle)
     # Vérifie si la source est répertoriée
-    if status is None:
+    if statut is None:
         return False, "absente de SOURCES.md"
     # Vérifie si la source possède le statut 'validated'
-    if status != "validated":
-        return False, f"statut « {status} » dans SOURCES.md"
+    if statut != "validated":
+        return False, f"statut « {statut} » dans SOURCES.md"
     # La source est validée et activée
     return True, "validated"
 
 
-def is_source_validated(name: str, path: Path | None = None) -> bool:
+def est_source_validee(nom: str, chemin: Path | None = None) -> bool:
     """Vérifie si une source est marquée comme ``validated`` dans SOURCES.md."""
     # Utilise le fichier SOURCES.md à la racine du projet par défaut
-    if path is None:
-        path = Path(__file__).resolve().parent.parent / "SOURCES.md"
+    if chemin is None:
+        chemin = Path(__file__).resolve().parent.parent / "SOURCES.md"
     # Retourne False si le fichier de registre n'existe pas
-    if not path.exists():
+    if not chemin.exists():
         return False
     # Charge la table des statuts depuis le fichier
-    statuses: dict[str, str] = load_source_statuses(path)
+    statuts: dict[str, str] = charger_statuts_sources(chemin)
     # Vérifie la validation de la source
-    enabled, _ = is_source_enabled(name, statuses)
+    active, _ = est_source_active(nom, statuts)
     # Retourne le résultat booléen
-    return enabled
+    return active
 
 
-def _column_key(cell: str) -> str:
+def _cle_colonne(cellule: str) -> str:
     """Normalise le nom d'une colonne de tableau Markdown."""
     # Extrait le premier mot de la cellule en minuscules
-    word: str = cell.lower().split(" ", 1)[0]
+    mot: str = cellule.lower().split(" ", 1)[0]
     # Mappe les alias français / anglais vers les clés standard
-    return {"source": "name", "nom": "name", "statut": "status"}.get(word, word)
+    return {"source": "name", "nom": "name", "statut": "status"}.get(mot, mot)

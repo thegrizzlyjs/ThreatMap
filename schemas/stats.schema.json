@@ -1,6 +1,6 @@
 {
   "$defs": {
-    "SourceFreshness": {
+    "FraicheurSource": {
       "additionalProperties": false,
       "description": "Indicateur de fraîcheur et d'état d'un collecteur.",
       "properties": {
@@ -37,7 +37,7 @@
         "last_success",
         "last_status"
       ],
-      "title": "SourceFreshness",
+      "title": "FraicheurSource",
       "type": "object"
     }
   },
@@ -102,7 +102,7 @@
     },
     "sources": {
       "items": {
-        "$ref": "#/$defs/SourceFreshness"
+        "$ref": "#/$defs/FraicheurSource"
       },
       "title": "Sources",
       "type": "array"
@@ -121,6 +121,6 @@
     "advisories_total",
     "sources"
   ],
-  "title": "Stats",
+  "title": "Statistiques",
   "type": "object"
 }
