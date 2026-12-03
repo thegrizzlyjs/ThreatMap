@@ -24,9 +24,9 @@ python3 -m http.server -d web 8000
   [contours administratifs Etalab 2025](https://www.data.gouv.fr/datasets/contours-administratifs)
   (simplification à 1 000 m, ODbL, © contributeurs OpenStreetMap). L'attribution est affichée
   sur la carte.
-- Couches : départements colorés selon leur part relative au département le plus touché (carte
-  normalisée), clusters, points colorés par statut, et une densité (heatmap) en option. Un
-  sélecteur donne accès aux territoires d'outre-mer.
+- Couches : départements colorés selon leur part relative au département le plus touché et densité
+  (heatmap) pondérée par ce même maximum dans la sélection courante, clusters, points colorés par
+  statut. Un sélecteur donne accès aux territoires d'outre-mer.
 - Les fenêtres contextuelles sont construites avec `textContent` : le texte collecté n'est jamais
   interprété comme du HTML.
 - Données fictives pour le développement : `uv run python -m pipeline exporter-demonstration --count 1000`.

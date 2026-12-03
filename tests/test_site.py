@@ -47,6 +47,9 @@ def test_map_uses_vendored_maplibre_and_local_contours() -> None:
     map_js = (WEB / "js" / "map.js").read_text(encoding="utf-8")
     assert 'from "../vendor/maplibre-gl/maplibre-gl.mjs"' in map_js
     assert "geo/departements.geojson" in map_js
+    assert 'clusterProperties: { heat_weight: ["+", ["get", "heat_weight"]] }' in map_js
+    assert '"heatmap-weight": ["get", "heat_weight"]' in map_js
+    assert "heat_weight: 1 / max" in map_js
     assert not re.search(r"https?://", map_js), "aucune tuile ni clé d'API tierce"
     for name in ("maplibre-gl.mjs", "maplibre-gl-shared.mjs", "maplibre-gl-worker.mjs"):
         assert (WEB / "vendor" / "maplibre-gl" / name).is_file()

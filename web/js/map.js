@@ -34,7 +34,8 @@ function buildStyle(c) {
       departements: { type: "geojson", data: "geo/departements.geojson", promoteId: "code",
         attribution: "Contours : Etalab, © contributeurs OpenStreetMap (ODbL)" },
       incidents: { type: "geojson", data: { type: "FeatureCollection", features: [] },
-        cluster: true, clusterRadius: 40, clusterMaxZoom: 9 },
+        cluster: true, clusterRadius: 40, clusterMaxZoom: 9,
+        clusterProperties: { heat_weight: ["+", ["get", "heat_weight"]] } },
     },
     layers: [
       { id: "background", type: "background", paint: { "background-color": c.bg } },
@@ -46,7 +47,7 @@ function buildStyle(c) {
       { id: "dept-line", type: "line", source: "departements",
         paint: { "line-color": c.border, "line-width": 0.8 } },
       { id: "heat", type: "heatmap", source: "incidents", layout: { visibility: "none" }, paint: {
-        "heatmap-weight": ["case", ["has", "point_count"], ["get", "point_count"], 1],
+        "heatmap-weight": ["get", "heat_weight"],
         "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 4, 0.6, 9, 2],
         "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 4, 18, 9, 40],
         "heatmap-opacity": 0.75,
@@ -138,14 +139,18 @@ export function createMap(container, { onSelect } = {}) {
     ready,
     async setIncidents(features) {
       await ready;
-      const located = features.filter((f) => f.geometry);
-      map.getSource("incidents").setData({ type: "FeatureCollection", features: located });
       const counts = {};
       for (const f of features) {
         const dept = f.properties.department;
         if (dept) counts[dept] = (counts[dept] || 0) + 1;
       }
       const max = Math.max(1, ...Object.values(counts));
+      const located = features.filter((f) => f.geometry);
+      const weighted = located.map((feature) => ({
+        ...feature,
+        properties: { ...feature.properties, heat_weight: 1 / max },
+      }));
+      map.getSource("incidents").setData({ type: "FeatureCollection", features: weighted });
       for (const code of Object.keys(deptRatios)) {
         map.setFeatureState({ source: "departements", id: code }, { ratio: 0 });
       }
