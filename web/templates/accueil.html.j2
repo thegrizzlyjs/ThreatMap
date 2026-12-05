@@ -1,57 +1,134 @@
-<div class="site-shell">
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'none'; img-src 'self' data:; connect-src 'none'">
+  <meta name="description" content="ThreatMap cartographie les incidents cyber publics et leur statut de vérification.">
+  <title>ThreatMap — centre de supervision des menaces cyber</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="dashboard">
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
   <header class="site-header">
-    <a class="brand" href="index.html">ThreatMap</a>
+    <a class="brand" href="index.html" aria-label="ThreatMap, accueil">Threat<span>Map</span></a>
+    <p class="header-context">Centre de supervision · France</p>
     <nav aria-label="Navigation principale">
-      <a href="about.html">À propos</a>
-      <a href="methodologie.html">Méthodologie</a>
+      <ul>
+        <li><a href="about.html">À propos</a></li>
+        <li><a href="methodologie.html">Méthodologie</a></li>
+        <li><a href="droit-de-reponse.html">Droit de réponse</a></li>
+      </ul>
     </nav>
+    <label class="theme-control" for="theme-switch">
+      <input id="theme-switch" type="checkbox">
+      <span>Thème clair</span>
+    </label>
   </header>
   <p class="warning" role="note"><strong>Revendiqué n'est pas confirmé.</strong> {{ disclaimer }}</p>
   {% if demo %}
   <p class="demo-warning" role="alert">Données de démonstration — ne pas publier.</p>
   {% endif %}
-  <main class="layout">
-    <aside class="sidebar" aria-label="Résumé des incidents">
-      <h1>Incidents publics</h1>
-      <p class="freshness">Données générées : {{ generated_at }}</p>
-      <ul class="counts" aria-label="Incidents localisés par statut">
-        {% for status, count in compteurs.items() %}
-        <li><span class="badge badge-{{ status }}">{{ status }}</span> {{ count }}</li>
-        {% endfor %}
-      </ul>
-      <h2>Chronologie</h2>
-      <ol class="incident-list">
-        {% for feature in features %}
-        {% set incident = feature.properties %}
-        <li>
-          <a href="incidents/{{ incident.id | hash_id }}.html">
-            <strong>{{ incident.organization }}</strong>
-          </a>
-          <span class="badge badge-{{ incident.status }}">{{ incident.status_label }}</span>
-          <p>claimed by {{ incident.claimed_by or "unknown" }} [status: {{ incident.status }}]
-            · <time datetime="{{ incident.first_claim_date }}">{{ incident.first_claim_date }}</time></p>
-        </li>
-        {% else %}
-        <li>Aucun incident publié.</li>
-        {% endfor %}
-      </ol>
-    </aside>
-    <section class="map-description" aria-label="Carte de France">
-      <h2 class="visually-hidden">Incidents localisés à la commune</h2>
-      <p>Les points indiquent le centre de la commune, jamais une adresse précise.</p>
-      <p>Contours : Etalab, © contributeurs OpenStreetMap (ODbL).</p>
+  <main id="contenu" class="soc-layout">
+    <section class="kpi-grid" aria-label="Indicateurs des incidents publics">
+      <article class="kpi-card">
+        <p class="kpi-label">Incidents publics</p>
+        <p class="kpi-value">{{ total }}</p>
+        <p class="kpi-note">métadonnées disponibles</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">Localisés</p>
+        <p class="kpi-value">{{ localises }}</p>
+        <p class="kpi-note">au centre de la commune</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">Revendiqués</p>
+        <p class="kpi-value status-claimed">{{ compteurs.claimed }}</p>
+        <p class="kpi-note">non confirmés par défaut</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">Confirmés</p>
+        <p class="kpi-value status-confirmed">{{ compteurs.confirmed }}</p>
+        <p class="kpi-note">selon les sources publiques</p>
+      </article>
     </section>
+
+    <details class="hud-drawer incident-drawer" open>
+      <summary><span>Flux des incidents</span><span class="summary-meta">{{ features | length }} récents</span></summary>
+      <div class="drawer-content">
+        <p class="freshness">Données générées : <time>{{ generated_at }}</time></p>
+        <ol class="incident-list">
+          {% for feature in features %}
+          {% set incident = feature.properties %}
+          <li class="incident-item" data-status="{{ incident.status }}">
+            <a class="incident-title" href="incidents/{{ incident.id | hash_id }}.html">
+              {{ incident.organization }}
+            </a>
+            <span class="badge badge-{{ incident.status }}">{{ incident.status_label }}</span>
+            <p class="incident-meta">claimed by {{ incident.claimed_by or "unknown" }}
+              [status: {{ incident.status }}] ·
+              <time datetime="{{ incident.first_claim_date }}">{{ incident.first_claim_date }}</time>
+            </p>
+          </li>
+          {% else %}
+          <li>Aucun incident publié.</li>
+          {% endfor %}
+        </ol>
+      </div>
+    </details>
+
+    <section class="map-panel" aria-labelledby="map-heading">
+      <div class="map-heading-row">
+        <div>
+          <p class="kicker">Vue territoriale</p>
+          <h1 id="map-heading">Incidents cyber en France</h1>
+        </div>
+        <p class="map-count">{{ localises }} localisés</p>
+      </div>
+      <div class="map-legend" aria-label="Légende des statuts">
+        {% for status, label in {"claimed": "Revendiqué", "corroborated": "Corroboré", "confirmed": "Confirmé", "denied": "Démenti"}.items() %}
+        <span><i class="legend-dot status-{{ status }}" aria-hidden="true"></i>{{ label }}</span>
+        {% endfor %}
+      </div>
+      <div class="map-frame">{{ map_svg | safe }}</div>
+      <p class="map-caption">Les points indiquent le centre de la commune, jamais une adresse précise. Contours : Etalab, © contributeurs OpenStreetMap (ODbL).</p>
+    </section>
+
+    <details class="hud-drawer filter-drawer" open>
+      <summary><span>Filtres et repères</span><span class="summary-meta">CSS natif</span></summary>
+      <div class="drawer-content">
+        <fieldset class="status-filters">
+          <legend>Afficher les statuts</legend>
+          <label for="filter-claimed"><input id="filter-claimed" type="checkbox" checked>
+            <span class="badge badge-claimed">Revendiqué</span></label>
+          <label for="filter-corroborated"><input id="filter-corroborated" type="checkbox" checked>
+            <span class="badge badge-corroborated">Corroboré</span></label>
+          <label for="filter-confirmed"><input id="filter-confirmed" type="checkbox" checked>
+            <span class="badge badge-confirmed">Confirmé</span></label>
+          <label for="filter-denied"><input id="filter-denied" type="checkbox" checked>
+            <span class="badge badge-denied">Démenti</span></label>
+        </fieldset>
+        <a class="reset-link" href="index.html">Réinitialiser les filtres</a>
+        <section class="verification-note" aria-labelledby="verification-heading">
+          <h2 id="verification-heading">Lecture des statuts</h2>
+          <p><strong>claimed by</strong> attribue explicitement chaque revendication à sa source ; une revendication n'est pas un fait établi.</p>
+          <p>Les statuts corroboré et confirmé reposent sur des sources publiques distinctes. Consultez la fiche pour les références.</p>
+        </section>
+        <p class="freshness">Aucun compte, cookie ni traceur. Les filtres sont appliqués localement par CSS.</p>
+      </div>
+    </details>
   </main>
   <footer class="site-footer">
-    <p>
-      Sources :
-      <a href="https://www.ransomware.live/">Ransomware.live</a> ·
+    <p>Sources : <a href="https://www.ransomware.live/">Ransomware.live</a> ·
       <a href="https://www.cert.ssi.gouv.fr/">CERT-FR (ANSSI)</a> ·
-      <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV</a>
-    </p>
-    <p>Carte : <a href="vendor/leaflet/LICENSE.txt">Leaflet (BSD-2-Clause)</a> · Folium (MIT).</p>
-    <a href="mentions-legales.html">Mentions légales</a>
-    <a href="droit-de-reponse.html">Droit de réponse et retrait</a>
-    <a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a>
+      <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV</a></p>
+    <nav aria-label="Informations et droits">
+      <ul>
+        <li><a href="mentions-legales.html">Mentions légales</a></li>
+        <li><a href="droit-de-reponse.html">Droit de réponse et retrait</a></li>
+        <li><a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a></li>
+      </ul>
+    </nav>
   </footer>
-</div>
+</body>
+</html>

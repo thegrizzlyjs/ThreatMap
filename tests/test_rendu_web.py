@@ -62,17 +62,20 @@ def test_site_is_local_and_escapes_collected_content(tmp_path: Path) -> None:
     incident_path = next(path for path in written if path.parent.name == "incidents")
     detail = incident_path.read_text(encoding="utf-8")
 
-    assert (site_dir / "vendor/leaflet/leaflet.js").is_file()
-    assert 'src="vendor/leaflet/leaflet.js"' in home
+    assert 'script-src \'none\'' in home
+    assert "<script" not in home.lower()
+    assert '<svg class="map-svg"' in home
+    assert 'class="map-marker status-claimed"' in home
+    assert not (site_dir / "vendor/leaflet/leaflet.js").exists()
     assert 'href="https://www.ransomware.live/">Ransomware.live</a>' in home
     assert 'href="https://www.cert.ssi.gouv.fr/">CERT-FR (ANSSI)</a>' in home
-    assert 'href="vendor/leaflet/LICENSE.txt"' in home
     assert "https://cdn." not in home
     assert "Données de démonstration" in home
     assert "claimed by Example Group [status: claimed]" in home
     assert "&lt;img" in home
     assert "<img src=x onerror=alert(1)>" not in home
     assert re.search(r"claimed by Example Group\s+\[status: claimed\]", detail)
+    assert "<script" not in detail.lower()
     assert "https://example.org/report" in detail
     assert not re.search(r"<script[^>]+src=['\"]https?://", home)
     assert not re.search(r"<link[^>]+href=['\"]https?://", home)

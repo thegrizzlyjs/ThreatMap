@@ -3,14 +3,12 @@
 import hashlib
 import html
 import json
+import math
 import re
 import shutil
 from pathlib import Path
 from typing import Any
 
-import folium
-from branca.element import Element, Figure
-from folium.template import Template
 from jinja2 import Environment, FileSystemLoader
 
 from pipeline.modeles_export import CollectionIncidents
@@ -18,21 +16,17 @@ from pipeline.modeles_export import CollectionIncidents
 RACINE_PROJET = Path(__file__).resolve().parent.parent
 TEMPLATES = RACINE_PROJET / "web" / "templates"
 ASSETS = {
-    "css/rebuilt.css": RACINE_PROJET / "web" / "css" / "rebuilt.css",
     "css/style.css": RACINE_PROJET / "web" / "css" / "style.css",
-    "vendor/leaflet/leaflet.js": RACINE_PROJET / "web" / "vendor" / "leaflet" / "leaflet.js",
-    "vendor/leaflet/leaflet.css": RACINE_PROJET / "web" / "vendor" / "leaflet" / "leaflet.css",
-    "vendor/leaflet/LICENSE.txt": RACINE_PROJET / "web" / "vendor" / "leaflet" / "LICENSE.txt",
     "about.html": RACINE_PROJET / "web" / "about.html",
     "methodologie.html": RACINE_PROJET / "web" / "methodologie.html",
     "mentions-legales.html": RACINE_PROJET / "web" / "mentions-legales.html",
     "droit-de-reponse.html": RACINE_PROJET / "web" / "droit-de-reponse.html",
 }
 COULEURS_STATUT = {
-    "claimed": "#b35900",
-    "corroborated": "#8250df",
-    "confirmed": "#c62828",
-    "denied": "#57606a",
+    "claimed": "#f97316",
+    "corroborated": "#8b5cf6",
+    "confirmed": "#ef4444",
+    "denied": "#64748b",
 }
 LIBELLES_STATUT = {
     "claimed": "Revendiqué (non confirmé)",
@@ -41,20 +35,12 @@ LIBELLES_STATUT = {
     "denied": "Démenti",
 }
 
-
-class CarteThreatMap(folium.Map):
-    """Carte Folium limitée aux ressources locales et au contenu embarqué."""
-
-    default_js = [("leaflet", "vendor/leaflet/leaflet.js")]
-    default_css = [("leaflet_css", "vendor/leaflet/leaflet.css")]
-    _template = Template(
-        """
-        {% macro html(this, kwargs) %}
-        <div class="folium-map" id="{{ this.get_name() }}"
-             role="region" aria-label="Carte interactive des incidents"></div>
-        {% endmacro %}
-        """
-    )
+LARGEUR_CARTE = 900
+HAUTEUR_CARTE = 700
+MARGE_CARTE = 30
+LIMITE_LONGITUDE = (-5.5, 10.5)
+LIMITE_LATITUDE = (41.0, 52.0)
+FACTEUR_LONGITUDE = math.cos(math.radians(46.5))
 
 
 def _environnement() -> Environment:
@@ -83,47 +69,144 @@ def _feature_localisee(feature: dict[str, Any]) -> bool:
     )
 
 
-def _ajouter_couches(
-    carte: CarteThreatMap, features: list[dict[str, Any]]
-) -> dict[str, int]:
-    """Ajoute les incidents localisés aux couches cartographiques par statut."""
-    compteurs = {status: 0 for status in COULEURS_STATUT}
-    couches = {
-        status: folium.FeatureGroup(name=LIBELLES_STATUT[status], show=True).add_to(carte)
-        for status in COULEURS_STATUT
-    }
+def _anneaux(geometrie: Any) -> list[list[tuple[float, float]]]:
+    """Extrait les anneaux de coordonnées d'une géométrie GeoJSON polygonale."""
+    if not isinstance(geometrie, dict):
+        return []
+    type_geometrie = geometrie.get("type")
+    coordonnees = geometrie.get("coordinates")
+    if not isinstance(coordonnees, list):
+        return []
+    polygones = [coordonnees] if type_geometrie == "Polygon" else coordonnees
+    if type_geometrie not in {"Polygon", "MultiPolygon"}:
+        return []
+
+    anneaux: list[list[tuple[float, float]]] = []
+    for polygone in polygones:
+        if not isinstance(polygone, list):
+            continue
+        for anneau in polygone:
+            if not isinstance(anneau, list):
+                continue
+            points: list[tuple[float, float]] = []
+            for coordonnee in anneau:
+                if (
+                    not isinstance(coordonnee, list)
+                    or len(coordonnee) < 2
+                    or isinstance(coordonnee[0], bool)
+                    or isinstance(coordonnee[1], bool)
+                    or not isinstance(coordonnee[0], (float, int))
+                    or not isinstance(coordonnee[1], (float, int))
+                ):
+                    continue
+                longitude, latitude = float(coordonnee[0]), float(coordonnee[1])
+                if math.isfinite(longitude) and math.isfinite(latitude):
+                    points.append((longitude, latitude))
+            if len(points) >= 3:
+                anneaux.append(points)
+    return anneaux
+
+
+def _projeter(longitude: float, latitude: float) -> tuple[float, float]:
+    """Projette une coordonnée géographique dans le repère du SVG."""
+    longitude_min, longitude_max = LIMITE_LONGITUDE
+    latitude_min, latitude_max = LIMITE_LATITUDE
+    largeur_utile = LARGEUR_CARTE - 2 * MARGE_CARTE
+    hauteur_utile = HAUTEUR_CARTE - 2 * MARGE_CARTE
+    largeur_geo = (longitude_max - longitude_min) * FACTEUR_LONGITUDE
+    hauteur_geo = latitude_max - latitude_min
+    echelle = min(largeur_utile / largeur_geo, hauteur_utile / hauteur_geo)
+    largeur = largeur_geo * echelle
+    hauteur = hauteur_geo * echelle
+    decalage_x = (LARGEUR_CARTE - largeur) / 2
+    decalage_y = (HAUTEUR_CARTE - hauteur) / 2
+    x = decalage_x + (longitude - longitude_min) * FACTEUR_LONGITUDE * echelle
+    y = decalage_y + (latitude_max - latitude) * echelle
+    return x, y
+
+
+def _est_en_metropole(points: list[tuple[float, float]]) -> bool:
+    """Ne conserve que les géométries dont le centre est en France métropolitaine."""
+    if not points:
+        return False
+    longitude = sum(point[0] for point in points) / len(points)
+    latitude = sum(point[1] for point in points) / len(points)
+    return (
+        LIMITE_LONGITUDE[0] <= longitude <= LIMITE_LONGITUDE[1]
+        and LIMITE_LATITUDE[0] <= latitude <= LIMITE_LATITUDE[1]
+    )
+
+
+def _generer_carte_svg(
+    limites: dict[str, Any], features: list[dict[str, Any]]
+) -> str:
+    """Construit une carte SVG locale, accessible et dépourvue de script client."""
+    elements = [
+        '<svg class="map-svg" viewBox="0 0 900 700" role="img" '
+        'aria-labelledby="map-title map-description">',
+        '<title id="map-title">Carte des incidents publics en France métropolitaine</title>',
+        '<desc id="map-description">Contours des départements et incidents localisés au '
+        'centre de leur commune. Chaque point mène à une fiche détaillée.</desc>',
+    ]
+    for departement in limites.get("features", []):
+        if not isinstance(departement, dict):
+            continue
+        anneaux = _anneaux(departement.get("geometry"))
+        points = [point for anneau in anneaux for point in anneau]
+        if not _est_en_metropole(points):
+            continue
+        chemins: list[str] = []
+        for anneau in anneaux:
+            debut_x, debut_y = _projeter(*anneau[0])
+            commandes = [f"M{debut_x:.2f},{debut_y:.2f}"]
+            commandes.extend(
+                f"L{_projeter(*point)[0]:.2f},{_projeter(*point)[1]:.2f}"
+                for point in anneau[1:]
+            )
+            commandes.append("Z")
+            chemins.append(" ".join(commandes))
+        proprietes = departement.get("properties", {})
+        code = html.escape(str(proprietes.get("code", "")), quote=True)
+        nom = html.escape(str(proprietes.get("nom", "Département")))
+        elements.append(
+            f'<path class="department-shape" data-code="{code}" '
+            f'd="{" ".join(chemins)}"><title>{nom} ({code})</title></path>'
+        )
 
     for feature in features:
         if not _feature_localisee(feature):
             continue
-        properties = feature.get("properties", {})
-        status = properties.get("status")
-        if status not in couches:
-            status = "claimed"
         longitude, latitude = feature["geometry"]["coordinates"]
-        identifiant = str(properties.get("id", ""))
-        detail = f"incidents/{_identifiant_page(identifiant)}.html"
-        organisation = html.escape(str(properties.get("organization", "Organisation inconnue")))
-        group = html.escape(str(properties.get("claimed_by") or "unknown"))
-        claim = f"claimed by {group} [status: {html.escape(str(status))}]"
-        statut = html.escape(str(properties.get("status_label", LIBELLES_STATUT[status])))
-        date = html.escape(str(properties.get("first_claim_date", "Date inconnue")))
-        popup = (
-            f"<strong>{organisation}</strong><p>{claim}</p><p>{statut} · {date}</p>"
-            f'<a href="{detail}">Voir la fiche</a>'
+        if (
+            not isinstance(longitude, (float, int))
+            or isinstance(longitude, bool)
+            or not isinstance(latitude, (float, int))
+            or isinstance(latitude, bool)
+            or not math.isfinite(float(longitude))
+            or not math.isfinite(float(latitude))
+            or not LIMITE_LONGITUDE[0] <= longitude <= LIMITE_LONGITUDE[1]
+            or not LIMITE_LATITUDE[0] <= latitude <= LIMITE_LATITUDE[1]
+        ):
+            continue
+        proprietes = feature.get("properties", {})
+        statut = proprietes.get("status")
+        if statut not in COULEURS_STATUT:
+            statut = "claimed"
+        identifiant = str(proprietes.get("id", ""))
+        organisation = str(proprietes.get("organization", "Organisation inconnue"))
+        groupe = str(proprietes.get("claimed_by") or "unknown")
+        claim = f"claimed by {groupe} [status: {statut}]"
+        libelle = f"{organisation}, {claim}. Voir la fiche."
+        x, y = _projeter(float(longitude), float(latitude))
+        href = f"incidents/{_identifiant_page(identifiant)}.html"
+        elements.append(
+            f'<a class="map-marker status-{statut}" data-status="{statut}" '
+            f'href="{href}" aria-label="{html.escape(libelle, quote=True)}">'
+            f'<title>{html.escape(libelle)}</title>'
+            f'<circle cx="{x:.2f}" cy="{y:.2f}" r="5"/></a>'
         )
-        folium.CircleMarker(
-            location=[latitude, longitude],
-            radius=6,
-            color=COULEURS_STATUT[status],
-            fill=True,
-            fill_opacity=0.8,
-            popup=folium.Popup(popup, max_width=320),
-        ).add_to(couches[status])
-        compteurs[status] += 1
-
-    folium.LayerControl(collapsed=False).add_to(carte)
-    return compteurs
+    elements.append("</svg>")
+    return "\n".join(elements)
 
 
 def ecrire_site(dossier_donnees: Path, dossier_site: Path | None = None) -> list[Path]:
@@ -149,43 +232,26 @@ def ecrire_site(dossier_donnees: Path, dossier_site: Path | None = None) -> list
         if source.resolve() != destination.resolve():
             shutil.copyfile(source, destination)
 
-    carte = CarteThreatMap(
-        location=[46.7, 2.4],
-        zoom_start=6,
-        tiles=None,
-        control_scale=True,
-        prefer_canvas=True,
-        width="100%",
-        height="100%",
-    )
     limites = RACINE_PROJET / "web" / "geo" / "departements.geojson"
-    folium.GeoJson(
-        json.loads(limites.read_text(encoding="utf-8")),
-        name="Départements",
-        style_function=lambda _: {
-            "color": "#57606a",
-            "weight": 0.7,
-            "fillColor": "#dbeafe",
-            "fillOpacity": 0.08,
-        },
-    ).add_to(carte)
-    compteurs = _ajouter_couches(carte, features)
+    donnees_limites = json.loads(limites.read_text(encoding="utf-8"))
+    compteurs = {status: 0 for status in COULEURS_STATUT}
+    for feature in features:
+        statut = feature.get("properties", {}).get("status")
+        compteurs[statut if statut in compteurs else "claimed"] += 1
 
     environnement = _environnement()
-    entete = environnement.get_template("entete.html.j2").render()
     contenu = environnement.get_template("accueil.html.j2").render(
         generated_at=donnees.get("generated_at", "Date inconnue"),
         disclaimer=donnees.get("disclaimer", "Une revendication n'est pas une confirmation."),
         features=features[:200],
         compteurs=compteurs,
+        total=len(features),
+        localises=sum(_feature_localisee(feature) for feature in features),
+        map_svg=_generer_carte_svg(donnees_limites, features[:200]),
         demo=(dossier_donnees / "DEMO").exists(),
     )
-    figure = Figure()
-    carte.add_to(figure)
-    figure.header.add_child(Element(entete))
-    figure.html.add_child(Element(contenu))
     index = dossier_site / "index.html"
-    index.write_text(figure.render(), encoding="utf-8")
+    index.write_text(contenu, encoding="utf-8")
     ecrits = [index]
 
     template_fiche = environnement.get_template("incident.html.j2")

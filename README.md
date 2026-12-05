@@ -24,10 +24,10 @@ uv run pytest
 
 ## Génération du site
 
-`uv run python -m pipeline exporter` écrit les exports et génère le site HTML/Folium statique.
-Les fiches d'incident sont produites dans `web/incidents/`. La carte et ses bibliothèques Leaflet
-sont locales ; aucun fond de carte ni service tiers n'est requis. Folium génère le JavaScript de
-rendu, sans scripts applicatifs écrits à la main.
+`uv run python -m pipeline exporter` écrit les exports et génère le site HTML statique.
+Les fiches d'incident sont produites dans `web/incidents/`. La carte SVG et ses contours GeoJSON
+sont générés localement en Python ; aucun fond de carte, bibliothèque cartographique cliente ou
+code JavaScript n'est requis.
 
 Les données de démonstration sont identifiées par `web/data/DEMO` et ne doivent pas être publiées.
 
