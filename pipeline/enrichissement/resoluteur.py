@@ -1,67 +1,109 @@
-"""Rattachement prudent d'une victime revendiquée à une organisation française.
+"""Résolution prudente des organisations françaises et classification sectorielle."""
 
-Règles (voir docs/enrichissement.md) : en cas de doute, on ne rattache pas et on ne localise pas.
-"""
-
-# Structure de données pour les résultats de résolution
+import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
-# Candidat d'entreprise et annuaire Sirene
-from pipeline.enrichissement.entreprises import CandidatEntreprise, RepertoireEntreprises
+import tldextract
 
-# Géocodeur et localisation de commune
-from pipeline.enrichissement.geocodage import GeocodeurCommunes, LocalisationCommune
+from pipeline.enrichissement.entreprises import (
+    NAF_ACTIVE_VERSION,
+    SECTEURS_CRITIQUES,
+    CandidatEntreprise,
+    RepertoireEntreprises,
+    classer_secteur_macro,
+)
+from pipeline.enrichissement.geocodage import (
+    GeocodeurCommunes,
+    LocalisationCommune,
+    normaliser_code_departement,
+)
+from pipeline.enrichissement.normalisation import libelle_domaine, normaliser_nom
 
-# Utilitaires de normalisation de noms et domaines
-from pipeline.enrichissement.normalisation import compact, libelle_domaine, normaliser_nom
-
-# Confiance par méthode de correspondance. Seuils à valider par le mainteneur.
-CONFIDENCE: dict[str, float] = {
-    "nom_exact": 0.9,
-    "domaine_nom": 0.8,
-    "sigle_exact": 0.7,
-}
-# Seuil de confiance minimal par défaut pour accepter un rattachement
 DEFAULT_THRESHOLD: float = 0.8
+DEFAULT_FUZZY_THRESHOLD: float = 0.85
+STATUT_RESOLU: str = "RESOLU"
+STATUT_PROVISOIRE: str = "PROVISOIRE"
+STATUT_NON_RESOLU: str = "NON_RESOLU"
+STATUT_NON_DIFFUSIBLE: str = "NON_DIFFUSIBLE"
 
 
 @dataclass(frozen=True)
 class Resolution:
-    """Résultat complet d'un rattachement d'organisation validé."""
+    """Résultat immuable de la résolution, y compris les statuts de rejet."""
 
-    # Candidat d'entreprise retenu
-    candidate: CandidatEntreprise
-    # Méthode d'appariement ayant permis la correspondance
+    candidate: CandidatEntreprise | None
     method: str
-    # Score de confiance de la résolution (entre 0 et 1)
     confidence: float
-    # Centroïde géographique de la commune du siège
     location: LocalisationCommune | None
+    department_code: str | None = None
+    status: str = STATUT_RESOLU
+    siren: str | None = None
+    siret_siege: str | None = None
+    code_naf: str | None = None
+    secteur_macro: str | None = None
+    critical_sector_match: bool = False
+    tranche_effectif_salarie: str | None = None
+    categorie_entreprise: str | None = None
+    naf_version: str = NAF_ACTIVE_VERSION
+
+    @property
+    def resolution_confidence(self) -> float:
+        """Alias explicite du score conservé dans les enregistrements d'organisation."""
+        return self.confidence
 
 
 def trouver_candidat(
-    victim_name: str, domain: str | None, candidate: CandidatEntreprise
+    victim_name: str,
+    domain: str | None,
+    candidate: CandidatEntreprise,
+    *,
+    region: str | None = None,
+    fuzzy_threshold: float = DEFAULT_FUZZY_THRESHOLD,
 ) -> tuple[str, float] | None:
-    """Évalue si un candidat correspond à la victime et retourne (méthode, score)."""
-    # Normalise le nom de la victime
-    victim: str = normaliser_nom(victim_name)
-    # Extrait le libellé principal du domaine
-    label: str | None = libelle_domaine(domain)
-    # Ensemble des variantes normalisées du nom du candidat
-    names: set[str] = {normaliser_nom(candidate.name)}
-    # Vérifie la correspondance exacte du nom
-    if victim and victim in names:
-        return "nom_exact", CONFIDENCE["nom_exact"]
-    # Vérifie si le label du domaine correspond au nom compact de l'entreprise
-    if label and len(label) >= 4 and label in {compact(candidate.name)}:
-        return "domaine_nom", CONFIDENCE["domaine_nom"]
-    # Normalise le sigle s'il est présent
-    sigle: str | None = normaliser_nom(candidate.sigle) if candidate.sigle else None
-    # Vérifie la correspondance exacte du sigle (au moins 3 lettres)
+    """Retourne la méthode et le score si un nom ou domaine correspond au candidat."""
+    victim = normaliser_nom(victim_name)
+    candidate_name = normaliser_nom(candidate.name)
+    declared_domain = _domaine_enregistre(candidate.site_internet)
+    requested_domain = _domaine_enregistre(domain)
+
+    if requested_domain and declared_domain == requested_domain:
+        return "domaine_exact", 1.0
+
+    same_name = bool(victim and candidate_name and victim == candidate_name)
+    region_match = bool(
+        region
+        and candidate.region
+        and normaliser_nom(region) == normaliser_nom(candidate.region)
+    )
+    geographic_confirmation = _tld_fr(domain) or region_match
+    if same_name and geographic_confirmation:
+        return "nom_exact", 0.8
+
+    if same_name:
+        return "nom_exact_provisoire", 0.5
+
+    sigle = normaliser_nom(candidate.sigle) if candidate.sigle else ""
     if sigle and len(victim) >= 3 and victim == sigle:
-        return "sigle_exact", CONFIDENCE["sigle_exact"]
-    # Aucune règle de correspondance satisfaite
+        return "sigle_exact_provisoire", 0.5
+
+    similarity = score_similarite(victim, candidate_name)
+    if similarity > fuzzy_threshold:
+        return "nom_flou_provisoire", 0.5
     return None
+
+
+def score_similarite(left: str, right: str) -> float:
+    """Calcule un score prudent combinant Jaro-Winkler et Levenshtein pondérée."""
+    normalized_left = normaliser_nom(left)
+    normalized_right = normaliser_nom(right)
+    if not normalized_left or not normalized_right:
+        return 0.0
+    if normalized_left == normalized_right:
+        return 1.0
+    jaro = _jaro_winkler(normalized_left, normalized_right)
+    levenshtein = _levenshtein_ponderee(normalized_left, normalized_right)
+    return min(jaro, levenshtein)
 
 
 def choisir(
@@ -69,81 +111,318 @@ def choisir(
     domain: str | None,
     candidates: list[CandidatEntreprise],
     threshold: float = DEFAULT_THRESHOLD,
+    *,
+    region: str | None = None,
+    fuzzy_threshold: float = DEFAULT_FUZZY_THRESHOLD,
 ) -> tuple[CandidatEntreprise, str, float] | None:
-    """Meilleur candidat au-dessus du seuil, ou ``None`` si aucun ou s'il y a ambiguïté."""
-    # Liste des candidats ayant obtenu un score suffisant
+    """Choisit un candidat unique qui atteint le seuil de confiance automatique."""
     scored: list[tuple[CandidatEntreprise, str, float]] = []
-    # Évalue chaque candidat disponible
     for candidate in candidates:
-        match = trouver_candidat(victim_name, domain, candidate)
-        # Ne retient que les correspondances supérieures ou égales au seuil
-        if match and match[1] >= threshold:
+        match = trouver_candidat(
+            victim_name,
+            domain,
+            candidate,
+            region=region,
+            fuzzy_threshold=fuzzy_threshold,
+        )
+        if match and match[1] >= threshold and match[1] >= DEFAULT_THRESHOLD:
             scored.append((candidate, *match))
-    # Retourne None si aucun candidat n'est qualifié
     if not scored:
         return None
-    # Identifie le meilleur score atteint
-    best: float = max(score for _, _, score in scored)
-    # Filtre les candidats atteignant le meilleur score
-    top: dict[str, tuple[CandidatEntreprise, str, float]] = {
-        c.siren: (c, m, s) for c, m, s in scored if s == best
-    }
-    # En cas d'ambiguïté (plusieurs SIREN ex aequo), rejette la résolution
+    best = max(score for _, _, score in scored)
+    top = {candidate.siren: (candidate, method, score)
+           for candidate, method, score in scored if score == best}
     if len(top) != 1:
         return None
-    # Retourne le candidat unique sélectionné
     return next(iter(top.values()))
 
 
 class ResouteurOrganisations:
-    """Résolveur effectuant les requêtes Sirene, l'appariement et la géolocalisation."""
+    """Recherche, valide et enrichit une identité légale avant son rattachement.
+
+    Les SIREN des opérateurs régulés peuvent être fournis explicitement pour compléter
+    le signal de criticité sectorielle.
+    """
 
     def __init__(
         self,
         directory: RepertoireEntreprises,
         geocoder: GeocodeurCommunes,
         threshold: float = DEFAULT_THRESHOLD,
+        *,
+        fuzzy_threshold: float = DEFAULT_FUZZY_THRESHOLD,
+        siren_operateurs_regules: frozenset[str] = frozenset(),
     ) -> None:
-        """Initialise le résolveur avec les services d'annuaire et de géocodage."""
-        # Annuaire de recherche d'entreprises
-        self.directory: RepertoireEntreprises = directory
-        # Service de géocodage de communes
-        self.geocoder: GeocodeurCommunes = geocoder
-        # Seuil minimal de confiance accepté
-        self.threshold: float = threshold
+        if not 0.0 <= threshold <= 1.0:
+            raise ValueError("Le seuil de résolution doit être compris entre 0 et 1.")
+        if not 0.0 < fuzzy_threshold < 1.0:
+            raise ValueError("Le seuil flou doit être strictement compris entre 0 et 1.")
+        self.directory = directory
+        self.geocoder = geocoder
+        self.threshold = threshold
+        self.fuzzy_threshold = fuzzy_threshold
+        self.siren_operateurs_regules = siren_operateurs_regules
 
-    def resoudre(self, victim_name: str, domain: str | None) -> Resolution | None:
-        """Tente de réconcilier une victime avec une entité Sirene et sa commune."""
-        # Dictionnaire pour collecter et dédoublonner les candidats par SIREN
+    def resoudre(
+        self,
+        victim_name: str,
+        domain: str | None,
+        *,
+        siren: str | None = None,
+        siret: str | None = None,
+        region: str | None = None,
+    ) -> Resolution:
+        """Résout l'organisation ou retourne explicitement un statut non validé."""
         candidates: dict[str, CandidatEntreprise] = {}
-        # Génère et exécute les différentes requêtes de recherche
+        non_diffusible = False
+        direct: list[CandidatEntreprise] = []
+        if siren:
+            direct.extend(self.directory.rechercher_par_siren(siren))
+            non_diffusible |= self.directory.dernier_statut_non_diffusible
+        if siret:
+            direct.extend(self.directory.rechercher_par_siret(siret))
+            non_diffusible |= self.directory.dernier_statut_non_diffusible
+        for candidate in direct:
+            candidates.setdefault(candidate.siren, candidate)
+        if direct:
+            direct_chosen = self._choisir_identifiant(direct, siren=siren, siret=siret)
+            if direct_chosen is not None:
+                candidate, method = direct_chosen
+                return self._creer_resolution(candidate, method, 1.0)
+
         for query in _requetes(victim_name, domain):
             for candidate in self.directory.rechercher(query):
                 candidates.setdefault(candidate.siren, candidate)
-        # Sélectionne le meilleur candidat selon les règles
-        chosen = choisir(victim_name, domain, list(candidates.values()), self.threshold)
-        # Rejette si aucun candidat n'est concluant
-        if chosen is None:
+            non_diffusible |= self.directory.dernier_statut_non_diffusible
+
+        available = list(candidates.values())
+        chosen = choisir(
+            victim_name,
+            domain,
+            available,
+            self.threshold,
+            region=region,
+            fuzzy_threshold=self.fuzzy_threshold,
+        )
+        if chosen is not None:
+            candidate, method, confidence = chosen
+            if not _identite_complete(candidate):
+                return _resolution_rejet(STATUT_NON_RESOLU, "identite_incomplete")
+            return self._creer_resolution(candidate, method, confidence)
+
+        provisional = _choisir_provisoire(
+            victim_name, domain, available, region, self.fuzzy_threshold
+        )
+        if provisional is not None:
+            candidate, method = provisional
+            return self._creer_resolution(candidate, method, 0.5, STATUT_PROVISOIRE)
+        if non_diffusible:
+            return _resolution_rejet(STATUT_NON_DIFFUSIBLE, "donnees_non_diffusibles")
+        return _resolution_rejet(STATUT_NON_RESOLU, "aucune_correspondance")
+
+    def _choisir_identifiant(
+        self,
+        candidates: list[CandidatEntreprise],
+        *,
+        siren: str | None,
+        siret: str | None,
+    ) -> tuple[CandidatEntreprise, str] | None:
+        expected_siren = siren.strip() if siren else siret[:9].strip() if siret else None
+        matching = [candidate for candidate in candidates if candidate.siren == expected_siren]
+        if siret:
+            matching = [
+                candidate for candidate in matching if candidate.siret_siege == siret.strip()
+            ]
+        unique = {candidate.siren: candidate for candidate in matching}
+        if len(unique) != 1:
             return None
-        # Extrait les détails du candidat retenu
-        candidate, method, confidence = chosen
-        # Localisation géographique initiale
-        location: LocalisationCommune | None = None
-        # Géolocalise la commune si les informations du siège sont présentes
-        if candidate.commune_code and candidate.commune_name:
-            location = self.geocoder.localiser(candidate.commune_code, candidate.commune_name)
-        # Retourne la résolution complète
-        return Resolution(candidate, method, confidence, location)
+        return next(iter(unique.values())), "siren_exact" if siren else "siret_exact"
+
+    def _creer_resolution(
+        self,
+        candidate: CandidatEntreprise,
+        method: str,
+        confidence: float,
+        status: str = STATUT_RESOLU,
+    ) -> Resolution:
+        code_naf = candidate.naf_code or candidate.naf_code_2025
+        naf_version = NAF_ACTIVE_VERSION if candidate.naf_code else "naf_2025"
+        macro = classer_secteur_macro(code_naf, naf_version) or "Autre"
+        if not _identite_complete(candidate):
+            return _resolution_rejet(STATUT_NON_RESOLU, "identite_incomplete")
+        department_code = normaliser_code_departement(
+            candidate.department_code, candidate.commune_code, candidate.postal_code
+        )
+        if department_code is None:
+            return _resolution_rejet(STATUT_NON_RESOLU, "departement_indeterminable")
+        location = self.geocoder.localiser(
+            candidate.commune_code,
+            candidate.commune_name,
+            department_code=department_code,
+            postal_code=candidate.postal_code,
+            address=self.directory.adresse_pour_geocodage(candidate.siret_siege),
+            siret=candidate.siret_siege,
+        )
+        department_code = location.department_code or department_code
+        return Resolution(
+            candidate=candidate,
+            method=method,
+            confidence=confidence,
+            location=location,
+            department_code=department_code,
+            status=status,
+            siren=candidate.siren,
+            siret_siege=candidate.siret_siege,
+            code_naf=code_naf,
+            secteur_macro=macro,
+            critical_sector_match=(
+                macro in SECTEURS_CRITIQUES
+                or candidate.siren in self.siren_operateurs_regules
+            ),
+            tranche_effectif_salarie=candidate.tranche_effectif_salarie,
+            categorie_entreprise=candidate.categorie_entreprise,
+            naf_version=naf_version,
+        )
+
+
+def _choisir_provisoire(
+    victim_name: str,
+    domain: str | None,
+    candidates: list[CandidatEntreprise],
+    region: str | None,
+    fuzzy_threshold: float,
+) -> tuple[CandidatEntreprise, str] | None:
+    provisional: list[tuple[CandidatEntreprise, str, float]] = []
+    for candidate in candidates:
+        match = trouver_candidat(
+            victim_name,
+            domain,
+            candidate,
+            region=region,
+            fuzzy_threshold=fuzzy_threshold,
+        )
+        if match is not None and match[1] == 0.5:
+            provisional.append((candidate, match[0], score_similarite(victim_name, candidate.name)))
+    if not provisional:
+        return None
+    best = max(score for _, _, score in provisional)
+    top = {candidate.siren: (candidate, method)
+           for candidate, method, score in provisional if score == best}
+    return next(iter(top.values())) if len(top) == 1 else None
+
+
+def _resolution_rejet(status: str, method: str) -> Resolution:
+    return Resolution(
+        candidate=None,
+        method=method,
+        confidence=0.0,
+        location=None,
+        status=status,
+        siren=None,
+        siret_siege=None,
+        code_naf=None,
+        secteur_macro=None,
+    )
+
+
+def _identite_complete(candidate: CandidatEntreprise) -> bool:
+    return bool(
+        re.fullmatch(r"\d{9}", candidate.siren)
+        and candidate.siret_siege
+        and re.fullmatch(r"\d{14}", candidate.siret_siege)
+        and (candidate.naf_code or candidate.naf_code_2025)
+    )
+
+
+def _jaro_winkler(left: str, right: str) -> float:
+    if left == right:
+        return 1.0
+    if not left or not right:
+        return 0.0
+    window = max(len(left), len(right)) // 2 - 1
+    window = max(0, window)
+    left_matches = [False] * len(left)
+    right_matches = [False] * len(right)
+    matches = 0
+    for left_index, char in enumerate(left):
+        start = max(0, left_index - window)
+        end = min(left_index + window + 1, len(right))
+        for right_index in range(start, end):
+            if not right_matches[right_index] and char == right[right_index]:
+                left_matches[left_index] = True
+                right_matches[right_index] = True
+                matches += 1
+                break
+    if matches == 0:
+        return 0.0
+    left_ordered = [left[index] for index, matched in enumerate(left_matches) if matched]
+    right_ordered = [right[index] for index, matched in enumerate(right_matches) if matched]
+    transpositions = sum(a != b for a, b in zip(left_ordered, right_ordered, strict=True)) / 2
+    jaro = (
+        matches / len(left)
+        + matches / len(right)
+        + (matches - transpositions) / matches
+    ) / 3
+    prefix = 0
+    for first, second in zip(left, right, strict=False):
+        if first != second or prefix == 4:
+            break
+        prefix += 1
+    return jaro + prefix * 0.1 * (1 - jaro)
+
+
+def _levenshtein_ponderee(left: str, right: str) -> float:
+    insertion_weight = 0.8
+    deletion_weight = 1.0
+    substitution_weight = 1.0
+    previous = [index * insertion_weight for index in range(len(right) + 1)]
+    for left_index, left_char in enumerate(left, start=1):
+        current = [left_index * deletion_weight]
+        for right_index, right_char in enumerate(right, start=1):
+            current.append(
+                min(
+                    current[right_index - 1] + insertion_weight,
+                    previous[right_index] + deletion_weight,
+                    previous[right_index - 1]
+                    + (0.0 if left_char == right_char else substitution_weight),
+                )
+            )
+        previous = current
+    denominator = max(
+        len(left) * deletion_weight,
+        len(right) * insertion_weight,
+        1.0,
+    )
+    return max(0.0, 1.0 - previous[-1] / denominator)
+
+
+def _domaine_enregistre(domain: str | None) -> str | None:
+    if not domain:
+        return None
+    parsed = urlsplit(domain if "://" in domain else f"//{domain}")
+    host = parsed.hostname or domain.split("/")[0].split(":")[0]
+    extracted = tldextract.extract(host)
+    if not extracted.domain or not extracted.suffix:
+        return None
+    return f"{extracted.domain}.{extracted.suffix}".casefold()
+
+
+def _tld_fr(domain: str | None) -> bool:
+    if not domain:
+        return False
+    parsed = urlsplit(domain if "://" in domain else f"//{domain}")
+    host = parsed.hostname or domain.split("/")[0].split(":")[0]
+    suffix = tldextract.extract(host).suffix
+    return bool(suffix and suffix.casefold().split(".")[-1] == "fr")
 
 
 def _requetes(victim_name: str, domain: str | None) -> list[str]:
-    """Génère les termes de recherche pour interroger l'annuaire."""
-    # Requête principale basée sur le nom normalisé
-    queries: list[str] = [normaliser_nom(victim_name)]
-    # Extrait le libellé du domaine internet
-    label: str | None = libelle_domaine(domain)
-    # Ajoute une variante issue du domaine si pertinent
+    queries = [normaliser_nom(victim_name)]
+    label = libelle_domaine(domain)
     if domain and label and label not in queries[0].replace(" ", ""):
-        queries.append(domain.split(".")[-2].replace("-", " "))
-    # Retourne les requêtes uniques de 3 caractères minimum
-    return [q for q in dict.fromkeys(queries) if len(q) >= 3]
+        parsed = urlsplit(domain if "://" in domain else f"//{domain}")
+        host = parsed.hostname or domain
+        second_level = host.split(".")[-2] if len(host.split(".")) > 1 else ""
+        if second_level:
+            queries.append(second_level.replace("-", " "))
+    return [query for query in dict.fromkeys(queries) if len(query) >= 3]

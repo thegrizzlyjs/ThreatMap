@@ -1,106 +1,375 @@
-"""Centroïde de commune via le service de géocodage de la Géoplateforme (IGN).
+"""Géocodage progressif des établissements avec le service officiel Géoplateforme IGN.
 
-Documentation : https://geoservices.ign.fr/documentation/services/services-geoplateforme/geocodage
-(remplace l'API Adresse). Limite : 50 requêtes/s par IP. On ne géocode **que des communes**,
-jamais une adresse.
+La résolution privilégie une adresse BAN précise (L1), puis le centroïde communal (L2),
+le rattachement au département (L3) et enfin le centroïde national (L4). Les adresses
+restent éphémères : seul le résultat géographique est conservé dans le cache SQLite.
+Documentation : https://geoservices.ign.fr/services-geoplateforme-geocodage-autocompletion
 """
 
-# Sérialisation et désérialisation JSON
 import json
-
-# Outils de manipulation de classes de données
+import math
 from dataclasses import asdict, dataclass
+from typing import Any, Literal
 
-# Type Any pour la manipulation des données de l'API
-from typing import Any
+import httpx
 
-# Client HTTP de collecte
 from pipeline.collecteurs.http import ClientHttp
-
-# Couche d'accès aux données persistées
+from pipeline.sources import est_source_validee
 from pipeline.stockage import Depot
 
-# URL du service de géocodage IGN Géoplateforme
-API_URL: str = "https://data.geopf.fr/geocodage/rechercher"
-# Espace de noms pour la mise en cache des coordonnées de communes
-CACHE_NAMESPACE: str = "geoplateforme-commune"
+API_URL: str = "https://data.geopf.fr/geocodage/search"
+CACHE_NAMESPACE: str = "geoplateforme-geocodage"
+CACHE_DAYS: int = 30
+GEOCODING_MIN_INTERVAL: float = 0.025
+LocationPrecision = Literal["L1", "L2", "L3", "L4"]
+PRECISION_L1: LocationPrecision = "L1"
+PRECISION_L2: LocationPrecision = "L2"
+PRECISION_L3: LocationPrecision = "L3"
+PRECISION_L4: LocationPrecision = "L4"
+SEUIL_SCORE_ADRESSE: float = 0.75
+CENTROIDE_METROPOLITAIN: tuple[float, float] = (46.603354, 1.888334)
 
 
 @dataclass(frozen=True)
 class LocalisationCommune:
-    """Coordonnées géographiques du centroïde d'une commune."""
+    """Résultat géographique au format WGS-84, avec sa précision administrative."""
 
-    # Code INSEE officiel de la commune
-    commune_code: str
-    # Nom officiel de la commune
-    commune_name: str
-    # Latitude géographique en degrés décimaux
-    latitude: float
-    # Longitude géographique en degrés décimaux
-    longitude: float
+    commune_code: str | None
+    commune_name: str | None
+    latitude: float | None
+    longitude: float | None
+    department_code: str | None = None
+    precision: LocationPrecision = PRECISION_L2
 
 
 class GeocodeurCommunes:
-    """Géocodeur de centroïdes de communes françaises avec cache persistant."""
+    """Géocodeur français gradué, respectueux du quota IGN et du cache SQLite."""
 
     def __init__(self, fetcher: ClientHttp, repo: Depot) -> None:
-        """Initialise le géocodeur de communes."""
-        # Client HTTP pour les requêtes distantes
-        self.fetcher: ClientHttp = fetcher
-        # Depot pour la persistance du cache
-        self.repo: Depot = repo
+        """Initialise le géocodeur.
 
-    def localiser(self, commune_code: str, commune_name: str) -> LocalisationCommune | None:
-        """Géolocalise une commune par son code INSEE et son libellé."""
-        # Recherche la localisation dans le cache local
-        cached: str | None = self.repo.obtenir_cache(CACHE_NAMESPACE, commune_code)
-        # Si présente dans le cache, retourne l'objet instancié
-        if cached is not None:
-            data: dict[str, Any] | None = json.loads(cached)
-            return LocalisationCommune(**data) if data else None
-        # Effectue la requête HTTP vers la Géoplateforme IGN
-        response = self.fetcher.recuperer(
+        Args:
+            fetcher: Client HTTP partagé par le pipeline.
+            repo: Dépôt SQLite qui ne reçoit que des métadonnées géographiques.
+        """
+        self.fetcher = fetcher
+        self.repo = repo
+        self._dernier_appel: float | None = None
+
+    def localiser(
+        self,
+        commune_code: str | None,
+        commune_name: str | None,
+        *,
+        department_code: str | None = None,
+        postal_code: str | None = None,
+        address: str | None = None,
+        siret: str | None = None,
+    ) -> LocalisationCommune:
+        """Résout la position en dégradant de L1 vers L4.
+
+        Args:
+            commune_code: Code INSEE de la commune du siège.
+            commune_name: Libellé de la commune du siège.
+            department_code: Code départemental fourni par le registre légal.
+            postal_code: Code postal public, utilisé uniquement en repli.
+            address: Adresse du siège, conservée uniquement en mémoire pendant L1.
+            siret: Identifiant public utilisé comme clé du cache L1.
+
+        Returns:
+            Localisation structurée, avec des coordonnées seulement si elles sont valides.
+        """
+        department = normaliser_code_departement(department_code, commune_code, postal_code)
+        cache_key_address = f"siret:{siret}" if siret else None
+        if cache_key_address:
+            cached_address = self._lire_cache(cache_key_address)
+            if cached_address is not None:
+                return cached_address
+
+        source_active = est_source_validee("API Géoplateforme IGN")
+        if address and siret and source_active:
+            location = self._geocoder_adresse(
+                address, commune_code, commune_name, department, postal_code
+            )
+            if location is not None:
+                self._enregistrer_cache(cache_key_address, location)
+                return location
+
+        if commune_code and commune_name:
+            cache_key_commune = f"commune:{commune_code}"
+            cached_commune = self._lire_cache(cache_key_commune)
+            if cached_commune is not None:
+                return cached_commune
+            if source_active:
+                location = self._geocoder_commune(
+                    commune_code, commune_name, department, postal_code
+                )
+                if location is not None:
+                    self._enregistrer_cache(cache_key_commune, location)
+                    return location
+
+        return _repli_geographique(commune_code, commune_name, department)
+
+    def _geocoder_adresse(
+        self,
+        address: str,
+        commune_code: str | None,
+        commune_name: str | None,
+        department_code: str | None,
+        postal_code: str | None,
+    ) -> LocalisationCommune | None:
+        try:
+            response = self._requete(address)
+            return analyser_localisation(
+                response.json(),
+                commune_code,
+                commune_name=commune_name,
+                department_code=department_code,
+                postal_code=postal_code,
+                precision=PRECISION_L1,
+                adresse_exacte=True,
+            )
+        except (httpx.HTTPError, ValueError):
+            return None
+
+    def _geocoder_commune(
+        self,
+        commune_code: str,
+        commune_name: str,
+        department_code: str | None,
+        postal_code: str | None,
+    ) -> LocalisationCommune | None:
+        try:
+            response = self._requete(commune_name)
+            return analyser_localisation(
+                response.json(),
+                commune_code,
+                commune_name=commune_name,
+                department_code=department_code,
+                postal_code=postal_code,
+                precision=PRECISION_L2,
+            )
+        except (httpx.HTTPError, ValueError):
+            return None
+
+    def _requete(self, query: str) -> Any:
+        """Appelle le service sans archiver l'URL ou le corps de la réponse."""
+        maintenant = self.fetcher.clock()
+        if self._dernier_appel is not None:
+            attente = GEOCODING_MIN_INTERVAL - (maintenant - self._dernier_appel)
+            if attente > 0:
+                self.fetcher.sleep(attente)
+        self._dernier_appel = self.fetcher.clock()
+        return self.fetcher.recuperer(
             API_URL,
-            params={
-                "q": commune_name,
-                "type": "municipality",
-                "citycode": commune_code,
-                "limit": 1,
-            },
+            params={"q": query, "index": "address", "limit": 1},
+            conserver_reponse=False,
         )
-        # Parse la réponse JSON pour extraire les coordonnées
-        location: LocalisationCommune | None = analyser_localisation(response.json(), commune_code)
-        # Enregistre le résultat dans le cache local
-        self.repo.enregistrer_cache(
-            CACHE_NAMESPACE, commune_code, json.dumps(asdict(location) if location else None)
-        )
-        # Retourne la localisation de la commune
-        return location
+
+    def _lire_cache(self, cache_key: str) -> LocalisationCommune | None:
+        cached = self.repo.obtenir_cache(CACHE_NAMESPACE, cache_key, max_age_days=CACHE_DAYS)
+        if cached is None:
+            return None
+        try:
+            payload: Any = json.loads(cached)
+            if not isinstance(payload, dict):
+                return None
+            location = LocalisationCommune(**payload)
+            if location.precision not in {PRECISION_L1, PRECISION_L2, PRECISION_L3, PRECISION_L4}:
+                return None
+            if (location.latitude is None) != (location.longitude is None):
+                return None
+            if location.latitude is not None and location.longitude is not None:
+                if not _coordonnees_wgs84(location.longitude, location.latitude):
+                    return None
+            return location
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return None
+
+    def _enregistrer_cache(self, cache_key: str | None, location: LocalisationCommune) -> None:
+        if cache_key is not None:
+            self.repo.enregistrer_cache(
+                CACHE_NAMESPACE,
+                cache_key,
+                json.dumps(asdict(location), ensure_ascii=False, separators=(",", ":")),
+            )
 
 
-def analyser_localisation(data: dict[str, Any], commune_code: str) -> LocalisationCommune | None:
-    """Parse les entités GeoJSON renvoyées par l'API pour extraire la position."""
-    # Récupère la liste des features de la réponse GeoJSON
+def analyser_localisation(
+    data: Any,
+    commune_code: str | None,
+    *,
+    commune_name: str | None = None,
+    department_code: str | None = None,
+    postal_code: str | None = None,
+    precision: LocationPrecision = PRECISION_L2,
+    adresse_exacte: bool = False,
+) -> LocalisationCommune | None:
+    """Parse une réponse GeoJSON IGN en rejetant les codes ou coordonnées incohérents."""
+    if not isinstance(data, dict) or (not adresse_exacte and commune_code is None):
+        return None
     features: Any = data.get("features")
-    # Vérifie que la clé contient une liste
     if not isinstance(features, list):
         return None
-    # Parcourt les features retournées
+    expected_department = normaliser_code_departement(
+        department_code, commune_code, postal_code
+    )
     for feature in features:
-        # Extrait les propriétés et coordonnées géométriques
-        properties: dict[str, Any] = feature.get("properties", {})
-        coordinates: list[Any] = feature.get("geometry", {}).get("coordinates", [])
-        # Vérifie la correspondance du code commune et le format des coordonnées
-        if properties.get("citycode") != commune_code or len(coordinates) != 2:
+        if not isinstance(feature, dict):
             continue
-        # Extrait la longitude et la latitude flottantes
-        longitude, latitude = float(coordinates[0]), float(coordinates[1])
-        # Instancie et retourne la localisation arrondie à 4 décimales
+        properties: Any = feature.get("properties")
+        geometry: Any = feature.get("geometry")
+        if not isinstance(properties, dict) or not isinstance(geometry, dict):
+            continue
+        coordinates: Any = geometry.get("coordinates")
+        if not isinstance(coordinates, list) or len(coordinates) != 2:
+            continue
+        if any(
+            not isinstance(value, int | float) or isinstance(value, bool)
+            for value in coordinates
+        ):
+            continue
+        try:
+            longitude, latitude = float(coordinates[0]), float(coordinates[1])
+        except (TypeError, ValueError):
+            continue
+        if not _coordonnees_wgs84(longitude, latitude):
+            continue
+
+        api_commune_code = _texte(properties.get("citycode"))
+        api_department = normaliser_code_departement(
+            None, api_commune_code, _texte(properties.get("postcode"))
+        )
+        if adresse_exacte:
+            type_resultat = str(properties.get("type") or "").lower()
+            if type_resultat not in {"housenumber", "address"}:
+                continue
+            score = properties.get("score")
+            if not isinstance(score, int | float) or not math.isfinite(float(score)):
+                continue
+            if float(score) < SEUIL_SCORE_ADRESSE:
+                continue
+            if expected_department and api_department and expected_department != api_department:
+                continue
+        elif commune_code and api_commune_code != commune_code:
+            continue
+
+        return LocalisationCommune(
+            commune_code=commune_code or api_commune_code,
+            commune_name=(
+                _texte(properties.get("city"))
+                or (_texte(properties.get("name")) if not adresse_exacte else None)
+                or commune_name
+            ),
+            latitude=round(latitude, 6),
+            longitude=round(longitude, 6),
+            department_code=expected_department or api_department,
+            precision=precision,
+        )
+    return None
+
+
+def normaliser_code_departement(
+    department_code: str | None,
+    commune_code: str | None = None,
+    postal_code: str | None = None,
+) -> str | None:
+    """Normalise un code département, dont les codes PLM, Corse et DROM.
+
+    Args:
+        department_code: Code départemental déclaré par le registre.
+        commune_code: Code INSEE de commune, utilisé pour lever l'ambiguïté Corse/PLM.
+        postal_code: Code postal, dernier recours si le code INSEE manque.
+
+    Returns:
+        Code de département français normalisé, ou ``None`` si non déterminable.
+    """
+    direct = _code_departement_direct(department_code)
+    if direct == "20":
+        direct = None
+    commune = _departement_depuis_commune(commune_code)
+    postal = _departement_depuis_code_postal(postal_code)
+    codes = {code for code in (direct, commune, postal) if code is not None}
+    if len(codes) > 1:
+        return None
+    return commune or direct or postal
+
+
+def _code_departement_direct(value: str | None) -> str | None:
+    if value is None:
+        return None
+    code = value.strip().upper()
+    if code in {"2A", "2B"}:
+        return code
+    if len(code) == 2 and code.isdigit() and 1 <= int(code) <= 95:
+        return code
+    if len(code) == 3 and code.isdigit() and 971 <= int(code) <= 976:
+        return code
+    return None
+
+
+def _departement_depuis_commune(value: str | None) -> str | None:
+    if value is None:
+        return None
+    code = value.strip().upper()
+    if code.startswith(("2A", "2B")):
+        return code[:2]
+    if len(code) >= 3 and code[:3].isdigit() and 971 <= int(code[:3]) <= 976:
+        return code[:3]
+    if len(code) >= 2 and code[:2].isdigit():
+        department = code[:2]
+        if department != "20" and 1 <= int(department) <= 95:
+            return department
+    return None
+
+
+def _departement_depuis_code_postal(value: str | None) -> str | None:
+    if value is None:
+        return None
+    code = value.strip()
+    if len(code) == 5 and code.isdigit():
+        if 971 <= int(code[:3]) <= 976:
+            return code[:3]
+        if code.startswith("20"):
+            return "2A" if int(code) <= 20199 else "2B"
+        return _code_departement_direct(code[:2])
+    return None
+
+
+def _repli_geographique(
+    commune_code: str | None, commune_name: str | None, department_code: str | None
+) -> LocalisationCommune:
+    if department_code is not None:
         return LocalisationCommune(
             commune_code=commune_code,
-            commune_name=str(properties.get("name") or properties.get("city") or ""),
-            latitude=round(latitude, 4),
-            longitude=round(longitude, 4),
+            commune_name=commune_name,
+            latitude=None,
+            longitude=None,
+            department_code=department_code,
+            precision=PRECISION_L3,
         )
-    # Retourne None si aucune correspondance valide n'est trouvée
+    latitude, longitude = CENTROIDE_METROPOLITAIN
+    return LocalisationCommune(
+        commune_code=None,
+        commune_name=None,
+        latitude=latitude,
+        longitude=longitude,
+        department_code=None,
+        precision=PRECISION_L4,
+    )
+
+
+def _coordonnees_wgs84(longitude: float, latitude: float) -> bool:
+    return (
+        math.isfinite(longitude)
+        and math.isfinite(latitude)
+        and -180 <= longitude <= 180
+        and -90 <= latitude <= 90
+    )
+
+
+def _texte(value: Any) -> str | None:
+    if isinstance(value, str | int) and not isinstance(value, bool):
+        text = str(value).strip()
+        return text or None
     return None

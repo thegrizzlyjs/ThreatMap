@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+
 import tldextract
 
 # Homoglyphe mapping (Cyrillic to Latin)
@@ -58,16 +59,20 @@ def normalize_entity(name: str) -> str:
 
     # 2. Nettoyage d'empreintes URL (via tldextract)
     # On essaie de voir si c'est un domaine ou une URL
-    if "." in text or "://" in text:
+    is_domain = "://" in text or re.fullmatch(
+        r"(?:[a-z0-9-]+\.)+[a-z]{2,63}(?:/.*)?", text.strip(), re.IGNORECASE
+    )
+    if is_domain:
         extracted = tldextract.extract(text)
         if extracted.domain:
             text = extracted.domain
 
     # 3. Translittération et désaccentuation
     text = remove_diacritics(text).lower()
+    text = re.sub(r"(?<=[a-z])\.(?=[a-z])", "", text)
 
     # 4. Filtrage des formes juridiques (via regex)
-    # On remplace d'abord les séparateurs non-alphanumériques par des espaces pour que la regex \b fonctionne bien
+    # Remplace les séparateurs pour que les frontières de mots restent explicites.
     text = re.sub(r"[^a-z0-9]+", " ", text)
     text = LEGAL_FORMS_RE.sub("", text)
 

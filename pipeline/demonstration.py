@@ -9,14 +9,15 @@ import json
 
 # Génération de valeurs pseudo-aléatoires
 import random
-
-# Manipulation des dates et fuseaux horaires UTC
+from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 
 # Manipulation de chemins de fichiers
 from pathlib import Path
 
 from pydantic import HttpUrl, TypeAdapter
+
+from pipeline.correlateur import IncidentAnalytique, calculer_synthese_analytique
 
 # Fonction de validation des exports
 from pipeline.exportation import valider_exports
@@ -29,11 +30,14 @@ from pipeline.modeles_export import (
     ATTRIBUTION,
     DISCLAIMER,
     STATUS_LABELS,
+    ActeurMenaceExport,
+    AlerteCritiqueExport,
     CollectionIncidents,
     ElementIncident,
     Flux,
     GeometriePoint,
     ProprietesIncident,
+    ResumeDepartement,
     SourceExport,
     Statistiques,
 )
@@ -74,6 +78,7 @@ def exports_demonstration(count: int = 1000, seed: int = 42) -> dict[str, str]:
     now: datetime = datetime(2026, 10, 17, tzinfo=UTC)
     # Liste des entités GeoJSON fictives
     features: list[ElementIncident] = []
+    incidents_analytiques: list[IncidentAnalytique] = []
     # Génère le nombre spécifié d'incidents
     for n in range(count):
         # Choisit une ville au hasard
@@ -101,7 +106,7 @@ def exports_demonstration(count: int = 1000, seed: int = 42) -> dict[str, str]:
             siren=None,
             commune=city if located else None,
             department=dept,
-            location_precision="commune" if located else None,
+            location_precision="L2" if located else None,
             sources=(
                 SourceExport.model_validate(
                     {
@@ -124,6 +129,17 @@ def exports_demonstration(count: int = 1000, seed: int = 42) -> dict[str, str]:
         # Ajoute la feature
         features.append(
             ElementIncident(type="Feature", id=props.id, geometry=geometry, properties=props)
+        )
+        incidents_analytiques.append(
+            IncidentAnalytique(
+                id=f"demo-{n:04d}",
+                department=dept,
+                threat_type="ransomware",
+                group=group,
+                first_claim_date=day,
+                verification_status=status,
+                sector=None,
+            )
         )
     # Liste des propriétés d'incidents
     incidents = [f.properties for f in features]
@@ -162,6 +178,7 @@ def exports_demonstration(count: int = 1000, seed: int = 42) -> dict[str, str]:
         ):
             if value:
                 by[key][value] = by[key].get(value, 0) + 1
+    synthese = calculer_synthese_analytique(incidents_analytiques, now)
     # Instancie les statistiques
     stats = Statistiques(
         generated_at=now,
@@ -172,6 +189,16 @@ def exports_demonstration(count: int = 1000, seed: int = 42) -> dict[str, str]:
         by_month=dict(sorted(by["month"].items())),
         by_group=by["group"],
         by_sector=by["sector"],
+        departments_summary={
+            department: ResumeDepartement(**asdict(statistique))
+            for department, statistique in synthese.departments_summary.items()
+        },
+        top_threat_actors=tuple(
+            ActeurMenaceExport(**asdict(actor)) for actor in synthese.top_threat_actors
+        ),
+        critical_alerts=tuple(
+            AlerteCritiqueExport(**asdict(alert)) for alert in synthese.critical_alerts
+        ),
         vulnerabilities_total=0,
         advisories_total=0,
         sources=(),
@@ -260,7 +287,6 @@ def peupler_depot_demo(depot: Depot, seed: int = 42) -> tuple[int, int, int]:
                 ),
             )
         )
-
     for index in range(15):
         cve = f"CVE-2026-{9_000_000 + index}"
         depot.enregistrer_avis(

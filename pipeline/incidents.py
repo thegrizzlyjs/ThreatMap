@@ -25,7 +25,7 @@ from pipeline.collecteurs.ransomware_live import Revendication, analyser_revendi
 from pipeline.enrichissement.normalisation import normaliser_nom
 
 # Résolution d'organisations
-from pipeline.enrichissement.resoluteur import ResouteurOrganisations
+from pipeline.enrichissement.resoluteur import STATUT_RESOLU, ResouteurOrganisations
 
 # Couche d'accès aux données
 from pipeline.stockage import Depot
@@ -141,25 +141,45 @@ def creer_incident_revendique(
             logger.warning("Rattachement impossible pour %s : %s", claim.victim, exc)
             resolution = None
         # Si la résolution aboutit, enregistre l'organisation
-        if resolution is not None:
+        if (
+            resolution is not None
+            and
+            resolution.status == STATUT_RESOLU
+            and resolution.candidate is not None
+        ):
             candidate, location = resolution.candidate, resolution.location
             organization_id = repo.enregistrer_organisation(
                 name=candidate.name,
                 normalized_name=normaliser_nom(candidate.name),
                 domain=claim.domain,
                 siren=candidate.siren,
-                sector=candidate.naf_section,
-                naf_code=candidate.naf_code,
+                sector=resolution.secteur_macro,
+                naf_code=resolution.code_naf,
                 commune_code=candidate.commune_code,
                 commune_name=location.commune_name if location else candidate.commune_name,
-                department_code=candidate.department_code,
+                department_code=(
+                    resolution.department_code
+                    or (location.department_code if location else None)
+                    or candidate.department_code
+                ),
                 latitude=location.latitude if location else None,
                 longitude=location.longitude if location else None,
                 match_method=resolution.method,
                 match_confidence=resolution.confidence,
+                siret_siege=resolution.siret_siege,
+                code_naf=resolution.code_naf,
+                secteur_macro=resolution.secteur_macro,
+                resolution_confidence=resolution.resolution_confidence,
+                tranche_effectif_salarie=resolution.tranche_effectif_salarie,
+                categorie_entreprise=resolution.categorie_entreprise,
+                naf_version=resolution.naf_version,
+                critical_sector_match=resolution.critical_sector_match,
+                location_precision=location.precision if location else None,
             )
             # Incrémente le compteur de géolocalisations
-            report.located += int(location is not None)
+            report.located += int(
+                location is not None and location.precision in {"L1", "L2"}
+            )
     # Génère l'identifiant unique de l'incident
     identifiant_incident: str = creer_identifiant_incident(claim)
     # Crée l'enregistrement d'incident

@@ -181,9 +181,11 @@
         "location_precision": {
           "anyOf": [
             {
-              "const": "commune",
               "enum": [
-                "commune"
+                "L1",
+                "L2",
+                "L3",
+                "L4"
               ],
               "type": "string"
             },

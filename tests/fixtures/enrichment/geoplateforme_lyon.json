@@ -4,7 +4,15 @@
     {
       "type": "Feature",
       "geometry": {"type": "Point", "coordinates": [4.835659, 45.758]},
-      "properties": {"label": "Lyon", "name": "Lyon", "citycode": "69123", "type": "municipality"}
+      "properties": {
+        "label": "1 rue fictive, 69001 Lyon",
+        "name": "1 rue fictive",
+        "city": "Lyon",
+        "citycode": "69123",
+        "postcode": "69001",
+        "score": 0.98,
+        "type": "housenumber"
+      }
     }
   ]
 }

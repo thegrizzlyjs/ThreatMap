@@ -14,6 +14,9 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
 | MISP CERT-FR TLP:CLEAR | https://misp.cert.ssi.gouv.fr/feed-misp/manifest.json | flux MISP Core JSON | Disponibilité du manifeste, périmètre TLP:CLEAR et licence à vérifier | à vérifier | « Source : CERT-FR », avec lien vers l'événement | to verify | 2026-12-05 |
 | EUVD ENISA | https://euvdservices.enisa.europa.eu/api/search | API de vulnérabilités | Conditions de réutilisation et limites à vérifier | à vérifier | « Source : EUVD (ENISA) », avec lien vers l'enregistrement | to verify | 2026-12-05 |
 | CERT-EU Advisories | https://cert.europa.eu/publications/security-advisories-rss | flux RSS d'avis institutionnels | Conditions de réutilisation à vérifier | à vérifier | « Source : CERT-EU », avec lien vers la publication | to verify | 2026-12-05 |
+| API Recherche d’entreprises | https://recherche-entreprises.api.gouv.fr/docs | API officielle de recherche d'entreprises | Licence, conditions de réutilisation et attribution à confirmer | à confirmer | À définir après confirmation des conditions | to verify | 2026-12-05 |
+| API INSEE Sirene v3 | https://api.insee.fr/catalogue/site/themes/wso2/subthemes/insee/pages/item-info.jag?name=Sirene | API Sirene via OAuth2 | Conditions de réutilisation et authentification à vérifier | à vérifier | À confirmer selon les conditions officielles | to verify | 2026-12-05 |
+| API Géoplateforme IGN | https://data.geopf.fr/geocodage/openapi | Géocodage BAN et points d'intérêt | Quota public vérifié; conditions de réutilisation et règles d'attribution à confirmer | à confirmer | Attribution à préciser après lecture des CGU | to verify | 2026-12-05 |
 
 ## Détail des vérifications
 

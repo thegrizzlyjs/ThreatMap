@@ -10,11 +10,17 @@
       "statut_diffusion": "O",
       "activite_principale": "25.62B",
       "section_activite_principale": "C",
+      "activite_principale_naf25": "25.62A",
+      "site_internet": "https://www.exemple-industrie.fr/",
+      "tranche_effectif_salarie": "12",
+      "categorie_entreprise": "ETI",
       "dirigeants": [{"nom": "DUPONT", "prenoms": "JEAN", "type_dirigeant": "personne physique"}],
       "siege": {
+        "siret": "12345678900016",
         "commune": "69123",
         "libelle_commune": "LYON",
         "departement": "69",
+        "tranche_effectif_salarie": "12",
         "adresse": "1 RUE FICTIVE 69001 LYON",
         "latitude": "45.7600",
         "longitude": "4.8300"

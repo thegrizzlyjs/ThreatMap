@@ -2,6 +2,7 @@
 
 # Décorateur dataclass pour déclarer des classes d'enregistrement immuables
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,24 @@ class EnregistrementOrganisation:
     match_method: str | None
     # Indice de confiance de l'appariement
     match_confidence: float | None
+    # SIRET de l'établissement siège
+    siret_siege: str | None = None
+    # Code NAF/APE sous son nom réglementaire explicite
+    code_naf: str | None = None
+    # Macro-secteur déterminé par la nomenclature NAF
+    secteur_macro: str | None = None
+    # Score de confiance de la résolution légale
+    resolution_confidence: float | None = None
+    # Tranche d'effectif salarié INSEE
+    tranche_effectif_salarie: str | None = None
+    # Catégorie d'entreprise INSEE
+    categorie_entreprise: str | None = None
+    # Version de la nomenclature NAF utilisée pour la classification
+    naf_version: str | None = None
+    # Appartenance à un macro-secteur prioritaire
+    critical_sector_match: bool = False
+    # Niveau de précision géographique obtenu (L1 à L4)
+    location_precision: Literal["L1", "L2", "L3", "L4"] | None = None
 
 
 EnregistrementOrganisation = EnregistrementOrganisation

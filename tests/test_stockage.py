@@ -17,9 +17,9 @@ def repo() -> Depot:
 
 def test_migrations_are_applied_once(tmp_path: Path) -> None:
     conn = connecter(tmp_path / "db.sqlite3")
-    assert migrer(conn) == [1, 2, 3, 4, 5, 6, 7]
+    assert migrer(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
     assert migrer(conn) == []
-    assert version_actuelle(conn) == 7
+    assert version_actuelle(conn) == 9
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     conn.close()
 

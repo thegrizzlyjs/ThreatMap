@@ -37,7 +37,7 @@ def test_site_is_local_and_escapes_collected_content(tmp_path: Path) -> None:
                         "siren": None,
                         "commune": "Paris",
                         "department": "75",
-                        "location_precision": "commune",
+                        "location_precision": "L2",
                         "sources": [
                             {
                                 "name": "Public source",

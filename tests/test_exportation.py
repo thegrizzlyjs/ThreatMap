@@ -60,7 +60,7 @@ def repo() -> Depot:
 
 def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
     (tmp_path / "DEMO").write_text("fictif", encoding="utf-8")
-    ecrire_exports(repo, tmp_path)
+    ecrire_exports(repo, tmp_path, NOW)
     assert not (tmp_path / "DEMO").exists()
     geo = json.loads((tmp_path / "incidents.geojson").read_text())
     assert geo["type"] == "FeatureCollection" and len(geo["features"]) == 2
@@ -71,13 +71,16 @@ def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
     assert props["status"] == "claimed"
     assert props["claim_label"] == "claimed by groupe-a — Revendiqué (non confirmé)"
     assert props["status_label"] == "Revendiqué (non confirmé)"
-    assert props["location_precision"] == "commune" and props["commune"] == "Lyon"
+    assert props["location_precision"] == "L2" and props["commune"] == "Lyon"
     unlocated = [f for f in geo["features"] if not f["geometry"]][0]["properties"]
     assert unlocated["commune"] is None and unlocated["location_precision"] is None
     assert "capture" not in (tmp_path / "incidents.geojson").read_text()
     stats = json.loads((tmp_path / "stats.json").read_text())
     assert stats["incidents_total"] == 2 and stats["incidents_located"] == 1
     assert stats["by_month"] == {"2026-09": 1, "2026-10": 1}
+    assert "69" in stats["departments_summary"]
+    assert stats["top_threat_actors"][0]["actor"] == "claimed by groupe-a [status: claimed]"
+    assert stats["critical_alerts"] == []
     feed = json.loads((tmp_path / "feed.json").read_text())
     assert len(feed["advisories"]) == 2 and "pas une preuve" in geo["disclaimer"]
 
@@ -98,6 +101,40 @@ def test_unknown_field_is_rejected(repo: Depot, tmp_path: Path) -> None:
     (tmp_path / "stats.json").write_text(json.dumps(stats))
     with pytest.raises(ValidationError):
         valider_exports(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("precision", "department", "latitude", "longitude"),
+    [("L3", "75", None, None), ("L4", None, 46.603354, 1.888334)],
+)
+def test_export_ne_represente_pas_l3_ou_l4_comme_un_point(
+    repo: Depot,
+    tmp_path: Path,
+    precision: str,
+    department: str | None,
+    latitude: float | None,
+    longitude: float | None,
+) -> None:
+    repo.enregistrer_organisation(
+        name="EXEMPLE INDUSTRIE",
+        normalized_name="exemple industrie",
+        siren="123456789",
+        department_code=department,
+        latitude=latitude,
+        longitude=longitude,
+        location_precision=precision,
+    )
+    ecrire_exports(repo, tmp_path)
+    geo = json.loads((tmp_path / "incidents.geojson").read_text())
+    feature = next(
+        feature
+        for feature in geo["features"]
+        if feature["properties"]["organization"] == "EXEMPLE INDUSTRIE"
+    )
+
+    assert feature["geometry"] is None
+    assert feature["properties"]["location_precision"] == precision
+    assert feature["properties"]["department"] == department
 
 
 def test_exports_are_deterministic(repo: Depot) -> None:

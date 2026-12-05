@@ -1,5 +1,137 @@
 {
   "$defs": {
+    "ActeurMenaceExport": {
+      "additionalProperties": false,
+      "description": "Synthèse temporelle d'une attribution de groupe revendiquée.",
+      "properties": {
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "attacks_7d": {
+          "minimum": 0,
+          "title": "Attacks 7D",
+          "type": "integer"
+        },
+        "attacks_30d": {
+          "minimum": 0,
+          "title": "Attacks 30D",
+          "type": "integer"
+        },
+        "trend": {
+          "enum": [
+            "increasing",
+            "decreasing",
+            "stable"
+          ],
+          "title": "Trend",
+          "type": "string"
+        },
+        "rank_change_7d": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank Change 7D"
+        },
+        "rank_change_30d": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank Change 30D"
+        },
+        "volume_change_7d_percentage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Volume Change 7D Percentage"
+        },
+        "volume_change_30d_percentage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Volume Change 30D Percentage"
+        }
+      },
+      "required": [
+        "actor",
+        "attacks_7d",
+        "attacks_30d",
+        "trend",
+        "rank_change_7d",
+        "rank_change_30d",
+        "volume_change_7d_percentage",
+        "volume_change_30d_percentage"
+      ],
+      "title": "ActeurMenaceExport",
+      "type": "object"
+    },
+    "AlerteCritiqueExport": {
+      "additionalProperties": false,
+      "description": "Alerte statistique territoriale avec contexte non présenté comme une certitude.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "severity": {
+          "const": "CRITICAL",
+          "enum": [
+            "CRITICAL"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "department": {
+          "title": "Department",
+          "type": "string"
+        },
+        "sector": {
+          "title": "Sector",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "correlated_cve": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Correlated Cve",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "severity",
+        "department",
+        "sector",
+        "summary",
+        "correlated_cve"
+      ],
+      "title": "AlerteCritiqueExport",
+      "type": "object"
+    },
     "FraicheurSource": {
       "additionalProperties": false,
       "description": "Indicateur de fraîcheur et d'état d'un collecteur.",
@@ -38,6 +170,53 @@
         "last_status"
       ],
       "title": "FraicheurSource",
+      "type": "object"
+    },
+    "ResumeDepartement": {
+      "additionalProperties": false,
+      "description": "Indice de tension et score d'anomalie d'un département français.",
+      "properties": {
+        "index": {
+          "minimum": 0.0,
+          "title": "Index",
+          "type": "number"
+        },
+        "status": {
+          "enum": [
+            "normal",
+            "warning",
+            "critical"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "active_incidents_count": {
+          "minimum": 0,
+          "title": "Active Incidents Count",
+          "type": "integer"
+        },
+        "trend_percentage": {
+          "title": "Trend Percentage",
+          "type": "number"
+        },
+        "anomaly_score": {
+          "title": "Anomaly Score",
+          "type": "number"
+        },
+        "anomaly_detected": {
+          "title": "Anomaly Detected",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "index",
+        "status",
+        "active_incidents_count",
+        "trend_percentage",
+        "anomaly_score",
+        "anomaly_detected"
+      ],
+      "title": "ResumeDepartement",
       "type": "object"
     }
   },
@@ -92,6 +271,27 @@
       "title": "By Sector",
       "type": "object"
     },
+    "departments_summary": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ResumeDepartement"
+      },
+      "title": "Departments Summary",
+      "type": "object"
+    },
+    "top_threat_actors": {
+      "items": {
+        "$ref": "#/$defs/ActeurMenaceExport"
+      },
+      "title": "Top Threat Actors",
+      "type": "array"
+    },
+    "critical_alerts": {
+      "items": {
+        "$ref": "#/$defs/AlerteCritiqueExport"
+      },
+      "title": "Critical Alerts",
+      "type": "array"
+    },
     "vulnerabilities_total": {
       "title": "Vulnerabilities Total",
       "type": "integer"
@@ -117,6 +317,9 @@
     "by_month",
     "by_group",
     "by_sector",
+    "departments_summary",
+    "top_threat_actors",
+    "critical_alerts",
     "vulnerabilities_total",
     "advisories_total",
     "sources"

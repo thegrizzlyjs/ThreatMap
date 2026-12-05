@@ -7,8 +7,8 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Iterator
-from datetime import UTC, datetime
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
 
 from pipeline.modeles import AvisSecurite, Vulnerabilite
 from pipeline.securite import SecuriteDonnees
@@ -85,6 +85,15 @@ class Depot:
         longitude: float | None = None,
         match_method: str | None = None,
         match_confidence: float | None = None,
+        siret_siege: str | None = None,
+        code_naf: str | None = None,
+        secteur_macro: str | None = None,
+        resolution_confidence: float | None = None,
+        tranche_effectif_salarie: str | None = None,
+        categorie_entreprise: str | None = None,
+        naf_version: str | None = None,
+        critical_sector_match: bool = False,
+        location_precision: Literal["L1", "L2", "L3", "L4"] | None = None,
     ) -> int:
         """Crée l'organisation, ou la met à jour si le SIREN existe déjà."""
         # Horodatage courant
@@ -104,6 +113,15 @@ class Depot:
             longitude,
             match_method,
             match_confidence,
+            siret_siege,
+            code_naf if code_naf is not None else naf_code,
+            secteur_macro,
+            resolution_confidence if resolution_confidence is not None else match_confidence,
+            tranche_effectif_salarie,
+            categorie_entreprise,
+            naf_version,
+            int(critical_sector_match),
+            location_precision,
         )
         # Recherche si l'organisation existe déjà par son SIREN
         existante: EnregistrementOrganisation | None = (
@@ -116,7 +134,11 @@ class Depot:
                 "UPDATE organizations SET name = ?, normalized_name = ?, domain = ?, siren = ?, "
                 "sector = ?, naf_code = ?, commune_code = ?, commune_name = ?, "
                 "department_code = ?, latitude = ?, longitude = ?, match_method = ?, "
-                "match_confidence = ?, updated_at = ? WHERE id = ?",
+                "match_confidence = ?, siret_siege = ?, code_naf = ?, secteur_macro = ?, "
+                "resolution_confidence = ?, tranche_effectif_salarie = ?, "
+                "categorie_entreprise = ?, naf_version = ?, critical_sector_match = ?, "
+                "location_precision = ?, "
+                "updated_at = ? WHERE id = ?",
                 (*valeurs, maintenant, existante.id),
             )
             # Retourne l'identifiant existant
@@ -125,8 +147,11 @@ class Depot:
         curseur = self.conn.execute(
             "INSERT INTO organizations (name, normalized_name, domain, siren, sector, naf_code, "
             "commune_code, commune_name, department_code, latitude, longitude, match_method, "
-            "match_confidence, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "match_confidence, siret_siege, code_naf, secteur_macro, resolution_confidence, "
+            "tranche_effectif_salarie, categorie_entreprise, naf_version, critical_sector_match, "
+            "location_precision, "
+            "created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (*valeurs, maintenant, maintenant),
         )
         # Retourne l'identifiant de la nouvelle ligne
@@ -139,7 +164,7 @@ class Depot:
             f"SELECT {_COLONNES_ORG} FROM organizations WHERE id = ?", (organization_id,)
         ).fetchone()
         # Retourne l'enregistrement typé ou None
-        return EnregistrementOrganisation(**dict(ligne)) if ligne else None
+        return _organisation_depuis_ligne(ligne) if ligne else None
 
     def obtenir_organisation_par_siren(self, siren: str) -> EnregistrementOrganisation | None:
         """Récupère une organisation par son numéro SIREN."""
@@ -148,7 +173,7 @@ class Depot:
             f"SELECT {_COLONNES_ORG} FROM organizations WHERE siren = ?", (siren,)
         ).fetchone()
         # Retourne l'enregistrement typé ou None
-        return EnregistrementOrganisation(**dict(ligne)) if ligne else None
+        return _organisation_depuis_ligne(ligne) if ligne else None
 
     # Éléments bruts ----------------------------------------------------
 
@@ -482,9 +507,15 @@ class Depot:
             date_collecte: datetime = datetime.strptime(
                 ligne["fetched_at"], "%Y-%m-%dT%H:%M:%SZ"
             ).replace(tzinfo=UTC)
+            maintenant = datetime.now(UTC)
             # Invalide la valeur si elle a expiré
-            if (datetime.now(UTC) - date_collecte).days > max_age_days:
+            if maintenant - date_collecte >= timedelta(days=max_age_days):
                 return None
+            # Renouvelle le TTL uniquement pour les caches à expiration glissante.
+            self.conn.execute(
+                "UPDATE lookup_cache SET fetched_at = ? WHERE namespace = ? AND cache_key = ?",
+                (maintenant.strftime("%Y-%m-%dT%H:%M:%SZ"), namespace, key),
+            )
         # Retourne la valeur stockée
         return str(ligne["value"])
 
@@ -597,7 +628,9 @@ Depot = Depot
 # Colonnes de sélection de la table organizations
 _COLONNES_ORG: str = (
     "id, name, normalized_name, domain, siren, sector, naf_code, commune_code, commune_name, "
-    "department_code, latitude, longitude, match_method, match_confidence"
+    "department_code, latitude, longitude, match_method, match_confidence, siret_siege, "
+    "code_naf, secteur_macro, resolution_confidence, tranche_effectif_salarie, "
+    "categorie_entreprise, naf_version, critical_sector_match, location_precision"
 )
 _ORG_COLUMNS: str = _COLONNES_ORG
 
@@ -621,3 +654,10 @@ def _dernier_id_insere(curseur: sqlite3.Cursor) -> int:
     if curseur.lastrowid is None:
         raise RuntimeError("L'insertion n'a pas renvoyé d'identifiant.")
     return curseur.lastrowid
+
+
+def _organisation_depuis_ligne(ligne: sqlite3.Row) -> EnregistrementOrganisation:
+    """Convertit les colonnes d'organisation enregistrement, y compris les booléens SQLite."""
+    valeurs: dict[str, Any] = dict(ligne)
+    valeurs["critical_sector_match"] = bool(valeurs["critical_sector_match"])
+    return EnregistrementOrganisation(**valeurs)

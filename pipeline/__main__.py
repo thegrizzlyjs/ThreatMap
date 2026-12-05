@@ -59,6 +59,7 @@ from pipeline.observabilite.logger import configurer_journalisation
 from pipeline.observabilite.metrics import METRIQUES, servir_metrics
 from pipeline.rendu_web import ecrire_site
 from pipeline.securite import SecuriteDonnees
+from pipeline.sources import est_source_validee
 
 # Accès à la base de données et gestionnaire de migrations
 from pipeline.stockage import Depot, connecter, migrer
@@ -210,10 +211,17 @@ def principal(argv: list[str] | None = None) -> int:
         # Initialise le résolveur à None
         resoluteur = None
         # Configure le résolveur d'organisation si l'option no-resoudre n'est pas passée
-        if not args.no_resoudre:
+        if not args.no_resoudre and est_source_validee(
+            "API Recherche d’entreprises", parametres.fichier_sources
+        ):
             # Construit le résolveur avec les annuaires d'entreprises et de géocodage
             resoluteur = ResouteurOrganisations(
                 RepertoireEntreprises(fetcher, repo), GeocodeurCommunes(fetcher, repo)
+            )
+        elif not args.no_resoudre:
+            logger.warning(
+                "Résolution légale désactivée : l’API Recherche d’entreprises n’est pas validée "
+                "dans SOURCES.md"
             )
         # Exécute la construction dans le contexte du fetcher HTTP
         with fetcher:

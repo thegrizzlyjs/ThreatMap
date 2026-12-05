@@ -82,8 +82,8 @@ class ProprietesIncident(Strict):
     commune: str | None
     # Code départemental
     department: str | None
-    # Précision géographique (commune uniquement)
-    location_precision: Literal["commune"] | None
+    # Niveau de précision géographique selon la stratégie L1 à L4
+    location_precision: Literal["L1", "L2", "L3", "L4"] | None
     # Liste des sources documentant l'incident
     sources: tuple[SourceExport, ...] = Field(min_length=1)
 
@@ -153,6 +153,41 @@ class FraicheurSource(Strict):
     last_status: str | None
 
 
+class ResumeDepartement(Strict):
+    """Indice de tension et score d'anomalie d'un département français."""
+
+    index: float = Field(ge=0, allow_inf_nan=False)
+    status: Literal["normal", "warning", "critical"]
+    active_incidents_count: int = Field(ge=0)
+    trend_percentage: float = Field(allow_inf_nan=False)
+    anomaly_score: float = Field(allow_inf_nan=False)
+    anomaly_detected: bool
+
+
+class ActeurMenaceExport(Strict):
+    """Synthèse temporelle d'une attribution de groupe revendiquée."""
+
+    actor: str
+    attacks_7d: int = Field(ge=0)
+    attacks_30d: int = Field(ge=0)
+    trend: Literal["increasing", "decreasing", "stable"]
+    rank_change_7d: int | None
+    rank_change_30d: int | None
+    volume_change_7d_percentage: float | None = Field(allow_inf_nan=False)
+    volume_change_30d_percentage: float | None = Field(allow_inf_nan=False)
+
+
+class AlerteCritiqueExport(Strict):
+    """Alerte statistique territoriale avec contexte non présenté comme une certitude."""
+
+    id: str
+    severity: Literal["CRITICAL"]
+    department: str
+    sector: str
+    summary: str
+    correlated_cve: tuple[str, ...]
+
+
 class Statistiques(Strict):
     """Agrégats statistiques publics (stats.json)."""
 
@@ -172,6 +207,12 @@ class Statistiques(Strict):
     by_group: dict[str, int]
     # Répartition par secteur d'activité NAF
     by_sector: dict[str, int]
+    # Indices de tension et anomalies par département
+    departments_summary: dict[str, ResumeDepartement]
+    # Principaux groupes revendiqués et vélocité de leurs volumes
+    top_threat_actors: tuple[ActeurMenaceExport, ...]
+    # Alertes territoriales générées par le détecteur statistique
+    critical_alerts: tuple[AlerteCritiqueExport, ...]
     # Nombre total de vulnérabilités suivies
     vulnerabilities_total: int
     # Nombre total d'avis de sécurité

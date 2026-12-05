@@ -210,8 +210,9 @@ class ClientHttp:
         *,
         params: Mapping[str, str | int] | None = None,
         headers: Mapping[str, str] | None = None,
+        conserver_reponse: bool = True,
     ) -> ReponseHttp:
-        """Exécute une requête HTTP GET avec temporisation, réessais et enregistrement."""
+        """Exécute une requête GET avec temporisation, reprises et archivage facultatif."""
         _verifier_mode_hors_ligne()
         tentative: int = 0
         while True:
@@ -255,7 +256,8 @@ class ClientHttp:
                 sha256=hashlib.sha256(reponse.content).hexdigest(),
                 content_type=reponse.headers.get("content-type", ""),
             )
-            self.responses.append(reponse_recuperee)
+            if conserver_reponse:
+                self.responses.append(reponse_recuperee)
             return reponse_recuperee
 
     def _attendre_tour(self) -> None:

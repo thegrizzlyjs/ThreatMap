@@ -12,14 +12,16 @@ import tempfile
 # Compteur d'éléments pour les agrégats statistiques
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 # Gestion des dates et horodatages UTC
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 # Manipulation des chemins de fichiers
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
+
+from pipeline.correlateur import IncidentAnalytique, calculer_synthese_analytique
 
 # Modèles et constantes d'exportation
 from pipeline.modeles_export import (
@@ -39,7 +41,7 @@ from pipeline.modeles_export import (
 
 # Couche d'accès aux données
 from pipeline.stockage import Depot
-from pipeline.stockage.enregistrements import EnregistrementIncident
+from pipeline.stockage.enregistrements import EnregistrementIncident, EnregistrementOrganisation
 from pipeline.validation import valider_donnees
 
 # Limite du nombre d'éléments inclus dans feed.json
@@ -53,15 +55,25 @@ def construire_elements(repo: Depot) -> list[ElementIncident]:
     return [_construire_element(repo, incident) for incident in repo.iterer_incidents()]
 
 
-def _construire_element(repo: Depot, incident: EnregistrementIncident) -> ElementIncident:
+def _construire_element(
+    repo: Depot,
+    incident: EnregistrementIncident,
+    organisation: EnregistrementOrganisation | None = None,
+) -> ElementIncident:
     """Construit une Feature à partir d'un enregistrement d'incident."""
     # Récupère l'organisation rattachée si existante
-    org = (
-        repo.obtenir_organisation(incident.organization_id)
-        if incident.organization_id
-        else None
+    org = organisation
+    if org is None and incident.organization_id:
+        org = repo.obtenir_organisation(incident.organization_id)
+    precision = org.location_precision if org else None
+    if org and precision is None and org.latitude is not None and org.longitude is not None:
+        precision = "L2"
+    located: bool = (
+        org is not None
+        and org.latitude is not None
+        and org.longitude is not None
+        and precision in {"L1", "L2"}
     )
-    located: bool = org is not None and org.latitude is not None and org.longitude is not None
     group: str | None = incident.group_name
     claim = f"claimed by {group}" if group else "claimed by unknown group"
     status_label = STATUS_LABELS[incident.verification_status]
@@ -77,9 +89,9 @@ def _construire_element(repo: Depot, incident: EnregistrementIncident) -> Elemen
         sector=incident.claimed_sector,
         naf_section=org.sector if org else None,
         siren=org.siren if org else None,
-        commune=org.commune_name if located and org else None,
+        commune=org.commune_name if org else None,
         department=org.department_code if org else None,
-        location_precision="commune" if located else None,
+        location_precision=precision,
         sources=tuple(
             SourceExport.model_validate(
                 {
@@ -109,6 +121,7 @@ def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, st
     features: list[ElementIncident] = construire_elements(repo)
     # Extrait la liste des propriétés d'incidents
     incidents: list[ProprietesIncident] = [f.properties for f in features]
+    incidents_analytiques = _construire_incidents_analytiques(repo)
     # Récupère les vulnérabilités et avis de sécurité
     vulnerabilities = repo.lister_vulnerabilites()
     advisories = repo.lister_avis()
@@ -147,6 +160,7 @@ def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, st
                 if (secteur := incident.sector or incident.naf_section) is not None
             )
         ),
+        **_champs_synthese_analytique(incidents_analytiques, now),
         vulnerabilities_total=len(vulnerabilities),
         advisories_total=len(advisories),
         sources=tuple(fraicheur(repo)),
@@ -189,9 +203,14 @@ class _AgregatsExport:
     par_groupe: Counter[str] = field(default_factory=Counter)
     par_secteur: Counter[str] = field(default_factory=Counter)
     incidents_flux: list[ProprietesIncident] = field(default_factory=list)
+    incidents_analytiques: list[IncidentAnalytique] = field(default_factory=list)
 
 
-def _ajouter_agregats(feature: ElementIncident, agregats: _AgregatsExport) -> None:
+def _ajouter_agregats(
+    feature: ElementIncident,
+    agregats: _AgregatsExport,
+    incident_analytique: IncidentAnalytique,
+) -> None:
     proprietes = feature.properties
     agregats.incidents_total += 1
     agregats.incidents_localises += int(feature.geometry is not None)
@@ -206,6 +225,75 @@ def _ajouter_agregats(feature: ElementIncident, agregats: _AgregatsExport) -> No
         agregats.par_secteur[secteur] += 1
     if len(agregats.incidents_flux) < FEED_LIMIT:
         agregats.incidents_flux.append(proprietes)
+    agregats.incidents_analytiques.append(incident_analytique)
+
+
+def _construire_incidents_analytiques(repo: Depot) -> list[IncidentAnalytique]:
+    """Projette les incidents du dépôt sans exporter de données organisationnelles privées."""
+    projections: list[IncidentAnalytique] = []
+    for incident in repo.iterer_incidents():
+        organisation = (
+            repo.obtenir_organisation(incident.organization_id)
+            if incident.organization_id
+            else None
+        )
+        projections.append(
+            IncidentAnalytique(
+                id=incident.id,
+                department=organisation.department_code if organisation else None,
+                threat_type=incident.threat_type,
+                group=incident.group_name,
+                first_claim_date=date.fromisoformat(incident.first_claim_date),
+                verification_status=incident.verification_status,
+                sector=(
+                    organisation.secteur_macro or incident.claimed_sector or organisation.sector
+                    if organisation
+                    else incident.claimed_sector
+                ),
+                critical_sector_match=(
+                    organisation.critical_sector_match if organisation else False
+                ),
+            )
+        )
+    return projections
+
+
+def _incident_analytique(
+    incident: EnregistrementIncident,
+    feature: ElementIncident,
+    organisation: EnregistrementOrganisation | None,
+) -> IncidentAnalytique:
+    """Crée la projection analytique associée à une feature GeoJSON."""
+    secteur: str | None = incident.claimed_sector
+    critical_sector_match = False
+    if organisation is not None:
+        secteur = organisation.secteur_macro or incident.claimed_sector or organisation.sector
+        critical_sector_match = organisation.critical_sector_match
+    return IncidentAnalytique(
+        id=incident.id,
+        department=feature.properties.department,
+        threat_type=incident.threat_type,
+        group=incident.group_name,
+        first_claim_date=date.fromisoformat(incident.first_claim_date),
+        verification_status=incident.verification_status,
+        sector=secteur,
+        critical_sector_match=critical_sector_match,
+    )
+
+
+def _champs_synthese_analytique(
+    incidents: list[IncidentAnalytique], generated_at: datetime
+) -> dict[str, Any]:
+    """Sérialise la synthèse typée pour l'intégrer aux statistiques publiques."""
+    synthese = calculer_synthese_analytique(incidents, generated_at)
+    return {
+        "departments_summary": {
+            department: asdict(statistique)
+            for department, statistique in synthese.departments_summary.items()
+        },
+        "top_threat_actors": tuple(asdict(actor) for actor in synthese.top_threat_actors),
+        "critical_alerts": tuple(asdict(alert) for alert in synthese.critical_alerts),
+    }
 
 
 def _creer_fichier_temporaire(destination: Path, ecrire: Callable[[TextIO], None]) -> Path:
@@ -246,7 +334,12 @@ def _ecrire_geojson_temporaire(
         fichier.write(prefixe)
         premiere_feature = True
         for incident in repo.iterer_incidents():
-            feature = _construire_element(repo, incident)
+            organisation = (
+                repo.obtenir_organisation(incident.organization_id)
+                if incident.organization_id
+                else None
+            )
+            feature = _construire_element(repo, incident, organisation)
             document = json.loads(feature.model_dump_json())
             valider_donnees(
                 document,
@@ -257,7 +350,11 @@ def _ecrire_geojson_temporaire(
                 fichier.write(",")
             fichier.write(feature.model_dump_json())
             premiere_feature = False
-            _ajouter_agregats(feature, agregats)
+            _ajouter_agregats(
+                feature,
+                agregats,
+                _incident_analytique(incident, feature, organisation),
+            )
         fichier.write("]}")
 
     return _creer_fichier_temporaire(destination, ecrire), agregats
@@ -294,6 +391,7 @@ def ecrire_exports(
             by_month=dict(sorted(agregats.par_mois.items())),
             by_group=dict(agregats.par_groupe.most_common()),
             by_sector=dict(agregats.par_secteur),
+            **_champs_synthese_analytique(agregats.incidents_analytiques, generated_at),
             vulnerabilities_total=len(vulnerabilites),
             advisories_total=len(avis),
             sources=tuple(fraicheur(repo)),
