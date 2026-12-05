@@ -69,6 +69,7 @@ class CollecteurRansomwareLive(Collecteur):
     """Collecteur des revendications de rançongiciels ciblant la France via Ransomware.live."""
 
     nom_source: str = "ransomware.live"
+    cadence_minimale_secondes = 1800
 
     def __init__(
         self,

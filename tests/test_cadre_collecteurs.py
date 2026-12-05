@@ -7,9 +7,14 @@ import httpx
 import pytest
 
 from pipeline.collecteurs.base import Collecteur, ElementCollecte
-from pipeline.collecteurs.http import ClientHttp, ClientHttpAsync
-from pipeline.collecteurs.lanceur import executer_collecteur
+from pipeline.collecteurs.http import ClientHttp, ClientHttpAsync, ReponseHttp
+from pipeline.collecteurs.lanceur import (
+    ResultatExecution,
+    _archiver_reponses,
+    executer_collecteur,
+)
 from pipeline.configuration import Parametres
+from pipeline.lanceur import executer_collecteurs
 from pipeline.sources import charger_statuts_sources, est_source_active
 from pipeline.stockage import Depot, ouvrir_depot
 
@@ -35,6 +40,10 @@ class FakeCollector(Collecteur):
 
 class PendingCollector(FakeCollector):
     nom_source = "Source en attente"
+
+
+class CadenceCollector(FakeCollector):
+    cadence_minimale_secondes = 1800
 
 
 class FailingCollector(FakeCollector):
@@ -79,7 +88,10 @@ def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> Non
         executer_collecteur(FakeCollector(settings), repo, transport=items_transport(calls))
     )
     assert (result.status, result.items_seen, result.items_new) == ("success", 2, 2)
-    assert calls[0].headers["user-agent"].startswith("ThreatMap/")
+    assert calls[0].headers["user-agent"] == (
+        "ThreatMap-SecurityBot/2.0 (+https://threatmap.local/bot; "
+        "threat-intel-research@univ.edu)"
+    )
     archived = list((tmp_path / "raw").rglob("*.raw"))
     assert len(archived) == 1
     assert json.loads(archived[0].read_bytes())["items"][0]["id"] == "a"
@@ -90,6 +102,53 @@ def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> Non
     assert (second.items_seen, second.items_new) == (2, 0)
     runs = repo.lister_executions_collecteurs("Fausse source")
     assert [run.status for run in runs] == ["success", "success"]
+
+
+def test_default_collector_client_uses_conditional_cache(tmp_path: Path, repo: Depot) -> None:
+    settings = make_settings(tmp_path)
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(
+                200,
+                json={"items": [{"id": "cached"}]},
+                headers={"ETag": '"v1"', "Content-Type": "application/json"},
+            )
+        assert request.headers["if-none-match"] == '"v1"'
+        return httpx.Response(304)
+
+    transport = httpx.MockTransport(handler)
+    first = asyncio.run(executer_collecteur(FakeCollector(settings), repo, transport=transport))
+    second = asyncio.run(executer_collecteur(FakeCollector(settings), repo, transport=transport))
+
+    assert first.items_seen == second.items_seen == 1
+    assert first.items_new == 1 and second.items_new == 0
+    assert [request.headers.get("if-none-match") for request in calls] == [None, '"v1"']
+
+
+def test_collector_respects_minimum_interval_between_runs(tmp_path: Path, repo: Depot) -> None:
+    settings = make_settings(tmp_path)
+    first_calls: list[httpx.Request] = []
+    second_calls: list[httpx.Request] = []
+
+    first = asyncio.run(
+        executer_collecteur(
+            CadenceCollector(settings), repo, transport=items_transport(first_calls)
+        )
+    )
+    second = asyncio.run(
+        executer_collecteur(
+            CadenceCollector(settings), repo, transport=items_transport(second_calls)
+        )
+    )
+
+    assert first.status == "success"
+    assert second.status == "skipped"
+    assert "cadence minimale" in (second.reason or "")
+    assert len(first_calls) == 1
+    assert second_calls == []
 
 
 def test_unvalidated_source_is_not_executed(tmp_path: Path, repo: Depot) -> None:
@@ -205,6 +264,47 @@ def test_repository_sources_validation_statuses() -> None:
     assert est_source_active("absente", statuses) == (False, "absente de SOURCES.md")
     assert statuses["nvd cve api"] == "to verify"
     assert not est_source_active("NVD CVE API", statuses)[0]
+
+
+def test_orchestrator_respects_concurrency_limit(tmp_path: Path, repo: Depot) -> None:
+    active = 0
+    maximum = 0
+
+    async def execute(collector: Collecteur, _: Depot) -> ResultatExecution:
+        nonlocal active, maximum
+        active += 1
+        maximum = max(maximum, active)
+        await asyncio.sleep(0.01)
+        active -= 1
+        return ResultatExecution(source=collector.nom_source, status="success")
+
+    settings = make_settings(tmp_path)
+    collectors = [FakeCollector(settings) for _ in range(5)]
+    results = asyncio.run(
+        executer_collecteurs(collectors, repo, limite_concurrence=2, executeur=execute)
+    )
+
+    assert len(results) == 5
+    assert maximum == 2
+
+
+def test_orchestrator_rejects_non_positive_concurrency_limit(repo: Depot) -> None:
+    with pytest.raises(ValueError, match="limite de concurrence"):
+        asyncio.run(executer_collecteurs([], repo, limite_concurrence=0))
+
+
+def test_ransomware_live_responses_are_not_archived(tmp_path: Path) -> None:
+    response = ReponseHttp(
+        url="https://api-pro.ransomware.live/victims/",
+        status_code=200,
+        content=b"private response body",
+        sha256="abc123",
+        content_type="application/json",
+    )
+
+    _archiver_reponses(tmp_path, "Ransomware.live", [response])
+
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_settings_from_env() -> None:

@@ -140,7 +140,13 @@ def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, st
             sorted(Counter(i.first_claim_date.strftime("%Y-%m") for i in incidents).items())
         ),
         by_group=dict(Counter(i.claimed_by for i in incidents if i.claimed_by).most_common()),
-        by_sector=dict(Counter(i.naf_section for i in incidents if i.naf_section)),
+        by_sector=dict(
+            Counter(
+                secteur
+                for incident in incidents
+                if (secteur := incident.sector or incident.naf_section) is not None
+            )
+        ),
         vulnerabilities_total=len(vulnerabilities),
         advisories_total=len(advisories),
         sources=tuple(fraicheur(repo)),
@@ -195,8 +201,9 @@ def _ajouter_agregats(feature: ElementIncident, agregats: _AgregatsExport) -> No
     agregats.par_mois[proprietes.first_claim_date.strftime("%Y-%m")] += 1
     if proprietes.claimed_by:
         agregats.par_groupe[proprietes.claimed_by] += 1
-    if proprietes.naf_section:
-        agregats.par_secteur[proprietes.naf_section] += 1
+    secteur = proprietes.sector or proprietes.naf_section
+    if secteur:
+        agregats.par_secteur[secteur] += 1
     if len(agregats.incidents_flux) < FEED_LIMIT:
         agregats.incidents_flux.append(proprietes)
 
@@ -256,10 +263,12 @@ def _ecrire_geojson_temporaire(
     return _creer_fichier_temporaire(destination, ecrire), agregats
 
 
-def ecrire_exports(repo: Depot, out_dir: Path) -> list[Path]:
+def ecrire_exports(
+    repo: Depot, out_dir: Path, now: datetime | None = None
+) -> list[Path]:
     """Génère les exports en parcours paginé puis les publie atomiquement."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    generated_at = datetime.now(UTC)
+    generated_at = now or datetime.now(UTC)
     chemins_temporaires: dict[str, Path] = {}
     try:
         chemin_geojson, agregats = _ecrire_geojson_temporaire(

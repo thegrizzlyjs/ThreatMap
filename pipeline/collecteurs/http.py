@@ -1,27 +1,25 @@
 """Client HTTP poli : délai entre requêtes, reprises bornées, empreinte des réponses."""
 
-# Algorithmes de hachage cryptographique
-# Boucles et primitives de synchronisation asynchrones
 import asyncio
 import hashlib
-
-# Journalisation des requêtes et avertissements
 import logging
-
-# Mesure du temps et délais d'attente
+import os
+import random
 import time
-
-# Types pour les fonctions d'attente/horloge et dictionnaires
 from collections.abc import Awaitable, Callable, Mapping
-
-# Structure de données pour instancier des classes typées
 from dataclasses import dataclass, field
-
-# Type Any pour les retours JSON polymorphes
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
-# Client HTTP moderne pour Python
 import httpx
+
+from pipeline.collecteurs.cache import CacheHttp
+from pipeline.exceptions import (
+    CircuitBreakerOpenException,
+    MaxRetriesException,
+    RateLimitExceededException,
+)
 
 # Logger spécifique au module HTTP
 logger: logging.Logger = logging.getLogger(__name__)
@@ -29,6 +27,100 @@ logger: logging.Logger = logging.getLogger(__name__)
 # Codes de statut HTTP éligibles aux nouvelles tentatives automatiques
 STATUTS_REESSAYABLES: set[int] = {429, 500, 502, 503, 504}
 RETRYABLE_STATUS: set[int] = STATUTS_REESSAYABLES
+
+
+@dataclass
+class _Disjoncteur:
+    """État isolé par hôte pour le circuit-breaker asynchrone."""
+
+    etat: str = "CLOSED"
+    echecs: int = 0
+    ouvert_jusqua: float = 0.0
+    sonde_en_cours: bool = False
+    verrou: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+@dataclass
+class _SeauJetons:
+    jetons: float = 1.0
+    dernier_remplissage: float | None = None
+    verrou: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+class PolitiqueHttp:
+    """Coordonne le circuit-breaker et le débit pour un groupe de clients async."""
+
+    def __init__(self, seuil_echecs: int = 5, ouverture: float = 60.0) -> None:
+        self.seuil_echecs = seuil_echecs
+        self.ouverture = ouverture
+        self._disjoncteurs: dict[str, _Disjoncteur] = {}
+        self._seaux: dict[str, _SeauJetons] = {}
+
+    async def autoriser(self, hote: str, maintenant: float) -> tuple[_Disjoncteur, bool]:
+        disjoncteur = self._disjoncteurs.setdefault(hote, _Disjoncteur())
+        async with disjoncteur.verrou:
+            if disjoncteur.etat == "OPEN":
+                if maintenant < disjoncteur.ouvert_jusqua:
+                    raise CircuitBreakerOpenException(f"Circuit ouvert pour {hote}")
+                disjoncteur.etat = "HALF_OPEN"
+            if disjoncteur.etat == "HALF_OPEN":
+                if disjoncteur.sonde_en_cours:
+                    raise CircuitBreakerOpenException(f"Sonde HALF_OPEN déjà en cours pour {hote}")
+                disjoncteur.sonde_en_cours = True
+                return disjoncteur, True
+            return disjoncteur, False
+
+    async def succes(self, disjoncteur: _Disjoncteur, sonde: bool) -> None:
+        async with disjoncteur.verrou:
+            if sonde or disjoncteur.etat == "CLOSED":
+                disjoncteur.etat = "CLOSED"
+                disjoncteur.echecs = 0
+                disjoncteur.sonde_en_cours = False
+
+    async def echec(self, disjoncteur: _Disjoncteur, sonde: bool, maintenant: float) -> None:
+        async with disjoncteur.verrou:
+            if sonde or disjoncteur.etat == "HALF_OPEN":
+                disjoncteur.etat = "OPEN"
+                disjoncteur.ouvert_jusqua = maintenant + self.ouverture * 2
+                disjoncteur.sonde_en_cours = False
+                disjoncteur.echecs = self.seuil_echecs
+                return
+            if disjoncteur.etat == "CLOSED":
+                disjoncteur.echecs += 1
+                if disjoncteur.echecs >= self.seuil_echecs:
+                    disjoncteur.etat = "OPEN"
+                    disjoncteur.ouvert_jusqua = maintenant + self.ouverture
+
+    def etats_circuit(self) -> dict[str, str]:
+        """Retourne un instantané des états de disjoncteur par hôte."""
+        return {hote: disjoncteur.etat for hote, disjoncteur in self._disjoncteurs.items()}
+
+    async def attendre_tour(
+        self,
+        hote: str,
+        intervalle: float,
+        clock: Callable[[], float],
+        sleep: Callable[[float], Awaitable[None]],
+    ) -> None:
+        """Applique un seau de jetons à capacité un pour chaque hôte."""
+        if intervalle <= 0:
+            return
+        seau = self._seaux.setdefault(hote, _SeauJetons())
+        async with seau.verrou:
+            maintenant = clock()
+            if seau.dernier_remplissage is None:
+                seau.dernier_remplissage = maintenant
+            else:
+                ecoule = max(0.0, maintenant - seau.dernier_remplissage)
+                seau.jetons = min(1.0, seau.jetons + ecoule / intervalle)
+                seau.dernier_remplissage = maintenant
+            if seau.jetons >= 1.0:
+                seau.jetons -= 1.0
+                return
+            attente = (1.0 - seau.jetons) * intervalle
+            await sleep(attente)
+            seau.jetons = 0.0
+            seau.dernier_remplissage = clock()
 
 
 @dataclass(frozen=True)
@@ -120,6 +212,7 @@ class ClientHttp:
         headers: Mapping[str, str] | None = None,
     ) -> ReponseHttp:
         """Exécute une requête HTTP GET avec temporisation, réessais et enregistrement."""
+        _verifier_mode_hors_ligne()
         tentative: int = 0
         while True:
             self._attendre_tour()
@@ -190,10 +283,12 @@ class ClientHttpAsync:
     transport: httpx.AsyncBaseTransport | None = None
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     clock: Callable[[], float] = time.monotonic
+    jitter: float = 0.5
+    cache: CacheHttp | None = None
+    politique: PolitiqueHttp = field(default_factory=PolitiqueHttp)
     responses: list[ReponseHttp] = field(default_factory=list)
-    _last_request: float | None = None
+    statuts_http: list[int] = field(default_factory=list)
     _client: httpx.AsyncClient | None = None
-    _request_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     async def __aenter__(self) -> "ClientHttpAsync":
         return self
@@ -224,16 +319,35 @@ class ClientHttpAsync:
         params: Mapping[str, str | int] | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> ReponseHttp:
-        tentative = 0
-        while True:
-            await self._attendre_tour()
+        _verifier_mode_hors_ligne()
+        url_requete = str(httpx.Request("GET", url, params=params).url)
+        hote = httpx.URL(url_requete).host or ""
+        sans_cache = any(
+            nom.casefold() == "cache-control" and "no-store" in valeur.casefold()
+            for nom, valeur in (headers or {}).items()
+        )
+        entree_cache = (
+            self.cache.obtenir(url_requete)
+            if self.cache is not None and not sans_cache
+            else None
+        )
+        entetes = dict(headers or {})
+        if entree_cache is not None:
+            if entree_cache.etag is not None:
+                entetes.setdefault("If-None-Match", entree_cache.etag)
+            if entree_cache.last_modified is not None:
+                entetes.setdefault("If-Modified-Since", entree_cache.last_modified)
+
+        for tentative in range(max(0, self.tentatives_max) + 1):
+            disjoncteur, sonde = await self.politique.autoriser(hote, self.clock())
+            await self.politique.attendre_tour(hote, self.delai, self.clock, self.sleep)
             try:
-                reponse = await self.client.get(url, params=params, headers=headers)
+                reponse = await self.client.get(url_requete, headers=entetes)
             except httpx.TransportError as erreur:
-                if tentative >= self.tentatives_max:
+                await self.politique.echec(disjoncteur, sonde, self.clock())
+                if tentative >= max(0, self.tentatives_max):
                     raise
-                tentative += 1
-                attente = self._temporisation(tentative)
+                attente = self._temporisation(tentative + 1)
                 logger.warning(
                     "Erreur réseau sur %s (%s), reprise %d dans %.1fs",
                     url,
@@ -243,18 +357,54 @@ class ClientHttpAsync:
                 )
                 await self.sleep(attente)
                 continue
-            if reponse.status_code in STATUTS_REESSAYABLES and tentative < self.tentatives_max:
-                tentative += 1
-                attente = _attendre_apres(reponse) or self._temporisation(tentative)
-                logger.warning(
-                    "HTTP %d sur %s, reprise %d dans %.1fs",
-                    reponse.status_code,
-                    url,
-                    tentative,
-                    attente,
+
+            self.statuts_http.append(reponse.status_code)
+            if reponse.status_code == 304:
+                await self.politique.succes(disjoncteur, sonde)
+                if entree_cache is None:
+                    reponse.raise_for_status()
+                    raise RuntimeError("Réponse 304 reçue sans corps correspondant dans le cache")
+                recue = ReponseHttp(
+                    url=str(reponse.url),
+                    status_code=304,
+                    content=entree_cache.content,
+                    sha256=hashlib.sha256(entree_cache.content).hexdigest(),
+                    content_type=entree_cache.content_type,
                 )
-                await self.sleep(attente)
-                continue
+                self.responses.append(recue)
+                return recue
+
+            if reponse.status_code in STATUTS_REESSAYABLES:
+                if reponse.status_code >= 500:
+                    await self.politique.echec(disjoncteur, sonde, self.clock())
+                else:
+                    await self.politique.succes(disjoncteur, sonde)
+                if tentative < max(0, self.tentatives_max):
+                    attente_backoff = self._temporisation(tentative + 1)
+                    attente_retry = _attendre_apres(reponse) or 0.0
+                    attente = max(attente_backoff, attente_retry)
+                    logger.warning(
+                        "HTTP %d sur %s, reprise %d dans %.1fs",
+                        reponse.status_code,
+                        url,
+                        tentative + 1,
+                        attente,
+                    )
+                    await self.sleep(attente)
+                    continue
+                if reponse.status_code == 429:
+                    raise RateLimitExceededException(
+                        "Limite de débit HTTP 429 après épuisement des reprises",
+                        request=reponse.request,
+                        response=reponse,
+                    )
+                raise MaxRetriesException(
+                    f"HTTP {reponse.status_code} après épuisement des reprises",
+                    request=reponse.request,
+                    response=reponse,
+                )
+
+            await self.politique.succes(disjoncteur, sonde)
             reponse.raise_for_status()
             recue = ReponseHttp(
                 url=str(reponse.url),
@@ -264,19 +414,30 @@ class ClientHttpAsync:
                 content_type=reponse.headers.get("content-type", ""),
             )
             self.responses.append(recue)
+            cache_reponse_autorise = "no-store" not in reponse.headers.get(
+                "cache-control", ""
+            ).casefold()
+            if (
+                self.cache is not None
+                and not sans_cache
+                and cache_reponse_autorise
+                and reponse.status_code == 200
+            ):
+                self.cache.enregistrer(
+                    url_requete,
+                    reponse.content,
+                    etag=reponse.headers.get("etag"),
+                    last_modified=reponse.headers.get("last-modified"),
+                    content_type=reponse.headers.get("content-type", ""),
+                )
             return recue
 
-    async def _attendre_tour(self) -> None:
-        async with self._request_lock:
-            maintenant = self.clock()
-            if self._last_request is not None:
-                restant = self.delai - (maintenant - self._last_request)
-                if restant > 0:
-                    await self.sleep(restant)
-            self._last_request = self.clock()
+        raise RuntimeError("La boucle de reprise HTTP s'est terminée de façon inattendue")
 
     def _temporisation(self, tentative: int) -> float:
-        return float(min(60.0, max(self.delai, 1.0) * 2 ** (tentative - 1)))
+        base: float = min(60.0, max(self.delai, 1.0) * 2.0 ** (tentative - 1))
+        bruit: float = random.uniform(-self.jitter, self.jitter)
+        return max(0.0, base + bruit)
 
 
 def _attendre_apres(reponse: httpx.Response) -> float | None:
@@ -285,6 +446,18 @@ def _attendre_apres(reponse: httpx.Response) -> float | None:
     if valeur is None:
         return None
     try:
-        return min(300.0, max(0.0, float(valeur)))
+        return max(0.0, float(valeur))
     except ValueError:
-        return None
+        try:
+            date_attente = parsedate_to_datetime(valeur)
+            if date_attente.tzinfo is None:
+                date_attente = date_attente.replace(tzinfo=UTC)
+            return max(0.0, (date_attente - datetime.now(UTC)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+
+def _verifier_mode_hors_ligne() -> None:
+    """Empêche tout accès réseau lorsque le mode de démonstration est actif."""
+    if os.environ.get("THREATMAP_DEMO_MODE", "").lower() == "true":
+        raise RuntimeError("Les requêtes réseau sont désactivées en mode démonstration")

@@ -5,8 +5,6 @@ import argparse
 
 # Exécution du pipeline de collecte asynchrone
 import asyncio
-
-# Module de journalisation des événements
 import logging
 
 # Module système pour interagir avec l'interpréteur
@@ -14,6 +12,7 @@ import sys
 
 # Fonction de construction des avis de sécurité
 from pipeline.avis import construire_avis
+from pipeline.collecteurs.anssi_enisa import CollecteurCertEu, CollecteurEuvd
 
 # Classe de base abstraite pour les collecteurs
 from pipeline.collecteurs.base import Collecteur
@@ -27,8 +26,10 @@ from pipeline.collecteurs.cisa_kev import CollecteurCisaKev
 # Client HTTP robuste avec gestion du cache et des retries
 from pipeline.collecteurs.http import ClientHttp
 
-# Fonction d'exécution orchestrée d'un collecteur
-from pipeline.collecteurs.lanceur import ResultatExecution, executer_collecteur
+# Résultat des exécutions concurrentes
+from pipeline.collecteurs.lanceur import ResultatExecution
+from pipeline.collecteurs.misp_feed import CollecteurMispCertFr, CollecteurMispCircl
+from pipeline.collecteurs.nvd_cve import CollecteurNvdCve
 
 # Collecteur pour l'API Ransomware.live
 from pipeline.collecteurs.ransomware_live import CollecteurRansomwareLive
@@ -53,6 +54,9 @@ from pipeline.exportation import ecrire_exports, ecrire_schemas, valider_exports
 
 # Fonction de consolidation des incidents depuis les données brutes
 from pipeline.incidents import construire_incidents
+from pipeline.lanceur import executer_collecteurs
+from pipeline.observabilite.logger import configurer_journalisation
+from pipeline.observabilite.metrics import METRIQUES, servir_metrics
 from pipeline.rendu_web import ecrire_site
 from pipeline.securite import SecuriteDonnees
 
@@ -61,6 +65,8 @@ from pipeline.stockage import Depot, connecter, migrer
 
 # Fonction de mise à jour du catalogue de vulnérabilités
 from pipeline.vulnerabilites import construire_vulnerabilites
+
+logger = logging.getLogger(__name__)
 
 
 def construire_collecteurs(parametres: Parametres) -> list[Collecteur]:
@@ -73,6 +79,12 @@ def construire_collecteurs(parametres: Parametres) -> list[Collecteur]:
         CollecteurCisaKev(parametres),
         # Collecteur des avis et alertes du CERT-FR
         CollecteurCertFr(parametres),
+        # Connecteurs additionnels, conservés inactifs jusqu'à validation des sources
+        CollecteurNvdCve(parametres),
+        CollecteurMispCircl(parametres),
+        CollecteurMispCertFr(parametres),
+        CollecteurEuvd(parametres),
+        CollecteurCertEu(parametres),
     ]
 
 
@@ -103,6 +115,12 @@ def principal(argv: list[str] | None = None) -> int:
     collect = commands.add_parser("collecter", help="Exécute les collecteurs validés")
     # Argument optionnel pour restreindre aux sources spécifiées
     collect.add_argument("sources", nargs="*", help="Noms de sources (par défaut : toutes)")
+    collect.add_argument(
+        "--concurrency", type=int, default=4, help="Nombre maximal de collecteurs simultanés"
+    )
+    collect.add_argument(
+        "--metrics-port", type=int, help="Expose /metrics pendant l'exécution des collecteurs"
+    )
     # Commande pour compiler les incidents
     build = commands.add_parser(
         "construire-incidents", help="Crée les incidents à partir du brut"
@@ -126,8 +144,8 @@ def principal(argv: list[str] | None = None) -> int:
     # Analyse les arguments reçus
     args = parser.parse_args(argv)
 
-    # Configure le format et le niveau de log
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # Configure le format structuré des journaux
+    configurer_journalisation()
     # Charge la configuration depuis les variables d'environnement
     parametres = Parametres.depuis_env()
 
@@ -147,19 +165,34 @@ def principal(argv: list[str] | None = None) -> int:
         # Normalise les noms des sources demandées
         wanted = {name.lower() for name in args.sources}
 
-        async def collecter_sources() -> list[ResultatExecution]:
-            resultats: list[ResultatExecution] = []
-            for collector in construire_collecteurs(parametres):
-                if wanted and collector.nom_source.lower() not in wanted:
-                    continue
-                resultats.append(await executer_collecteur(collector, repo))
-            return resultats
+        if args.concurrency < 1:
+            parser.error("--concurrency doit être supérieur à zéro")
+        collecteurs = [
+            collector
+            for collector in construire_collecteurs(parametres)
+            if not wanted or collector.nom_source.lower() in wanted
+        ]
+        if args.metrics_port is not None and not 1 <= args.metrics_port <= 65535:
+            parser.error("--metrics-port doit être compris entre 1 et 65535")
 
-        for result in asyncio.run(collecter_sources()):
-            # Prépare le message récapitulatif
-            summary = f"{result.source}: {result.status}, {result.items_new} nouveaux"
-            # Affiche le résultat avec la raison éventuelle
-            print(summary + (f" — {result.reason}" if result.reason else ""))
+        def executer() -> list[ResultatExecution]:
+            return asyncio.run(
+                executer_collecteurs(collecteurs, repo, limite_concurrence=args.concurrency)
+            )
+
+        if args.metrics_port is None:
+            results = executer()
+        else:
+            with servir_metrics(METRIQUES, port=args.metrics_port):
+                results = executer()
+        for result in results:
+            logger.info(
+                "%s : %d nouveaux%s",
+                result.status,
+                result.items_new,
+                f" — {result.reason}" if result.reason else "",
+                extra={"collector": result.source, "run_id": "-"},
+            )
         # Termine avec succès
         return 0
 

@@ -40,6 +40,8 @@ class Collecteur(ABC):
 
     # Nom exact de la source dans SOURCES.md
     nom_source: str
+    # Intervalle minimal entre deux cycles (0 désactive la régulation temporelle)
+    cadence_minimale_secondes: int = 0
 
     def __init__(self, parametres: Parametres | Parametres) -> None:
         """Initialise le collecteur avec les paramètres de configuration."""

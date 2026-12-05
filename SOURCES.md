@@ -10,6 +10,10 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
 | CERT-FR | https://www.cert.ssi.gouv.fr/ | autorité publique | Licence Ouverte / Open Licence 2.0 (etalab-2.0), sauf mention contraire | oui, y compris commercial, sous réserve d'attribution ; pas d'usage du logo ANSSI ; pas de framing | « Source : CERT-FR (ANSSI) », lien vers l'avis ou l'alerte d'origine et date de dernière mise à jour | validated | 2026-10-17 |
 | CISA KEV | https://www.cisa.gov/known-exploited-vulnerabilities-catalog | catalogue de vulnérabilités | Creative Commons Zero 1.0 (CC0) | oui, sans restriction ; pas d'usage du logo CISA ni du sceau DHS, pas d'allégation d'approbation | non exigée ; on cite « Source : CISA Known Exploited Vulnerabilities Catalog » par transparence | validated | 2026-10-17 |
 | NVD CVE API | https://nvd.nist.gov/developers/vulnerabilities | catalogue de vulnérabilités | Conditions d'utilisation et limites de débit à vérifier | à vérifier | « Source : NVD », avec lien vers la fiche CVE | to verify | 2026-12-05 |
+| MISP CIRCL OSINT | https://www.circl.lu/doc/misp/feed-osint/manifest.json | flux MISP Core JSON | Conditions de redistribution et volume à vérifier | à vérifier | « Source : CIRCL OSINT Feed », avec lien vers l'événement | to verify | 2026-12-05 |
+| MISP CERT-FR TLP:CLEAR | https://misp.cert.ssi.gouv.fr/feed-misp/manifest.json | flux MISP Core JSON | Disponibilité du manifeste, périmètre TLP:CLEAR et licence à vérifier | à vérifier | « Source : CERT-FR », avec lien vers l'événement | to verify | 2026-12-05 |
+| EUVD ENISA | https://euvdservices.enisa.europa.eu/api/search | API de vulnérabilités | Conditions de réutilisation et limites à vérifier | à vérifier | « Source : EUVD (ENISA) », avec lien vers l'enregistrement | to verify | 2026-12-05 |
+| CERT-EU Advisories | https://cert.europa.eu/publications/security-advisories-rss | flux RSS d'avis institutionnels | Conditions de réutilisation à vérifier | à vérifier | « Source : CERT-EU », avec lien vers la publication | to verify | 2026-12-05 |
 
 ## Détail des vérifications
 

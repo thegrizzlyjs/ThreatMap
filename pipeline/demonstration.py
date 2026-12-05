@@ -16,11 +16,13 @@ from datetime import UTC, date, datetime, timedelta
 # Manipulation de chemins de fichiers
 from pathlib import Path
 
+from pydantic import HttpUrl, TypeAdapter
+
 # Fonction de validation des exports
 from pipeline.exportation import valider_exports
 
-# Statuts de vérification
-from pipeline.modeles import StatutVerification
+# Modèles et dépôt nécessaires au peuplement isolé du jeu synthétique
+from pipeline.modeles import AvisSecurite, StatutVerification, Vulnerabilite
 
 # Modèles d'exportation statiques
 from pipeline.modeles_export import (
@@ -35,6 +37,7 @@ from pipeline.modeles_export import (
     SourceExport,
     Statistiques,
 )
+from pipeline.stockage import Depot
 
 # Communes françaises types pour le jeu d'essai (département, nom, longitude, latitude)
 CITIES: list[tuple[str, str, float, float]] = [
@@ -60,9 +63,10 @@ STATUSES: list[StatutVerification] = ["claimed", "corroborated", "confirmed", "d
 GROUPS: list[str] = ["groupe-alpha", "groupe-beta", "groupe-gamma", "groupe-delta"]
 # Sections NAF fictives
 SECTIONS: list[str] = ["C", "F", "G", "J", "M", "Q", "P"]
+_HTTP_URL: TypeAdapter[HttpUrl] = TypeAdapter(HttpUrl)
 
 
-def exports_demonstration(count: int = 1000, seed: int = 1) -> dict[str, str]:
+def exports_demonstration(count: int = 1000, seed: int = 42) -> dict[str, str]:
     """Génère un jeu de données de démonstration entièrement synthétique."""
     # Initialise le générateur aléatoire déterministe
     rng: random.Random = random.Random(seed)
@@ -178,14 +182,100 @@ def exports_demonstration(count: int = 1000, seed: int = 1) -> dict[str, str]:
     return {name: model.model_dump_json() for name, model in models.items()}
 
 
-def ecrire_demonstration(out_dir: Path, count: int = 1000) -> None:
+def ecrire_demonstration(out_dir: Path, count: int = 1000, seed: int = 42) -> None:
     """Écrit les exports fictifs de démonstration dans le dossier spécifié."""
     # Crée le dossier cible
     out_dir.mkdir(parents=True, exist_ok=True)
     # Écrit chaque fichier démo
-    for name, content in exports_demonstration(count).items():
+    for name, content in exports_demonstration(count, seed).items():
         (out_dir / name).write_text(content, encoding="utf-8")
     # Valide la conformité des fichiers produits
     valider_exports(out_dir)
     # Dépose un fichier témoin DEMO
     (out_dir / "DEMO").write_text(json.dumps({"fictif": True, "count": count}), encoding="utf-8")
+
+
+def peupler_depot_demo(depot: Depot, seed: int = 42) -> tuple[int, int, int]:
+    """Ajoute 20 incidents, 30 vulnérabilités et 15 avis fictifs, sans accès réseau."""
+    rng = random.Random(seed)
+    origine = date(2026, 10, 17)
+    secteurs = ("Santé", "Collectivités locales", "Services publics", "Industrie")
+
+    for index in range(20):
+        identifiant = f"demo-incident-{index + 1:02d}"
+        if depot.obtenir_incident(identifiant) is not None:
+            continue
+        groupe = GROUPS[index % len(GROUPS)]
+        date_revendication = origine - timedelta(days=rng.randrange(365))
+        organisation = f"Organisation fictive {index + 1:02d}"
+        department, city, longitude, latitude = CITIES[index % len(CITIES)]
+        localisee = index % 7 != 0
+        organisation_id = depot.enregistrer_organisation(
+            name=organisation,
+            normalized_name=organisation.casefold(),
+            domain=f"organisation-{index + 1:02d}.demo.invalid",
+            sector=secteurs[index % len(secteurs)],
+            commune_name=city,
+            department_code=department,
+            latitude=latitude if localisee else None,
+            longitude=longitude if localisee else None,
+            match_method="synthetic",
+            match_confidence=1.0,
+        )
+        depot.creer_incident(
+            identifiant_incident=identifiant,
+            victim_name=organisation,
+            normalized_name=organisation.casefold(),
+            threat_type="ransomware",
+            first_claim_date=date_revendication.isoformat(),
+            verification_status="claimed",
+            organization_id=organisation_id,
+            group_name=groupe,
+            claimed_sector=secteurs[index % len(secteurs)],
+        )
+        depot.ajouter_source_incident(
+            identifiant_incident=identifiant,
+            source_name="Démonstration synthétique",
+            source_type="claim",
+            url=f"https://demo.invalid/incidents/{index + 1:02d}",
+            published_at=date_revendication.isoformat(),
+        )
+
+    for index in range(30):
+        cve = f"CVE-2026-{9_000_000 + index}"
+        depot.enregistrer_vulnerabilite(
+            Vulnerabilite(
+                cve_id=cve,
+                vendor_project="Éditeur fictif",
+                product=f"Produit de démonstration {index + 1:02d}",
+                name=f"Vulnérabilité fictive {index + 1:02d}",
+                short_description="Donnée synthétique réservée à la démonstration.",
+                required_action="Aucune action réelle : enregistrement fictif.",
+                date_added=origine - timedelta(days=index),
+                known_ransomware_use=False,
+                cwes=(),
+                source_name="Démonstration (fictif)",
+                source_url=_HTTP_URL.validate_python(
+                    f"https://demo.invalid/vulnerabilities/{cve}"
+                ),
+            )
+        )
+
+    for index in range(15):
+        cve = f"CVE-2026-{9_000_000 + index}"
+        depot.enregistrer_avis(
+            AvisSecurite(
+                source_name="Démonstration (fictif)",
+                kind="demo",
+                title=f"Bulletin fictif {index + 1:02d}",
+                url=_HTTP_URL.validate_python(
+                    f"https://demo.invalid/advisories/{index + 1:02d}"
+                ),
+                published_at=origine - timedelta(days=index),
+                excerpt="Publication synthétique, sans fait ni cible réelle.",
+                cves=(cve,),
+            )
+        )
+
+    depot.valider()
+    return 20, 30, 15

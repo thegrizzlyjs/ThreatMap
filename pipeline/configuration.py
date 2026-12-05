@@ -13,7 +13,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # Chaîne d'identification par défaut pour les requêtes HTTP
-AGENT_UTILISATEUR_DEFAUT: str = "ThreatMap/0.1 (+https://github.com/thegrizzlyjs/ThreatMap)"
+AGENT_UTILISATEUR_DEFAUT: str = (
+    "ThreatMap-SecurityBot/2.0 (+https://threatmap.local/bot; "
+    "threat-intel-research@univ.edu)"
+)
 
 
 @dataclass(frozen=True, init=False)
