@@ -57,7 +57,6 @@ class EnregistrementOrganisation:
     location_precision: Literal["L1", "L2", "L3", "L4"] | None = None
 
 
-EnregistrementOrganisation = EnregistrementOrganisation
 
 
 @dataclass(frozen=True)
@@ -80,7 +79,6 @@ class EnregistrementElementBrut:
     processed_at: str | None
 
 
-EnregistrementElementBrut = EnregistrementElementBrut
 
 
 @dataclass(frozen=True)
@@ -115,7 +113,6 @@ class EnregistrementIncident:
     updated_at: str
 
 
-EnregistrementIncident = EnregistrementIncident
 
 
 @dataclass(frozen=True)
@@ -138,7 +135,6 @@ class EnregistrementSourceIncident:
     published_at: str
 
 
-EnregistrementSourceIncident = EnregistrementSourceIncident
 
 
 @dataclass(frozen=True)
@@ -159,7 +155,6 @@ class EnregistrementEvenementVerification:
     source_url: str | None
 
 
-EnregistrementEvenementVerification = EnregistrementEvenementVerification
 
 
 @dataclass(frozen=True)
@@ -184,6 +179,3 @@ class EnregistrementExecutionCollecteur:
     responses: int
     # Message d'erreur éventuel
     error: str | None
-
-
-EnregistrementExecutionCollecteur = EnregistrementExecutionCollecteur

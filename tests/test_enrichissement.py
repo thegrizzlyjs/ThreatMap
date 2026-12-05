@@ -26,20 +26,25 @@ FIXTURES = Path(__file__).parent / "fixtures" / "enrichment"
 
 @pytest.fixture(autouse=True)
 def autoriser_la_fixture_geoplateforme(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Active la source de géocodage uniquement pour ce test."""
     monkeypatch.setattr(geocodage, "est_source_validee", lambda _: True)
 
 
 def candidate(siren: str, name: str, sigle: str | None = None) -> CandidatEntreprise:
+    """Construit un candidat entreprise valide pour le test."""
     return CandidatEntreprise(siren, name, sigle, None, None, "69123", "LYON", "69")
 
 
 @pytest.fixture
 def repo() -> Depot:
+    """Fournit un dépôt isolé pour les tests."""
     return ouvrir_depot(":memory:")
 
 
 def fake_api(calls: list[httpx.Request]) -> httpx.MockTransport:
+    """Construit un transport HTTP factice pour les tests."""
     def handler(request: httpx.Request) -> httpx.Response:
+        """Simule une réponse HTTP contrôlée par le scénario de test."""
         calls.append(request)
         if request.url.host == "recherche-entreprises.api.gouv.fr":
             if request.url.path.startswith(("/siren/", "/siret/")):
@@ -77,6 +82,7 @@ def resoluteur(
     *,
     siren_operateurs_regules: frozenset[str] = frozenset(),
 ) -> ResouteurOrganisations:
+    """Construit un résolveur adossé aux dépendances factices."""
     fetcher = ClientHttp(
         agent_utilisateur="test", delai=0.0, transport=fake_api(calls), sleep=lambda _: None
     )
@@ -88,6 +94,7 @@ def resoluteur(
 
 
 def test_normalization() -> None:
+    """Vérifie le comportement attendu par le test normalization."""
     assert normaliser_nom("Exemple Industrie S.A.S.") == "exemple industrie"
     assert normaliser_nom("Société Générale") == "societe generale"
     assert normaliser_nom("mairie-exemple.fr") == "mairie exemple"
@@ -97,6 +104,7 @@ def test_normalization() -> None:
 
 
 def test_parse_results_excludes_persons_closed_and_private_fields() -> None:
+    """Vérifie le comportement attendu par le scénario."""
     data = json.loads((FIXTURES / "recherche_entreprises.json").read_text(encoding="utf-8"))
     candidates = analyser_resultats(data)
     assert [c.siren for c in candidates] == ["123456789"]
@@ -106,9 +114,11 @@ def test_parse_results_excludes_persons_closed_and_private_fields() -> None:
 
 
 def test_resolves_and_locates_at_address_level(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test resolves and locates at address level."""
     calls: list[httpx.Request] = []
     result = resoluteur(repo, calls).resoudre("Exemple Industrie", "exemple-industrie.fr")
     assert result is not None
+    assert result.candidate is not None
     assert result.candidate.siren == "123456789"
     assert result.method == "domaine_exact"
     assert result.confidence == 1.0
@@ -123,6 +133,7 @@ def test_resolves_and_locates_at_address_level(repo: Depot) -> None:
 
 
 def test_cache_avoids_second_call(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test cache avoids second call."""
     calls: list[httpx.Request] = []
     resoluteur(repo, calls).resoudre("Exemple Industrie", None)
     count = len(calls)
@@ -131,12 +142,14 @@ def test_cache_avoids_second_call(repo: Depot) -> None:
 
 
 def test_unknown_victim_stays_unlocated(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test unknown victim stays unlocated."""
     result = resoluteur(repo, []).resoudre("Société Inconnue", "inconnue.fr")
     assert result.status == STATUT_NON_RESOLU
     assert result.candidate is None
 
 
 def test_domain_match_and_ambiguity() -> None:
+    """Vérifie le comportement attendu par le test domain match and ambiguity."""
     by_domain = choisir(
         "EXEMPLE INDUSTRIE", "exemple-industrie.fr", [candidate("1", "EXEMPLE INDUSTRIE")]
     )
@@ -150,6 +163,7 @@ def test_domain_match_and_ambiguity() -> None:
 
 
 def test_sigle_alone_is_below_default_threshold() -> None:
+    """Vérifie le comportement attendu par le test sigle alone is below default threshold."""
     assert choisir("EXIND", None, [candidate("1", "EXEMPLE INDUSTRIE", "EXIND")]) is None
     assert choisir(
         "EXIND", None, [candidate("1", "EXEMPLE INDUSTRIE", "EXIND")], threshold=0.7
@@ -157,6 +171,7 @@ def test_sigle_alone_is_below_default_threshold() -> None:
 
 
 def test_company_metadata_and_sector_classification() -> None:
+    """Vérifie le comportement attendu par le test company metadata and sector classification."""
     data = json.loads((FIXTURES / "recherche_entreprises.json").read_text(encoding="utf-8"))
     parsed = analyser_resultats(data)
     assert parsed[0].siret_siege == "12345678900016"
@@ -172,6 +187,7 @@ def test_company_metadata_and_sector_classification() -> None:
 
 
 def test_domain_match_is_exact_and_gets_full_confidence() -> None:
+    """Vérifie le comportement attendu par le scénario."""
     company = CandidatEntreprise(
         siren="123456789",
         name="EXEMPLE INDUSTRIE",
@@ -190,6 +206,7 @@ def test_domain_match_is_exact_and_gets_full_confidence() -> None:
 
 
 def test_fuzzy_match_is_provisional_and_below_automatic_threshold() -> None:
+    """Vérifie le comportement attendu par le scénario."""
     match = __import__("pipeline.enrichissement.resoluteur", fromlist=["trouver_candidat"])
     result = match.trouver_candidat("Exemple Industr", None, candidate("1", "EXEMPLE INDUSTRIE"))
     assert result == ("nom_flou_provisoire", 0.5)
@@ -197,6 +214,7 @@ def test_fuzzy_match_is_provisional_and_below_automatic_threshold() -> None:
 
 
 def test_direct_siren_lookup_uses_official_endpoint(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test direct siren lookup uses official endpoint."""
     calls: list[httpx.Request] = []
     directory = RepertoireEntreprises(
         ClientHttp(agent_utilisateur="test", transport=fake_api(calls), sleep=lambda _: None),
@@ -210,6 +228,7 @@ def test_direct_siren_lookup_uses_official_endpoint(repo: Depot) -> None:
 
 
 def test_non_diffusible_result_is_reported_without_persisting_masked_fields(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le scénario."""
     calls: list[httpx.Request] = []
     directory = RepertoireEntreprises(
         ClientHttp(agent_utilisateur="test", transport=fake_api(calls), sleep=lambda _: None),
@@ -224,6 +243,7 @@ def test_non_diffusible_result_is_reported_without_persisting_masked_fields(repo
 
 
 def test_resolution_metadata_is_persisted(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test resolution metadata is persisted."""
     calls: list[httpx.Request] = []
     result = resoluteur(repo, calls).resoudre("Exemple Industrie", "exemple-industrie.fr")
     assert result.status == "RESOLU"
@@ -262,6 +282,7 @@ def test_resolution_metadata_is_persisted(repo: Depot) -> None:
 def test_regulated_operator_is_critical_outside_priority_sectors(
     repo: Depot,
 ) -> None:
+    """Vérifie le comportement attendu par le scénario."""
     resolver = resoluteur(repo, [], siren_operateurs_regules=frozenset({"123456789"}))
     company = CandidatEntreprise(
         siren="123456789",
@@ -282,6 +303,7 @@ def test_regulated_operator_is_critical_outside_priority_sectors(
 
 
 def test_cache_hit_extends_its_ttl(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test cache hit extends its ttl."""
     from datetime import UTC, datetime, timedelta
 
     repo.enregistrer_cache("sliding", "company", "value")

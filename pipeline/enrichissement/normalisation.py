@@ -42,7 +42,7 @@ def remove_diacritics(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", text)
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
-def normalize_entity(name: str) -> str:
+def normalize_entity(name: str | None) -> str:
     """
     Normalisation canonique des entités.
     1. Résolution des homoglyphes.

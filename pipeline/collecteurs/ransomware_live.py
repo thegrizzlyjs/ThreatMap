@@ -118,9 +118,6 @@ class CollecteurRansomwareLive(Collecteur):
                 )
 
 
-CollecteurRansomwareLive = CollecteurRansomwareLive
-
-
 def mois_recents(aujourdhui: date, quantite: int) -> list[tuple[int, int]]:
     """Génère la liste chronologique décroissante des (année, mois) récents."""
     liste_mois: list[tuple[int, int]] = []
@@ -181,9 +178,6 @@ class Revendication(BaseModel):
     source_url: HttpUrl
     # URL de l'article de presse corroborant
     press_url: HttpUrl | None
-
-
-Revendication = Revendication
 
 
 def analyser_revendication(charge_utile: dict[str, str]) -> Revendication | None:

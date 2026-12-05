@@ -12,10 +12,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 @pytest.fixture
 def repo() -> Depot:
+    """Fournit un dépôt isolé pour les tests."""
     return ouvrir_depot(":memory:")
 
 
 def test_migrations_are_applied_once(tmp_path: Path) -> None:
+    """Vérifie le comportement attendu par le test migrations are applied once."""
     conn = connecter(tmp_path / "db.sqlite3")
     assert migrer(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
     assert migrer(conn) == []
@@ -25,6 +27,7 @@ def test_migrations_are_applied_once(tmp_path: Path) -> None:
 
 
 def test_incident_can_have_several_sources(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test incident can have several sources."""
     repo.creer_incident(
         identifiant_incident="inc-1",
         victim_name="Exemple SA",
@@ -66,6 +69,7 @@ def test_incident_can_have_several_sources(repo: Depot) -> None:
 
 
 def test_raw_items_are_not_duplicated(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test raw items are not duplicated."""
     first = repo.inserer_element_brut(source="src", external_id="x1", payload='{"a": 1}')
     second = repo.inserer_element_brut(source="src", external_id="x1", payload='{"a": 1}')
     assert first == (first[0], True)
@@ -78,6 +82,7 @@ def test_raw_items_are_not_duplicated(repo: Depot) -> None:
 
 
 def test_organization_upsert_by_siren(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test organization upsert by siren."""
     org_id = repo.enregistrer_organisation(
         name="Exemple SA", normalized_name="exemple", siren="123456789"
     )
@@ -90,6 +95,7 @@ def test_organization_upsert_by_siren(repo: Depot) -> None:
 
 
 def test_status_constraint(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test status constraint."""
     with pytest.raises(sqlite3.IntegrityError):
         repo.creer_incident(
             identifiant_incident="inc-x",
@@ -102,6 +108,7 @@ def test_status_constraint(repo: Depot) -> None:
 
 
 def test_verification_events(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test verification events."""
     repo.creer_incident(
         identifiant_incident="inc-1",
         victim_name="X",
@@ -118,6 +125,7 @@ def test_verification_events(repo: Depot) -> None:
 
 
 def test_update_incident_rejects_unknown_fields(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test update incident rejects unknown fields."""
     with pytest.raises(ValueError):
         repo.mettre_a_jour_incident("inc-1", id="autre")
 
@@ -129,6 +137,7 @@ SQL_PATTERN = re.compile(
 
 
 def test_no_sql_outside_storage_layer() -> None:
+    """Vérifie le comportement attendu par le test no sql outside storage layer."""
     offenders = []
     for path in ROOT.rglob("*.py"):
         rel = path.relative_to(ROOT)

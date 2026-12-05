@@ -195,6 +195,8 @@ def fraicheur(repo: Depot) -> list[FraicheurSource]:
 
 @dataclass
 class _AgregatsExport:
+    """Accumule les compteurs publics et éléments exportables d'un parcours."""
+
     incidents_total: int = 0
     incidents_localises: int = 0
     par_statut: Counter[str] = field(default_factory=Counter)
@@ -211,6 +213,7 @@ def _ajouter_agregats(
     agregats: _AgregatsExport,
     incident_analytique: IncidentAnalytique,
 ) -> None:
+    """Ajoute un incident aux totaux, ventilations et listes d'export bornées."""
     proprietes = feature.properties
     agregats.incidents_total += 1
     agregats.incidents_localises += int(feature.geometry is not None)
@@ -297,6 +300,7 @@ def _champs_synthese_analytique(
 
 
 def _creer_fichier_temporaire(destination: Path, ecrire: Callable[[TextIO], None]) -> Path:
+    """Écrit et synchronise un fichier temporaire, en le supprimant en cas d'erreur."""
     descripteur, nom_temporaire = tempfile.mkstemp(
         dir=destination.parent, prefix=f".{destination.name}.", suffix=".tmp"
     )
@@ -316,6 +320,7 @@ def _creer_fichier_temporaire(destination: Path, ecrire: Callable[[TextIO], None
 def _ecrire_geojson_temporaire(
     repo: Depot, destination: Path, generated_at: datetime
 ) -> tuple[Path, _AgregatsExport]:
+    """Écrit un GeoJSON validé dans un fichier temporaire et calcule ses agrégats."""
     schema_path = SCHEMA_DIR / "incidents.schema.json"
     entete = CollectionIncidents(
         type="FeatureCollection",
@@ -331,6 +336,7 @@ def _ecrire_geojson_temporaire(
     agregats = _AgregatsExport()
 
     def ecrire(fichier: TextIO) -> None:
+        """Sérialise et valide chaque incident pendant l'écriture du GeoJSON."""
         fichier.write(prefixe)
         premiere_feature = True
         for incident in repo.iterer_incidents():
@@ -404,6 +410,7 @@ def ecrire_exports(
             def ecrire_modele(
                 fichier: TextIO, contenu: str = model.model_dump_json(by_alias=True)
             ) -> None:
+                """Écrit le document JSON de modèle dans le flux fourni."""
                 fichier.write(contenu)
 
             chemins_temporaires[name] = _creer_fichier_temporaire(

@@ -62,12 +62,14 @@ def migrations_disponibles(
 
 
 def _checksum(chemin: Path) -> str:
+    """Calcule l'empreinte SHA-256 du contenu d'un fichier de migration."""
     return hashlib.sha256(chemin.read_bytes()).hexdigest()
 
 
 def _assurer_table_migrations(
     conn: sqlite3.Connection, dossier: Path = DOSSIER_MIGRATIONS
 ) -> None:
+    """Crée ou convertit la table de suivi des migrations vers son schéma courant."""
     table = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'"
     ).fetchone()
@@ -129,6 +131,7 @@ class MoteurMigration:
     def __init__(
         self, conn: sqlite3.Connection, dossier: str | Path = DOSSIER_MIGRATIONS
     ) -> None:
+        """Configure le moteur avec sa connexion et son répertoire de scripts SQL."""
         self.conn = conn
         self.dossier = Path(dossier)
 

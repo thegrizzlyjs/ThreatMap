@@ -58,6 +58,7 @@ class CarteThreatMap(folium.Map):
 
 
 def _environnement() -> Environment:
+    """Configure Jinja avec auto-échappement et le filtre d'identifiant local."""
     environment = Environment(
         loader=FileSystemLoader(TEMPLATES),
         autoescape=True,
@@ -67,10 +68,12 @@ def _environnement() -> Environment:
 
 
 def _identifiant_page(identifiant: str) -> str:
+    """Produit un identifiant court non réversible pour les pages d'incidents."""
     return hashlib.sha256(identifiant.encode("utf-8")).hexdigest()[:20]
 
 
 def _feature_localisee(feature: dict[str, Any]) -> bool:
+    """Vérifie qu'une feature contient une géométrie ponctuelle à deux coordonnées."""
     geometry = feature.get("geometry")
     return (
         isinstance(geometry, dict)
@@ -83,6 +86,7 @@ def _feature_localisee(feature: dict[str, Any]) -> bool:
 def _ajouter_couches(
     carte: CarteThreatMap, features: list[dict[str, Any]]
 ) -> dict[str, int]:
+    """Ajoute les incidents localisés aux couches cartographiques par statut."""
     compteurs = {status: 0 for status in COULEURS_STATUT}
     couches = {
         status: folium.FeatureGroup(name=LIBELLES_STATUT[status], show=True).add_to(carte)

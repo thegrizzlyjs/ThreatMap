@@ -9,6 +9,7 @@ from pipeline.rendu_web import ecrire_site
 
 
 def test_site_is_local_and_escapes_collected_content(tmp_path: Path) -> None:
+    """Vérifie le comportement attendu par le test site is local and escapes collected content."""
     data_dir = tmp_path / "data"
     site_dir = tmp_path / "site"
     data_dir.mkdir()

@@ -16,9 +16,11 @@ Handler = Callable[[httpx.Request], httpx.Response]
 
 
 def run(tmp_path: Path, handler: Handler) -> tuple[ResultatExecution, Depot, list[httpx.Request]]:
+    """Lance le collecteur CISA KEV dans le contexte asynchrone du test."""
     requests: list[httpx.Request] = []
 
     def wrapped(request: httpx.Request) -> httpx.Response:
+        """Compte les invocations du client factice."""
         requests.append(request)
         return handler(request)
 
@@ -38,10 +40,12 @@ def run(tmp_path: Path, handler: Handler) -> tuple[ResultatExecution, Depot, lis
 
 
 def ok(_: httpx.Request) -> httpx.Response:
+    """Retourne une réponse factice valide du catalogue KEV."""
     return httpx.Response(200, content=FIXTURE.read_bytes())
 
 
 def test_collects_and_builds_vulnerabilities(tmp_path: Path) -> None:
+    """Vérifie le scénario : collects and builds vulnerabilities."""
     result, repo, requests = run(tmp_path, ok)
     assert result.status == "success" and result.items_new == 3
     assert requests[0].url.host == "www.cisa.gov"
@@ -54,7 +58,9 @@ def test_collects_and_builds_vulnerabilities(tmp_path: Path) -> None:
 
 
 def test_falls_back_to_official_github_mirror(tmp_path: Path) -> None:
+    """Vérifie le scénario : falls back to official github mirror."""
     def handler(request: httpx.Request) -> httpx.Response:
+        """Répond au scénario simulé du miroir CISA."""
         if request.url.host == "www.cisa.gov":
             return httpx.Response(403)
         return ok(request)
@@ -65,4 +71,5 @@ def test_falls_back_to_official_github_mirror(tmp_path: Path) -> None:
 
 
 def test_invalid_entry_is_ignored() -> None:
+    """Vérifie le scénario : invalid entry is ignored."""
     assert vers_vulnerabilite({"cveID": "CVE-2026-0001"}) is None

@@ -42,6 +42,8 @@ class _Disjoncteur:
 
 @dataclass
 class _SeauJetons:
+    """État mutable du limiteur de débit associé à un hôte."""
+
     jetons: float = 1.0
     dernier_remplissage: float | None = None
     verrou: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -51,12 +53,14 @@ class PolitiqueHttp:
     """Coordonne le circuit-breaker et le débit pour un groupe de clients async."""
 
     def __init__(self, seuil_echecs: int = 5, ouverture: float = 60.0) -> None:
+        """Initialise les seuils du disjoncteur et les états par hôte."""
         self.seuil_echecs = seuil_echecs
         self.ouverture = ouverture
         self._disjoncteurs: dict[str, _Disjoncteur] = {}
         self._seaux: dict[str, _SeauJetons] = {}
 
     async def autoriser(self, hote: str, maintenant: float) -> tuple[_Disjoncteur, bool]:
+        """Autorise une requête ou signale un circuit ouvert ou une sonde déjà active."""
         disjoncteur = self._disjoncteurs.setdefault(hote, _Disjoncteur())
         async with disjoncteur.verrou:
             if disjoncteur.etat == "OPEN":
@@ -71,6 +75,7 @@ class PolitiqueHttp:
             return disjoncteur, False
 
     async def succes(self, disjoncteur: _Disjoncteur, sonde: bool) -> None:
+        """Réinitialise le disjoncteur après une réponse réussie."""
         async with disjoncteur.verrou:
             if sonde or disjoncteur.etat == "CLOSED":
                 disjoncteur.etat = "CLOSED"
@@ -78,6 +83,7 @@ class PolitiqueHttp:
                 disjoncteur.sonde_en_cours = False
 
     async def echec(self, disjoncteur: _Disjoncteur, sonde: bool, maintenant: float) -> None:
+        """Compte un échec et ouvre le circuit lorsque le seuil est atteint."""
         async with disjoncteur.verrou:
             if sonde or disjoncteur.etat == "HALF_OPEN":
                 disjoncteur.etat = "OPEN"
@@ -293,18 +299,22 @@ class ClientHttpAsync:
     _client: httpx.AsyncClient | None = None
 
     async def __aenter__(self) -> "ClientHttpAsync":
+        """Entre dans le gestionnaire de contexte asynchrone."""
         return self
 
     async def __aexit__(self, *_: object) -> None:
+        """Ferme le client à la sortie du gestionnaire de contexte asynchrone."""
         await self.fermer()
 
     async def fermer(self) -> None:
+        """Ferme la session HTTP asynchrone si elle a été créée."""
         if self._client is not None:
             await self._client.aclose()
             self._client = None
 
     @property
     def client(self) -> httpx.AsyncClient:
+        """Retourne ou crée le client HTTP asynchrone réutilisable."""
         if self._client is None:
             self._client = httpx.AsyncClient(
                 headers={"User-Agent": self.agent_utilisateur},
@@ -321,6 +331,7 @@ class ClientHttpAsync:
         params: Mapping[str, str | int] | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> ReponseHttp:
+        """Exécute un GET avec cache conditionnel, contrôle de débit et reprises bornées."""
         _verifier_mode_hors_ligne()
         url_requete = str(httpx.Request("GET", url, params=params).url)
         hote = httpx.URL(url_requete).host or ""
@@ -437,6 +448,7 @@ class ClientHttpAsync:
         raise RuntimeError("La boucle de reprise HTTP s'est terminée de façon inattendue")
 
     def _temporisation(self, tentative: int) -> float:
+        """Calcule le délai exponentiel de reprise avec une variation aléatoire."""
         base: float = min(60.0, max(self.delai, 1.0) * 2.0 ** (tentative - 1))
         bruit: float = random.uniform(-self.jitter, self.jitter)
         return max(0.0, base + bruit)

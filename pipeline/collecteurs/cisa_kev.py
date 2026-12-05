@@ -87,9 +87,6 @@ class CollecteurCisaKev(Collecteur):
         raise RuntimeError(f"Catalogue KEV indisponible : {erreur}")
 
 
-CollecteurCisaKev = CollecteurCisaKev
-
-
 def vers_vulnerabilite(charge_utile: dict[str, Any]) -> Vulnerabilite | None:
     """Valide et convertit un dictionnaire brut en instance de Vulnerabilite."""
     try:

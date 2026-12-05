@@ -53,9 +53,6 @@ class ResultatExecution:
     reason: str | None = None
 
 
-ResultatExecution = ResultatExecution
-
-
 async def executer_collecteur(
     collecteur: Collecteur,
     depot: Depot,
@@ -200,6 +197,7 @@ def _type_source(nom: str) -> str:
 
 
 def _motif_cadence(depot: Depot, source: str, intervalle_secondes: int) -> str | None:
+    """Détermine si la cadence minimale interdit temporairement une nouvelle collecte."""
     executions = depot.lister_executions_collecteurs(source)
     precedente = next((run for run in reversed(executions) if run.status != "skipped"), None)
     if precedente is None:

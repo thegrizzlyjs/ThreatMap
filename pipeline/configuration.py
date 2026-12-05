@@ -60,6 +60,7 @@ class Parametres:
         cle_api_ransomware_live: str | None = None,
         cle_hmac: str | None = None,
     ) -> None:
+        """Initialise les paramètres immuables avec les valeurs fournies."""
         object.__setattr__(self, "chemin_bd", chemin_bd)
         object.__setattr__(self, "dossier_brut", dossier_brut)
         object.__setattr__(self, "dossier_export", dossier_export)
@@ -106,7 +107,3 @@ class Parametres:
             # Récupère la clé HMAC sans fournir de valeur par défaut codée en dur
             cle_hmac=env.get("THREATMAP_HMAC_KEY") or None,
         )
-
-
-# Alias pour rétrocompatibilité
-Parametres = Parametres

@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def parametres(**remplacements: object) -> Parametres:
+    """Construit les paramètres de configuration du test."""
     values: dict[str, object] = {
         "cle_api_ransomware_live": "cle-de-test",
         "delai_requete": 0.0,
@@ -33,9 +34,11 @@ def parametres(**remplacements: object) -> Parametres:
 
 
 def transport(requests: list[httpx.Request]) -> httpx.MockTransport:
+    """Construit un transport HTTP factice."""
     body = FIXTURE.read_bytes()
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """Simule une réponse HTTP contrôlée par le scénario de test."""
         requests.append(request)
         return httpx.Response(200, content=body, headers={"content-type": "application/json"})
 
@@ -43,9 +46,11 @@ def transport(requests: list[httpx.Request]) -> httpx.MockTransport:
 
 
 def collecter(requetes: list[httpx.Request]) -> list[dict[str, str]]:
+    """Exécute le collecteur avec les réponses factices du test."""
     collector = CollecteurRansomwareLive(parametres(), months=1, today=date(2026, 10, 17))
 
     async def run() -> list[dict[str, str]]:
+        """Exécute le scénario asynchrone du test."""
         fetcher = ClientHttpAsync(
             agent_utilisateur="test", delai=0.0, transport=transport(requetes)
         )
@@ -56,6 +61,7 @@ def collecter(requetes: list[httpx.Request]) -> list[dict[str, str]]:
 
 
 def test_requests_french_victims_with_api_key() -> None:
+    """Vérifie le comportement attendu par le test requests french victims with api key."""
     requests: list[httpx.Request] = []
     collecter(requests)
     assert len(requests) == 1
@@ -67,6 +73,7 @@ def test_requests_french_victims_with_api_key() -> None:
 
 
 def test_keeps_only_useful_public_fields() -> None:
+    """Vérifie le comportement attendu par le test keeps only useful public fields."""
     payloads = collecter([])
     assert [p["victim"] for p in payloads] == ["Exemple Industrie", "mairie-exemple.fr"]
     serialized = json.dumps(payloads)
@@ -76,6 +83,7 @@ def test_keeps_only_useful_public_fields() -> None:
 
 
 def test_mapping_to_incident_is_a_claim() -> None:
+    """Vérifie le comportement attendu par le test mapping to incident is a claim."""
     claims = [analyser_revendication(p) for p in collecter([])]
     assert all(claim is not None for claim in claims)
     first = vers_incident(claims[0])  # type: ignore[arg-type]
@@ -91,6 +99,7 @@ def test_mapping_to_incident_is_a_claim() -> None:
 
 
 def test_missing_api_key_skips_without_request() -> None:
+    """Vérifie le comportement attendu par le test missing api key skips without request."""
     requests: list[httpx.Request] = []
     collector = CollecteurRansomwareLive(parametres(cle_api_ransomware_live=None))
     result = asyncio.run(
@@ -103,6 +112,7 @@ def test_missing_api_key_skips_without_request() -> None:
 
 
 def test_runner_stores_items(tmp_path: Path) -> None:
+    """Vérifie le comportement attendu par le test runner stores items."""
     requests: list[httpx.Request] = []
     collector = CollecteurRansomwareLive(
         parametres(dossier_brut=tmp_path), months=2, today=date(2026, 1, 5)
@@ -115,6 +125,7 @@ def test_runner_stores_items(tmp_path: Path) -> None:
 
 
 def test_helpers() -> None:
+    """Vérifie le comportement attendu par le test helpers."""
     assert mois_recents(date(2026, 1, 31), 3) == [(2026, 1), (2025, 12), (2025, 11)]
     assert extraire_victimes({"victims": [{"victim": "x"}, "bruit"]}) == [{"victim": "x"}]
     assert normaliser_domaine("HTTPS://WWW.Exemple.fr/contact") == "exemple.fr"

@@ -1,6 +1,7 @@
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from pydantic import ValidationError
@@ -19,7 +20,9 @@ NOW = datetime(2026, 10, 17, 12, tzinfo=UTC)
 
 
 class FakeResolver:
+    """Fournit le type FakeResolver utilisé par les tests."""
     def resoudre(self, victim_name: str, domain: str | None) -> Resolution | None:
+        """Retourne le résultat de résolution configuré pour le test."""
         if victim_name != "Exemple Industrie":
             return None
         candidate = CandidatEntreprise(
@@ -31,6 +34,7 @@ class FakeResolver:
 
 
 def claim(victim: str, day: str) -> str:
+    """Construit une revendication fictive pour le test."""
     return json.dumps(
         {
             "victim": victim,
@@ -45,6 +49,7 @@ def claim(victim: str, day: str) -> str:
 
 @pytest.fixture
 def repo() -> Depot:
+    """Fournit un dépôt isolé pour les tests."""
     repo = ouvrir_depot(":memory:")
     for victim, day in (("Exemple Industrie", "2026-10-05"), ("Inconnue", "2026-09-30")):
         repo.inserer_element_brut(
@@ -59,6 +64,7 @@ def repo() -> Depot:
 
 
 def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
+    """Vérifie le comportement attendu par le test exports are valid and cautious."""
     (tmp_path / "DEMO").write_text("fictif", encoding="utf-8")
     ecrire_exports(repo, tmp_path, NOW)
     assert not (tmp_path / "DEMO").exists()
@@ -86,6 +92,7 @@ def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
 
 
 def test_invalid_export_fails_validation(repo: Depot, tmp_path: Path) -> None:
+    """Vérifie le comportement attendu par le test invalid export fails validation."""
     ecrire_exports(repo, tmp_path)
     geo = json.loads((tmp_path / "incidents.geojson").read_text())
     geo["features"][0]["properties"]["status"] = "certain"
@@ -95,6 +102,7 @@ def test_invalid_export_fails_validation(repo: Depot, tmp_path: Path) -> None:
 
 
 def test_unknown_field_is_rejected(repo: Depot, tmp_path: Path) -> None:
+    """Vérifie le comportement attendu par le test unknown field is rejected."""
     ecrire_exports(repo, tmp_path)
     stats = json.loads((tmp_path / "stats.json").read_text())
     stats["raw_payload"] = "interdit"
@@ -110,11 +118,12 @@ def test_unknown_field_is_rejected(repo: Depot, tmp_path: Path) -> None:
 def test_export_ne_represente_pas_l3_ou_l4_comme_un_point(
     repo: Depot,
     tmp_path: Path,
-    precision: str,
+    precision: Literal["L3", "L4"],
     department: str | None,
     latitude: float | None,
     longitude: float | None,
 ) -> None:
+    """Vérifie le comportement attendu par le scénario."""
     repo.enregistrer_organisation(
         name="EXEMPLE INDUSTRIE",
         normalized_name="exemple industrie",
@@ -138,10 +147,12 @@ def test_export_ne_represente_pas_l3_ou_l4_comme_un_point(
 
 
 def test_exports_are_deterministic(repo: Depot) -> None:
+    """Vérifie le comportement attendu par le test exports are deterministic."""
     assert construire_exports(repo, NOW) == construire_exports(repo, NOW)
 
 
 def test_committed_schemas_are_up_to_date() -> None:
+    """Vérifie le comportement attendu par le test committed schemas are up to date."""
     for name, content in schemas_export().items():
         assert (
             (SCHEMA_DIR / name).read_text(encoding="utf-8") == content

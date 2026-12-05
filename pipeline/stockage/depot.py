@@ -622,8 +622,6 @@ class Depot:
         ]
 
 
-# Alias de classe
-Depot = Depot
 
 # Colonnes de sélection de la table organizations
 _COLONNES_ORG: str = (

@@ -81,9 +81,6 @@ class CollecteurCertFr(Collecteur):
                 yield ElementCollecte(external_id=charge_utile["url"], payload=charge_utile)
 
 
-CollecteurCertFr = CollecteurCertFr
-
-
 def analyser_flux(contenu: bytes, genre: str) -> list[dict[str, Any]]:
     """Parse le flux XML/RSS et retourne les éléments nettoyés et validés."""
     flux = feedparser.parse(contenu)

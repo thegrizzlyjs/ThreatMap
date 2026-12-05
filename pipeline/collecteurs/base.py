@@ -32,9 +32,6 @@ class ElementCollecte:
     payload: dict[str, Any]
 
 
-ElementCollecte = ElementCollecte
-
-
 class Collecteur(ABC):
     """Classe de base abstraite pour tous les collecteurs de données."""
 

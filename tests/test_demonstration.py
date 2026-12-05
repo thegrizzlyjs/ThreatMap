@@ -13,6 +13,7 @@ from pipeline.stockage import ouvrir_depot
 
 
 def test_demo_exports_are_valid_and_fictional(tmp_path: Path) -> None:
+    """Vérifie le comportement attendu par le test demo exports are valid and fictional."""
     ecrire_demonstration(tmp_path, count=50)
     valider_exports(tmp_path)
     content = (tmp_path / "incidents.geojson").read_text(encoding="utf-8")
@@ -21,6 +22,7 @@ def test_demo_exports_are_valid_and_fictional(tmp_path: Path) -> None:
 
 
 def test_demo_generation_uses_reproducible_seed_42() -> None:
+    """Vérifie le comportement attendu par le test demo generation uses reproducible seed 42."""
     default = exports_demonstration(count=20)
     explicit = exports_demonstration(count=20, seed=42)
     different = exports_demonstration(count=20, seed=43)
@@ -30,6 +32,7 @@ def test_demo_generation_uses_reproducible_seed_42() -> None:
 
 
 def test_demo_populates_database_and_exports_deterministic_dataset() -> None:
+    """Vérifie le comportement attendu par le scénario."""
     repo = ouvrir_depot(":memory:")
 
     counts = peupler_depot_demo(repo)
@@ -65,6 +68,7 @@ def test_demo_populates_database_and_exports_deterministic_dataset() -> None:
 def test_demo_cli_exports_sqlite_dataset_without_network(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Vérifie le comportement attendu par le scénario."""
     from pipeline import lanceur
 
     monkeypatch.setenv("CYBERCARTE_EXPORT_DIR", str(tmp_path))

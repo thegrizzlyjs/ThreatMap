@@ -14,7 +14,6 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 # Statut de vérification d'un incident cyber
 StatutVerification = Literal["claimed", "corroborated", "confirmed", "denied"]
-StatutVerification = StatutVerification
 
 
 class ModeleImmutable(BaseModel):
@@ -48,7 +47,6 @@ class TypeMenace(StrEnum):
     OFFICIAL = "official"
 
 
-TypeMenace = TypeMenace
 
 
 class TypeSource(StrEnum):
@@ -72,7 +70,6 @@ class TypeSource(StrEnum):
     CLAIM_AGGREGATOR = "claim_aggregator"
 
 
-TypeSource = TypeSource
 
 
 class LocalisationGeo(ModeleImmutable):
@@ -92,7 +89,6 @@ class LocalisationGeo(ModeleImmutable):
     longitude: float | None = None
 
 
-LocalisationGeo = LocalisationGeo
 
 
 class RevendicationAttaquant(ModeleImmutable):
@@ -108,7 +104,6 @@ class RevendicationAttaquant(ModeleImmutable):
     summary: str | None = None
 
 
-RevendicationAttaquant = RevendicationAttaquant
 
 
 class DeclarationVictime(ModeleImmutable):
@@ -126,7 +121,6 @@ class DeclarationVictime(ModeleImmutable):
     data_leak_confirmed: bool | None = None
 
 
-DeclarationVictime = DeclarationVictime
 
 
 class SignalTechnique(ModeleImmutable):
@@ -142,7 +136,6 @@ class SignalTechnique(ModeleImmutable):
     source_feed: str | None = None
 
 
-SignalTechnique = SignalTechnique
 
 
 class SourceIncident(ModeleImmutable):
@@ -156,7 +149,6 @@ class SourceIncident(ModeleImmutable):
     date: date
 
 
-SourceIncident = SourceIncident
 
 
 class Incident(ModeleImmutable):
@@ -228,7 +220,6 @@ class Vulnerabilite(ModeleImmutable):
     source_url: HttpUrl
 
 
-Vulnerabilite = Vulnerabilite
 
 
 class AvisSecurite(ModeleImmutable):
@@ -250,6 +241,3 @@ class AvisSecurite(ModeleImmutable):
     extraire_resume: str = Field(max_length=300, alias="excerpt")
     # Liste des identifiants CVE mentionnés
     cves: tuple[str, ...] = ()
-
-
-AvisSecurite = AvisSecurite

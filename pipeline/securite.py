@@ -21,7 +21,6 @@ MOTIFS_DONNEES_SENSIBLES: list[re.Pattern[str]] = [
     re.compile(r"\b[a-fA-F0-9]{32}\b"),  # MD5
     re.compile(r"\b[a-fA-F0-9]{64}\b"),  # SHA256
 ]
-MOTIFS_DONNEES_SENSIBLES = MOTIFS_DONNEES_SENSIBLES
 
 # Motifs de tentative d'injection de prompt dans le texte non fiable issu du darkweb / Telegram
 MOTIFS_INJECTION_PROMPT: list[re.Pattern[str]] = [
@@ -31,7 +30,6 @@ MOTIFS_INJECTION_PROMPT: list[re.Pattern[str]] = [
     re.compile(r"<\s*script[^>]*>", re.IGNORECASE),
     re.compile(r"\[SYSTEM_PROMPT\]", re.IGNORECASE),
 ]
-MOTIFS_INJECTION_PROMPT = MOTIFS_INJECTION_PROMPT
 
 
 def assainir_texte_brut(texte: str | None) -> str:
@@ -83,6 +81,7 @@ class SecuriteDonnees:
     """Pseudonymisation HMAC nécessitant une clé fournie par l'environnement d'exécution."""
 
     def __init__(self, sel_maitre: bytes) -> None:
+        """Valide et conserve une clé maîtresse suffisamment longue pour HMAC."""
         if len(sel_maitre) < 16:
             raise ValueError("La clé HMAC doit contenir au moins 16 octets.")
         self._sel = bytes(sel_maitre)

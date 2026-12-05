@@ -30,33 +30,41 @@ SOURCES = """# SOURCES
 
 
 class FakeCollector(Collecteur):
+    """Fournit un collecteur factice pour les scénarios de test."""
     nom_source = "Fausse source"
 
     async def collecter(self, fetcher: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
+        """Émet les éléments configurés sans effectuer d'appel réseau."""
         data = (await fetcher.recuperer("https://example.org/items")).json()
         for entry in data["items"]:
             yield ElementCollecte(external_id=entry["id"], payload=entry)
 
 
 class PendingCollector(FakeCollector):
+    """Fournit un collecteur contrôlable pour mesurer la concurrence."""
     nom_source = "Source en attente"
 
 
 class CadenceCollector(FakeCollector):
+    """Fournit un collecteur avec une cadence minimale configurable."""
     cadence_minimale_secondes = 1800
 
 
 class FailingCollector(FakeCollector):
+    """Fournit un collecteur qui échoue après avoir émis un élément."""
     async def collecter(self, fetcher: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
+        """Émet un élément puis déclenche l'échec attendu par le test."""
         yield ElementCollecte(external_id="a", payload={"id": "a"})
         raise ValueError("format inattendu")
 
 
 def no_sleep(_: float) -> None:
+    """Remplace l'attente réelle par un délai nul dans les tests."""
     return None
 
 
 def make_settings(tmp_path: Path, **overrides: object) -> Parametres:
+    """Construit les paramètres de pipeline isolés pour les tests."""
     sources = tmp_path / "SOURCES.md"
     sources.write_text(SOURCES, encoding="utf-8")
     values: dict[str, object] = {
@@ -69,7 +77,9 @@ def make_settings(tmp_path: Path, **overrides: object) -> Parametres:
 
 
 def items_transport(calls: list[httpx.Request]) -> httpx.MockTransport:
+    """Crée un transport HTTP factice qui renvoie les éléments demandés."""
     def handler(request: httpx.Request) -> httpx.Response:
+        """Répond au transport de test sans contacter de serveur."""
         calls.append(request)
         return httpx.Response(200, json={"items": [{"id": "a"}, {"id": "b"}]})
 
@@ -78,10 +88,12 @@ def items_transport(calls: list[httpx.Request]) -> httpx.MockTransport:
 
 @pytest.fixture
 def repo() -> Depot:
+    """Fournit un dépôt SQLite isolé pour les tests."""
     return ouvrir_depot(":memory:")
 
 
 def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> None:
+    """Vérifie le scénario : fake collector runs without network."""
     calls: list[httpx.Request] = []
     settings = make_settings(tmp_path)
     result = asyncio.run(
@@ -105,10 +117,12 @@ def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> Non
 
 
 def test_default_collector_client_uses_conditional_cache(tmp_path: Path, repo: Depot) -> None:
+    """Vérifie le scénario : default collector client uses conditional cache."""
     settings = make_settings(tmp_path)
     calls: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """Répond au transport de test sans contacter de serveur."""
         calls.append(request)
         if len(calls) == 1:
             return httpx.Response(
@@ -129,6 +143,7 @@ def test_default_collector_client_uses_conditional_cache(tmp_path: Path, repo: D
 
 
 def test_collector_respects_minimum_interval_between_runs(tmp_path: Path, repo: Depot) -> None:
+    """Vérifie le scénario : collector respects minimum interval between runs."""
     settings = make_settings(tmp_path)
     first_calls: list[httpx.Request] = []
     second_calls: list[httpx.Request] = []
@@ -152,6 +167,7 @@ def test_collector_respects_minimum_interval_between_runs(tmp_path: Path, repo: 
 
 
 def test_unvalidated_source_is_not_executed(tmp_path: Path, repo: Depot) -> None:
+    """Vérifie le scénario : unvalidated source is not executed."""
     calls: list[httpx.Request] = []
     result = asyncio.run(
         executer_collecteur(
@@ -164,6 +180,7 @@ def test_unvalidated_source_is_not_executed(tmp_path: Path, repo: Depot) -> None
 
 
 def test_disabled_source_is_not_executed(tmp_path: Path, repo: Depot) -> None:
+    """Vérifie le scénario : disabled source is not executed."""
     calls: list[httpx.Request] = []
     settings = make_settings(tmp_path, sources_desactivees=frozenset({"fausse source"}))
     result = asyncio.run(
@@ -174,6 +191,7 @@ def test_disabled_source_is_not_executed(tmp_path: Path, repo: Depot) -> None:
 
 
 def test_failure_is_logged_and_keeps_collected_items(tmp_path: Path, repo: Depot) -> None:
+    """Vérifie le scénario : failure is logged and keeps collected items."""
     calls: list[httpx.Request] = []
     result = asyncio.run(
         executer_collecteur(
@@ -187,6 +205,7 @@ def test_failure_is_logged_and_keeps_collected_items(tmp_path: Path, repo: Depot
 
 
 def test_fetcher_retries_and_honours_retry_after() -> None:
+    """Vérifie le scénario : fetcher retries and honours retry after."""
     responses = iter(
         [
             httpx.Response(429, headers={"Retry-After": "7"}),
@@ -207,6 +226,7 @@ def test_fetcher_retries_and_honours_retry_after() -> None:
 
 
 def test_fetcher_gives_up_after_max_retries() -> None:
+    """Vérifie le scénario : fetcher gives up after max retries."""
     fetcher = ClientHttp(
         agent_utilisateur="test",
         delai=0.0,
@@ -219,6 +239,7 @@ def test_fetcher_gives_up_after_max_retries() -> None:
 
 
 def test_fetcher_waits_between_requests() -> None:
+    """Vérifie le scénario : fetcher waits between requests."""
     now = [100.0]
     sleeps: list[float] = []
     fetcher = ClientHttp(
@@ -235,15 +256,18 @@ def test_fetcher_waits_between_requests() -> None:
 
 
 def test_async_fetcher_retries_without_network() -> None:
+    """Vérifie le scénario : async fetcher retries without network."""
     responses = iter(
         [httpx.Response(429, headers={"Retry-After": "5"}), httpx.Response(200, json={"ok": True})]
     )
     sleeps: list[float] = []
 
     async def sleep(delay: float) -> None:
+        """Mémorise le délai simulé sans suspendre le test."""
         sleeps.append(delay)
 
     async def run() -> None:
+        """Exécute le scénario asynchrone sous test."""
         fetcher = ClientHttpAsync(
             agent_utilisateur="test",
             delai=0.0,
@@ -258,6 +282,7 @@ def test_async_fetcher_retries_without_network() -> None:
 
 
 def test_repository_sources_validation_statuses() -> None:
+    """Vérifie le scénario : repository sources validation statuses."""
     statuses = charger_statuts_sources(ROOT / "SOURCES.md")
     for name in ("ransomware.live", "cert-fr", "cisa kev"):
         assert name in statuses
@@ -267,10 +292,12 @@ def test_repository_sources_validation_statuses() -> None:
 
 
 def test_orchestrator_respects_concurrency_limit(tmp_path: Path, repo: Depot) -> None:
+    """Vérifie le scénario : orchestrator respects concurrency limit."""
     active = 0
     maximum = 0
 
     async def execute(collector: Collecteur, _: Depot) -> ResultatExecution:
+        """Mesure le nombre de collecteurs actifs pendant le test."""
         nonlocal active, maximum
         active += 1
         maximum = max(maximum, active)
@@ -289,11 +316,13 @@ def test_orchestrator_respects_concurrency_limit(tmp_path: Path, repo: Depot) ->
 
 
 def test_orchestrator_rejects_non_positive_concurrency_limit(repo: Depot) -> None:
+    """Vérifie le scénario : orchestrator rejects non positive concurrency limit."""
     with pytest.raises(ValueError, match="limite de concurrence"):
         asyncio.run(executer_collecteurs([], repo, limite_concurrence=0))
 
 
 def test_ransomware_live_responses_are_not_archived(tmp_path: Path) -> None:
+    """Vérifie le scénario : ransomware live responses are not archived."""
     response = ReponseHttp(
         url="https://api-pro.ransomware.live/victims/",
         status_code=200,
@@ -308,6 +337,7 @@ def test_ransomware_live_responses_are_not_archived(tmp_path: Path) -> None:
 
 
 def test_settings_from_env() -> None:
+    """Vérifie le scénario : settings from env."""
     settings = Parametres.depuis_env(
         {
             "CYBERCARTE_REQUEST_DELAY": "2.5",

@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_parse_feed_keeps_short_extract_only() -> None:
+    """Vérifie le scénario : parse feed keeps short extract only."""
     items = analyser_flux(FIXTURE.read_bytes(), "alerte")
     assert [i["url"] for i in items] == [
         "https://www.cert.ssi.gouv.fr/alerte/CERTFR-2024-ALE-004/",
@@ -28,9 +29,11 @@ def test_parse_feed_keeps_short_extract_only() -> None:
 
 
 def test_collector_and_build(tmp_path: Path) -> None:
+    """Vérifie le scénario : collector and build."""
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """Répond au transport factice du collecteur CERT-FR."""
         requests.append(request)
         return httpx.Response(200, content=FIXTURE.read_bytes())
 
@@ -52,4 +55,5 @@ def test_collector_and_build(tmp_path: Path) -> None:
 
 
 def test_excerpt_short_text_unchanged() -> None:
+    """Vérifie le scénario : excerpt short text unchanged."""
     assert extraire_resume("Court.") == "Court."

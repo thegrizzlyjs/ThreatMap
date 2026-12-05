@@ -8,6 +8,7 @@ from pipeline.modeles import Incident, SourceIncident
 
 # Test that the Incident model accepts a valid payload
 def test_incident_model_accepts_valid_payload() -> None:
+    """Vérifie le comportement attendu par le test incident model accepts valid payload."""
     incident = Incident(
         id="inc-001",
         organization="Exemple SA",

@@ -77,6 +77,7 @@ class ClientInseeSirene:
     API_URL: str = "https://api.insee.fr/api-sirene/3.11/siren"
 
     def __init__(self, client_id: str, client_secret: str) -> None:
+        """Configure les identifiants OAuth2 sans déclencher d'appel réseau."""
         if not client_id.strip() or not client_secret.strip():
             raise ValueError("Les identifiants OAuth2 INSEE ne peuvent pas être vides.")
         self._client_id = client_id
@@ -142,6 +143,7 @@ class RepertoireEntreprises:
         per_page: int = 10,
         fallback_insee: FallbackSirene | None = None,
     ) -> None:
+        """Configure les clients HTTP, SQLite et la recherche INSEE de repli."""
         self.fetcher = fetcher
         self.repo = repo
         self.per_page = per_page
@@ -205,6 +207,7 @@ class RepertoireEntreprises:
         url: str,
         params: dict[str, str | int] | None = None,
     ) -> list[CandidatEntreprise]:
+        """Charge ou récupère des candidats et conserve uniquement les champs autorisés."""
         self.dernier_statut_non_diffusible = False
         cached = self.repo.obtenir_cache(
             CACHE_NAMESPACE, cache_key, max_age_days=CACHE_DAYS
@@ -241,6 +244,7 @@ def analyser_resultats(data: dict[str, Any]) -> list[CandidatEntreprise]:
 
 
 def _analyser_reponse(data: dict[str, Any]) -> tuple[list[CandidatEntreprise], bool]:
+    """Convertit les résultats API en candidats diffusibles et signale les retraits."""
     results = _lignes_resultat(data)
     candidates: list[CandidatEntreprise] = []
     non_diffusible = False
@@ -311,6 +315,7 @@ def _adresses_pour_geocodage(
 
 
 def _adresse_siege(siege: dict[str, Any]) -> str | None:
+    """Construit une adresse temporaire du siège en écartant les valeurs masquées."""
     valeur = siege.get("adresse")
     if isinstance(valeur, str) and valeur.strip() and "[PROTÉGÉ]" not in valeur.upper():
         return valeur.strip()
@@ -350,6 +355,7 @@ def secteur_critique(code_naf: str | None, version: str = NAF_ACTIVE_VERSION) ->
 
 
 def _lignes_resultat(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Extrait les enregistrements des formats usuels Recherche d'entreprises et INSEE."""
     results = data.get("results")
     if isinstance(results, list):
         return [row for row in results if isinstance(row, dict)]
@@ -363,6 +369,7 @@ def _lignes_resultat(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _normaliser_reponse_insee(payload: dict[str, Any]) -> dict[str, Any]:
+    """Convertit une réponse INSEE en structure interne minimale."""
     unite = _dict(payload.get("uniteLegale"))
     if not unite:
         return payload
@@ -408,6 +415,7 @@ def _normaliser_unite_legale_insee(
 
 
 def _est_entite_juridique_publiable(result: dict[str, Any]) -> bool:
+    """Vérifie qu'une personne morale active et diffusible peut être conservée."""
     nature = str(result.get("nature_juridique") or "")
     siege = _dict(result.get("siege"))
     statut_legal = result.get("etat_administratif") or result.get("etat_administratif_unite_legale")
@@ -422,6 +430,7 @@ def _est_entite_juridique_publiable(result: dict[str, Any]) -> bool:
 
 
 def _est_non_diffusible(result: dict[str, Any]) -> bool:
+    """Indique si un enregistrement contient un statut de diffusion restreinte."""
     siege = _dict(result.get("siege"))
     return (
         _contient_masque(result)
@@ -431,6 +440,7 @@ def _est_non_diffusible(result: dict[str, Any]) -> bool:
 
 
 def _contient_masque(value: Any) -> bool:
+    """Recherche récursivement les marqueurs de données protégées dans une réponse."""
     if isinstance(value, str):
         return "[protégé]" in value.casefold() or "[protege]" in value.casefold()
     if isinstance(value, dict):
@@ -441,14 +451,17 @@ def _contient_masque(value: Any) -> bool:
 
 
 def _identifiant_valide(value: str, length: int) -> bool:
+    """Vérifie qu'un identifiant d'entreprise est composé du nombre de chiffres attendu."""
     return bool(re.fullmatch(rf"\d{{{length}}}", value))
 
 
 def _dict(value: Any) -> dict[str, Any]:
+    """Retourne une valeur dictionnaire ou un dictionnaire vide."""
     return value if isinstance(value, dict) else {}
 
 
 def _texte(value: Any) -> str | None:
+    """Normalise une chaîne ou un entier en texte non vide."""
     if value is None or not isinstance(value, str | int):
         return None
     text = str(value).strip()
@@ -456,6 +469,7 @@ def _texte(value: Any) -> str | None:
 
 
 def _normaliser_categorie(value: str | None) -> str | None:
+    """Réduit les catégories d'entreprise aux valeurs PME, ETI ou GE."""
     if value is None:
         return None
     categorie = value.upper().replace("-", " ").strip()
