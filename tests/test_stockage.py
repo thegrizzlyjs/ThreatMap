@@ -20,6 +20,8 @@ def test_migrations_are_applied_once(tmp_path: Path) -> None:
     assert migrer(conn) == [1, 2, 3, 4, 5, 6]
     assert migrer(conn) == []
     assert version_actuelle(conn) == 6
+    assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    conn.close()
 
 
 def test_incident_can_have_several_sources(repo: Depot) -> None:

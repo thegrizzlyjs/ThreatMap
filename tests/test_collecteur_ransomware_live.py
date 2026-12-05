@@ -1,10 +1,11 @@
+import asyncio
 import json
 from datetime import date
 from pathlib import Path
 
 import httpx
 
-from pipeline.collecteurs.http import ClientHttp
+from pipeline.collecteurs.http import ClientHttpAsync
 from pipeline.collecteurs.lanceur import executer_collecteur
 from pipeline.collecteurs.ransomware_live import (
     CollecteurRansomwareLive,
@@ -43,8 +44,15 @@ def transport(requests: list[httpx.Request]) -> httpx.MockTransport:
 
 def collecter(requetes: list[httpx.Request]) -> list[dict[str, str]]:
     collector = CollecteurRansomwareLive(parametres(), months=1, today=date(2026, 10, 17))
-    fetcher = ClientHttp(agent_utilisateur="test", delai=0.0, transport=transport(requetes))
-    return [item.payload for item in collector.collecter(fetcher)]
+
+    async def run() -> list[dict[str, str]]:
+        fetcher = ClientHttpAsync(
+            agent_utilisateur="test", delai=0.0, transport=transport(requetes)
+        )
+        async with fetcher:
+            return [item.payload async for item in collector.collecter(fetcher)]
+
+    return asyncio.run(run())
 
 
 def test_requests_french_victims_with_api_key() -> None:
@@ -85,7 +93,11 @@ def test_mapping_to_incident_is_a_claim() -> None:
 def test_missing_api_key_skips_without_request() -> None:
     requests: list[httpx.Request] = []
     collector = CollecteurRansomwareLive(parametres(cle_api_ransomware_live=None))
-    result = executer_collecteur(collector, ouvrir_depot(":memory:"), transport=transport(requests))
+    result = asyncio.run(
+        executer_collecteur(
+            collector, ouvrir_depot(":memory:"), transport=transport(requests)
+        )
+    )
     assert result.status == "skipped"
     assert requests == []
 
@@ -96,7 +108,7 @@ def test_runner_stores_items(tmp_path: Path) -> None:
         parametres(dossier_brut=tmp_path), months=2, today=date(2026, 1, 5)
     )
     repo = ouvrir_depot(":memory:")
-    result = executer_collecteur(collector, repo, transport=transport(requests))
+    result = asyncio.run(executer_collecteur(collector, repo, transport=transport(requests)))
     assert result.status == "success"
     assert [dict(r.url.params)["month"] for r in requests] == ["01", "12"]
     assert result.items_new == 2

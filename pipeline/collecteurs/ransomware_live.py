@@ -16,7 +16,7 @@ import base64
 import hashlib
 
 # Types itérables pour les générateurs
-from collections.abc import Iterable
+from collections.abc import AsyncIterator
 
 # Gestion des dates calendaires et des horodatages UTC
 from datetime import UTC, date, datetime
@@ -29,7 +29,7 @@ from pydantic import BaseModel, HttpUrl, ValidationError
 
 # Interfaces de base pour les collecteurs
 from pipeline.collecteurs.base import Collecteur, ElementCollecte
-from pipeline.collecteurs.http import ClientHttp
+from pipeline.collecteurs.http import ClientHttpAsync
 
 # Configuration générale du pipeline
 from pipeline.configuration import Parametres
@@ -92,14 +92,16 @@ class CollecteurRansomwareLive(Collecteur):
             return "RANSOMWARE_LIVE_API_KEY absente"
         return None
 
-    def collecter(self, client_http: ClientHttp | ClientHttp) -> Iterable[ElementCollecte]:
+    async def collecter(
+        self, client_http: ClientHttpAsync
+    ) -> AsyncIterator[ElementCollecte]:
         """Interroge l'API mois par mois et émet les victimes françaises."""
         en_tetes: dict[str, str] = {
             "X-API-KEY": self.parametres.cle_api_ransomware_live or "",
             "Accept": "application/json",
         }
         for annee, mois_num in mois_recents(self.aujourdhui, self.mois):
-            reponse = client_http.recuperer(
+            reponse = await client_http.recuperer(
                 f"{BASE_API}/victims/",
                 params={"country": PAYS_CIBLE, "year": f"{annee:04d}", "month": f"{mois_num:02d}"},
                 headers=en_tetes,
@@ -228,7 +230,7 @@ def vers_incident(revendication: Revendication | Revendication) -> Incident:
         group=revendication.group,
         first_claim_date=revendication.claim_date,
         verification_status="claimed",
-        sources=sources,
+        sources=tuple(sources),
     )
 
 

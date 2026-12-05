@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Callable
 from pathlib import Path
 
@@ -28,8 +29,10 @@ def run(tmp_path: Path, handler: Handler) -> tuple[ResultatExecution, Depot, lis
         tentatives_max=0,
     )
     repo = ouvrir_depot(":memory:")
-    result = executer_collecteur(
-        CollecteurCisaKev(settings), repo, transport=httpx.MockTransport(wrapped)
+    result = asyncio.run(
+        executer_collecteur(
+            CollecteurCisaKev(settings), repo, transport=httpx.MockTransport(wrapped)
+        )
     )
     return result, repo, requests
 

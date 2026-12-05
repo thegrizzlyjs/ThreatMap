@@ -105,8 +105,6 @@ a { color: var(--accent); }
 .dot-claimed { background: var(--claimed); } .dot-corroborated { background: var(--corroborated); }
 .dot-confirmed { background: var(--confirmed); } .dot-denied { background: var(--denied); }
 .popup p { margin: .25rem 0; }
-.maplibregl-popup-content { background: var(--surface); color: var(--text); }
-.maplibregl-popup-tip { border-top-color: var(--surface) !important; border-bottom-color: var(--surface) !important; }
 @media (max-width: 800px) { .legend { display: none; } }
 
 .filters { display: grid; gap: .6rem; margin-bottom: .75rem; }

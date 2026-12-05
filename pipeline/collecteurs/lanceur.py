@@ -22,7 +22,7 @@ import httpx
 from pipeline.collecteurs.base import Collecteur
 
 # Client HTTP de collecte et ses réponses
-from pipeline.collecteurs.http import ClientHttp, ReponseHttp
+from pipeline.collecteurs.http import ClientHttpAsync, ReponseHttp
 
 # Fonctions de vérification du statut des sources
 from pipeline.sources import charger_statuts_sources, est_source_active
@@ -53,13 +53,13 @@ class ResultatExecution:
 ResultatExecution = ResultatExecution
 
 
-def executer_collecteur(
-    collecteur: Collecteur | Collecteur,
-    depot: Depot | Depot,
+async def executer_collecteur(
+    collecteur: Collecteur,
+    depot: Depot,
     *,
-    transport: httpx.BaseTransport | None = None,
-    client_http: ClientHttp | ClientHttp | None = None,
-    fetcher: ClientHttp | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+    client_http: ClientHttpAsync | None = None,
+    fetcher: ClientHttpAsync | None = None,
 ) -> ResultatExecution:
     """Exécute un collecteur si sa source est validée ; ne lève jamais d'exception.
 
@@ -84,7 +84,7 @@ def executer_collecteur(
     client = (
         client_http
         or fetcher
-        or ClientHttp(
+        or ClientHttpAsync(
             agent_utilisateur=parametres.agent_utilisateur,
             delai=parametres.delai_requete,
             tentatives_max=parametres.tentatives_max,
@@ -100,8 +100,8 @@ def executer_collecteur(
     erreur: str | None = None
     logger.info("Collecte %s : début", source)
     try:
-        with client:
-            for element in collecteur.collecter(client):
+        async with client:
+            async for element in collecteur.collecter(client):
                 observes += 1
                 charge_utile: str = json.dumps(element.payload, ensure_ascii=False, sort_keys=True)
                 _, cree = depot.inserer_element_brut(
@@ -134,7 +134,7 @@ def executer_collecteur(
 
 
 def _archiver_reponses(
-    dossier_brut: Path, source: str, reponses: list[ReponseHttp] | list[ReponseHttp]
+    dossier_brut: Path, source: str, reponses: list[ReponseHttp]
 ) -> None:
     """Archive localement chaque réponse brute sous son empreinte (jamais publiée)."""
     if not reponses:

@@ -59,7 +59,9 @@ def repo() -> Depot:
 
 
 def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
+    (tmp_path / "DEMO").write_text("fictif", encoding="utf-8")
     ecrire_exports(repo, tmp_path)
+    assert not (tmp_path / "DEMO").exists()
     geo = json.loads((tmp_path / "incidents.geojson").read_text())
     assert geo["type"] == "FeatureCollection" and len(geo["features"]) == 2
     located = [f for f in geo["features"] if f["geometry"]]

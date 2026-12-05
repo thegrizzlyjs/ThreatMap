@@ -3,15 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
-  <title>À propos — CyberCarte FR</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'none'">
+  <title>À propos — ThreatMap</title>
   <link rel="stylesheet" href="css/style.css">
-  <script src="js/theme.js"></script>
 </head>
 <body class="page">
   <a class="skip-link" href="#contenu">Aller au contenu</a>
   <header class="site-header">
-    <a class="brand" href="./" aria-label="CyberCarte FR, accueil">CyberCarte <span>FR</span></a>
+    <a class="brand" href="./" aria-label="ThreatMap, accueil">ThreatMap</a>
     <nav aria-label="Navigation principale">
       <ul>
         <li><a href="./">Carte</a></li>
@@ -19,13 +18,10 @@
         <li><a href="methodologie.html">Méthodologie</a></li>
       </ul>
     </nav>
-    <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
-      <span class="visually-hidden">Activer le thème sombre</span><span aria-hidden="true">◐</span>
-    </button>
   </header>
   <main id="contenu" class="content prose">
     <h1>À propos</h1>
-    <p>CyberCarte FR est une carte, mise à jour en quasi temps réel, des menaces cyber touchant la
+    <p>ThreatMap est une carte statique des menaces cyber touchant la
       France. Elle rapproche les <strong>revendications publiques</strong> de groupes criminels
       des <strong>déclarations</strong> des organisations, des autorités et de la presse, et
       distingue toujours une revendication d'une confirmation.</p>
@@ -38,7 +34,7 @@
     </ul>
     <h2>Ce qu'elle ne montre pas</h2>
     <ul>
-      <li>Aucune donnée volée : CyberCarte FR ne télécharge, ne consulte et n'héberge jamais le
+      <li>Aucune donnée volée : ThreatMap ne télécharge, ne consulte et n'héberge jamais le
         contenu des fuites.</li>
       <li>Aucune adresse précise : les incidents sont placés au centre de leur commune.</li>
       <li>Aucune donnée personnelle : seules des personnes morales sont rattachées.</li>
@@ -67,6 +63,5 @@
       <li><a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a></li>
     </ul>
   </footer>
-  <script type="module" src="js/app-theme.js"></script>
 </body>
 </html>

@@ -35,39 +35,39 @@ def test_incident_full_structure() -> None:
             latitude=45.75,
             longitude=4.85,
         ),
-        attacker_claims=[
+        attacker_claims=(
             RevendicationAttaquant(
                 group_name="LockBit 3.0",
                 claim_date=date(2026, 10, 1),
                 claimed_data_volume="250 GB",
                 summary="Revendication de vol de données sur le portail RH",
-            )
-        ],
-        victim_statements=[
+            ),
+        ),
+        victim_statements=(
             DeclarationVictime(
                 published_at=date(2026, 10, 2),
                 source_type="organization",
                 statement_summary="Perturbation informatique détectée, prise en charge en cours.",
                 impact_acknowledged=True,
-            )
-        ],
-        technical_signals=[
+            ),
+        ),
+        technical_signals=(
             SignalTechnique(
                 signal_type="cve_exploit",
                 detected_at=date(2026, 10, 1),
                 cve_id="CVE-2026-1234",
                 source_feed="CISA KEV",
-            )
-        ],
-        sources=[
+            ),
+        ),
+        sources=(
             SourceIncident.model_validate(
                 {
                     "url": "https://example.com/source",
                     "type": TypeSource.LEAK_SITE,
                     "date": date(2026, 10, 1),
                 }
-            )
-        ],
+            ),
+        ),
     )
 
     assert incident.attribution_affichee == "claimed by LockBit 3.0 [status: corroborated]"
@@ -85,14 +85,14 @@ def test_corroboration_score_denied() -> None:
         sector="industrie",
         threat_type=TypeMenace.RANSOMWARE,
         first_claim_date=date(2026, 10, 1),
-        victim_statements=[
+        victim_statements=(
             DeclarationVictime(
                 published_at=date(2026, 10, 2),
                 source_type="organization",
                 impact_acknowledged=False,
                 data_leak_confirmed=False,
-            )
-        ],
+            ),
+        ),
     )
     score, explanation, status = calculer_score_corroboration(incident)
     assert status == "denied"
@@ -110,14 +110,14 @@ def test_corroboration_score_confirmed() -> None:
         threat_type=TypeMenace.RANSOMWARE,
         group="Akira",
         first_claim_date=date(2026, 10, 1),
-        attacker_claims=[RevendicationAttaquant(group_name="Akira", claim_date=date(2026, 10, 1))],
-        victim_statements=[
+        attacker_claims=(RevendicationAttaquant(group_name="Akira", claim_date=date(2026, 10, 1)),),
+        victim_statements=(
             DeclarationVictime(
                 published_at=date(2026, 10, 2),
                 source_type="authority",
                 impact_acknowledged=True,
-            )
-        ],
+            ),
+        ),
     )
     score, explanation, status = calculer_score_corroboration(incident)
     assert status == "confirmed"

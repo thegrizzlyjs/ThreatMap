@@ -23,6 +23,8 @@ def connecter(chemin: str | Path) -> sqlite3.Connection:
     conn: sqlite3.Connection = sqlite3.connect(str(chemin))
     # Active l'accès aux colonnes par leur nom
     conn.row_factory = sqlite3.Row
+    if str(chemin) != ":memory:":
+        conn.execute("PRAGMA journal_mode = WAL")
     # Active la vérification des contraintes de clés étrangères
     conn.execute("PRAGMA foreign_keys = ON")
     # Retourne la connexion configurée

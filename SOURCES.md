@@ -9,6 +9,7 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
 | ransomware.live | https://www.ransomware.live/ | agrégateur de revendications | CGU ransomware.live (https://www.ransomware.live/t&c) | oui, usage non commercial avec attribution ; pas de republication des données brutes ni de redistribution sous forme d'API ou de flux | « Source : Ransomware.live » avec lien vers https://www.ransomware.live sur chaque page affichant ces données | validated | 2026-10-17 |
 | CERT-FR | https://www.cert.ssi.gouv.fr/ | autorité publique | Licence Ouverte / Open Licence 2.0 (etalab-2.0), sauf mention contraire | oui, y compris commercial, sous réserve d'attribution ; pas d'usage du logo ANSSI ; pas de framing | « Source : CERT-FR (ANSSI) », lien vers l'avis ou l'alerte d'origine et date de dernière mise à jour | validated | 2026-10-17 |
 | CISA KEV | https://www.cisa.gov/known-exploited-vulnerabilities-catalog | catalogue de vulnérabilités | Creative Commons Zero 1.0 (CC0) | oui, sans restriction ; pas d'usage du logo CISA ni du sceau DHS, pas d'allégation d'approbation | non exigée ; on cite « Source : CISA Known Exploited Vulnerabilities Catalog » par transparence | validated | 2026-10-17 |
+| NVD CVE API | https://nvd.nist.gov/developers/vulnerabilities | catalogue de vulnérabilités | Conditions d'utilisation et limites de débit à vérifier | à vérifier | « Source : NVD », avec lien vers la fiche CVE | to verify | 2026-12-05 |
 
 ## Détail des vérifications
 
@@ -22,7 +23,7 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
 - **Usage non commercial** (§ 5.1) : les données sont librement utilisables pour la recherche,
   la sensibilisation et les projets open source, sans accord préalable, **à condition**
   d'attribuer la source et de respecter les règles d'usage équitable (§ 4).
-- **Usage commercial** (§ 5.2) : interdit sans accord écrit. CyberCarte FR n'est pas commercial ;
+- **Usage commercial** (§ 5.2) : interdit sans accord écrit. ThreatMap n'est pas commercial ;
   toute évolution commerciale exigera un accord.
 - **Accès** (§ 3) : l'API recommandée est `api-pro.ransomware.live` avec une clé personnelle
   gratuite (en-tête `X-API-KEY`). L'ancienne API `api.ransomware.live` (v2, sans clé) est
@@ -32,7 +33,7 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
   interroger plus souvent. Interdiction de relayer les requêtes des utilisateurs finaux, de
   **redistribuer les données sous forme d'API ou de flux**, de **publier les données brutes**
   (« API, fichier ou autre ») et d'imiter le site.
-  → CyberCarte FR ne publie que des incidents **dérivés et enrichis** (champs sélectionnés,
+  → ThreatMap ne publie que des incidents **dérivés et enrichis** (champs sélectionnés,
   rattachement Sirene, localisation à la commune, statut de vérification), jamais la réponse
   brute. La réponse brute reste dans la base locale, qui n'est pas publiée.
 - **Attribution** (§ 6) : « Source : Ransomware.live » avec lien, sur chaque page ou interface
@@ -87,4 +88,5 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
 | Donnée | Lien | Licence | Attribution | Vérifié le |
 |---|---|---|---|---|
 | Contours des départements (Etalab 2025, simplifiés à 1 000 m) | https://www.data.gouv.fr/datasets/contours-administratifs | ODbL (métadonnées data.gouv.fr) | « Contours : Etalab, © contributeurs OpenStreetMap (ODbL) », affichée sur la carte | 2026-10-17 |
-| MapLibre GL JS 6.9.1 | https://github.com/maplibre/maplibre-gl-js | BSD-3-Clause | `web/vendor/maplibre-gl/LICENSE.txt` | 2026-10-17 |
+| Leaflet 1.9.3 | https://github.com/Leaflet/Leaflet | BSD-2-Clause | `web/vendor/leaflet/LICENSE.txt` | 2026-12-05 |
+| Folium 0.19.5 | https://github.com/python-visualization/folium | MIT | Métadonnées de la version verrouillée dans `uv.lock` | 2026-12-05 |

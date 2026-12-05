@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 import httpx
@@ -37,8 +38,10 @@ def test_collector_and_build(tmp_path: Path) -> None:
         fichier_sources=ROOT / "SOURCES.md", dossier_brut=tmp_path, delai_requete=0.0
     )
     repo = ouvrir_depot(":memory:")
-    result = executer_collecteur(
-        CollecteurCertFr(settings), repo, transport=httpx.MockTransport(handler)
+    result = asyncio.run(
+        executer_collecteur(
+            CollecteurCertFr(settings), repo, transport=httpx.MockTransport(handler)
+        )
     )
     assert result.status == "success"
     assert [r.url.path for r in requests] == ["/alerte/feed/", "/avis/feed/"]

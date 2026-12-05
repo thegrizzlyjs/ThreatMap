@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ incident.organization }} — ThreatMap</title>
+  <link rel="stylesheet" href="../css/rebuilt.css">
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="{{ detail_path }}">ThreatMap</a></header>
+  <p class="warning" role="note"><strong>Revendiqué n'est pas confirmé.</strong> {{ disclaimer }}</p>
+  <main class="incident-detail">
+    <h1>{{ incident.organization }}</h1>
+    <p><strong>claimed by {{ incident.claimed_by or "unknown" }}
+      [status: {{ incident.status }}]</strong></p>
+    <p class="badge badge-{{ incident.status }}">{{ incident.status_label }}</p>
+    <dl>
+      <dt>Première revendication</dt><dd>{{ incident.first_claim_date }}</dd>
+      <dt>Type de menace</dt><dd>{{ incident.threat_type }}</dd>
+      <dt>Secteur</dt><dd>{{ incident.sector or "Non renseigné" }}</dd>
+      <dt>Commune</dt><dd>{{ incident.commune or "Non localisé" }}</dd>
+      <dt>Département</dt><dd>{{ incident.department or "Non renseigné" }}</dd>
+    </dl>
+    <h2>Sources</h2>
+    <ul>
+      {% for source in incident.sources %}
+      <li><a href="{{ source.url }}" rel="noopener noreferrer nofollow">{{ source.name }}</a>
+        — {{ source.published_at }}</li>
+      {% else %}
+      <li>Aucune source associée.</li>
+      {% endfor %}
+    </ul>
+    <p><a href="{{ response_path }}">Droit de réponse et retrait</a></p>
+  </main>
+</body>
+</html>

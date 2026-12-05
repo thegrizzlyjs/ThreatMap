@@ -7,7 +7,7 @@ Le contenu collecté est **non fiable** : il est stocké comme donnée, jamais i
 from abc import ABC, abstractmethod
 
 # Type Iterable pour les séquences et générateurs
-from collections.abc import Iterable
+from collections.abc import AsyncIterator
 
 # Décorateur dataclass pour simplifier la définition de classes de données
 from dataclasses import dataclass
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 # Client HTTP utilisé pour effectuer les requêtes de collecte
-from pipeline.collecteurs.http import ClientHttp
+from pipeline.collecteurs.http import ClientHttpAsync
 
 # Configuration générale de l'application
 from pipeline.configuration import Parametres
@@ -50,5 +50,7 @@ class Collecteur(ABC):
         return None
 
     @abstractmethod
-    def collecter(self, client_http: ClientHttp) -> Iterable[ElementCollecte]:
-        """Interroge la source via ``client_http`` et renvoie les éléments utiles."""
+    def collecter(
+        self, client_http: ClientHttpAsync
+    ) -> AsyncIterator[ElementCollecte]:
+        """Interroge la source de façon asynchrone et renvoie les éléments utiles."""

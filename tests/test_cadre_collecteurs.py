@@ -1,12 +1,13 @@
+import asyncio
 import json
-from collections.abc import Iterable
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import httpx
 import pytest
 
 from pipeline.collecteurs.base import Collecteur, ElementCollecte
-from pipeline.collecteurs.http import ClientHttp
+from pipeline.collecteurs.http import ClientHttp, ClientHttpAsync
 from pipeline.collecteurs.lanceur import executer_collecteur
 from pipeline.configuration import Parametres
 from pipeline.sources import charger_statuts_sources, est_source_active
@@ -26,8 +27,8 @@ SOURCES = """# SOURCES
 class FakeCollector(Collecteur):
     nom_source = "Fausse source"
 
-    def collecter(self, fetcher: ClientHttp) -> Iterable[ElementCollecte]:
-        data = fetcher.recuperer("https://example.org/items").json()
+    async def collecter(self, fetcher: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
+        data = (await fetcher.recuperer("https://example.org/items")).json()
         for entry in data["items"]:
             yield ElementCollecte(external_id=entry["id"], payload=entry)
 
@@ -37,7 +38,7 @@ class PendingCollector(FakeCollector):
 
 
 class FailingCollector(FakeCollector):
-    def collecter(self, fetcher: ClientHttp) -> Iterable[ElementCollecte]:
+    async def collecter(self, fetcher: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
         yield ElementCollecte(external_id="a", payload={"id": "a"})
         raise ValueError("format inattendu")
 
@@ -74,14 +75,18 @@ def repo() -> Depot:
 def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> None:
     calls: list[httpx.Request] = []
     settings = make_settings(tmp_path)
-    result = executer_collecteur(FakeCollector(settings), repo, transport=items_transport(calls))
+    result = asyncio.run(
+        executer_collecteur(FakeCollector(settings), repo, transport=items_transport(calls))
+    )
     assert (result.status, result.items_seen, result.items_new) == ("success", 2, 2)
-    assert calls[0].headers["user-agent"].startswith("CyberCarteFR/")
+    assert calls[0].headers["user-agent"].startswith("ThreatMap/")
     archived = list((tmp_path / "raw").rglob("*.raw"))
     assert len(archived) == 1
     assert json.loads(archived[0].read_bytes())["items"][0]["id"] == "a"
 
-    second = executer_collecteur(FakeCollector(settings), repo, transport=items_transport(calls))
+    second = asyncio.run(
+        executer_collecteur(FakeCollector(settings), repo, transport=items_transport(calls))
+    )
     assert (second.items_seen, second.items_new) == (2, 0)
     runs = repo.lister_executions_collecteurs("Fausse source")
     assert [run.status for run in runs] == ["success", "success"]
@@ -89,8 +94,10 @@ def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> Non
 
 def test_unvalidated_source_is_not_executed(tmp_path: Path, repo: Depot) -> None:
     calls: list[httpx.Request] = []
-    result = executer_collecteur(
-        PendingCollector(make_settings(tmp_path)), repo, transport=items_transport(calls)
+    result = asyncio.run(
+        executer_collecteur(
+            PendingCollector(make_settings(tmp_path)), repo, transport=items_transport(calls)
+        )
     )
     assert result.status == "skipped"
     assert calls == []
@@ -100,15 +107,19 @@ def test_unvalidated_source_is_not_executed(tmp_path: Path, repo: Depot) -> None
 def test_disabled_source_is_not_executed(tmp_path: Path, repo: Depot) -> None:
     calls: list[httpx.Request] = []
     settings = make_settings(tmp_path, sources_desactivees=frozenset({"fausse source"}))
-    result = executer_collecteur(FakeCollector(settings), repo, transport=items_transport(calls))
+    result = asyncio.run(
+        executer_collecteur(FakeCollector(settings), repo, transport=items_transport(calls))
+    )
     assert result.status == "skipped"
     assert calls == []
 
 
 def test_failure_is_logged_and_keeps_collected_items(tmp_path: Path, repo: Depot) -> None:
     calls: list[httpx.Request] = []
-    result = executer_collecteur(
-        FailingCollector(make_settings(tmp_path)), repo, transport=items_transport(calls)
+    result = asyncio.run(
+        executer_collecteur(
+            FailingCollector(make_settings(tmp_path)), repo, transport=items_transport(calls)
+        )
     )
     assert result.status == "failed"
     assert result.reason == "ValueError: format inattendu"
@@ -164,11 +175,36 @@ def test_fetcher_waits_between_requests() -> None:
     assert sleeps == [1.5]
 
 
-def test_repository_sources_file_lists_the_first_three_sources() -> None:
+def test_async_fetcher_retries_without_network() -> None:
+    responses = iter(
+        [httpx.Response(429, headers={"Retry-After": "5"}), httpx.Response(200, json={"ok": True})]
+    )
+    sleeps: list[float] = []
+
+    async def sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    async def run() -> None:
+        fetcher = ClientHttpAsync(
+            agent_utilisateur="test",
+            delai=0.0,
+            sleep=sleep,
+            transport=httpx.MockTransport(lambda request: next(responses)),
+        )
+        async with fetcher:
+            assert (await fetcher.recuperer("https://example.org")).json() == {"ok": True}
+
+    asyncio.run(run())
+    assert sleeps == [5.0]
+
+
+def test_repository_sources_validation_statuses() -> None:
     statuses = charger_statuts_sources(ROOT / "SOURCES.md")
     for name in ("ransomware.live", "cert-fr", "cisa kev"):
         assert name in statuses
     assert est_source_active("absente", statuses) == (False, "absente de SOURCES.md")
+    assert statuses["nvd cve api"] == "to verify"
+    assert not est_source_active("NVD CVE API", statuses)[0]
 
 
 def test_settings_from_env() -> None:

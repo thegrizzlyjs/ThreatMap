@@ -554,7 +554,6 @@ class Depot:
             AvisSecurite.model_validate(
                 {
                     **dict(ligne),
-                    "extraire_resume": ligne["excerpt"],
                     "cves": json.loads(ligne["cves"]),
                 }
             )

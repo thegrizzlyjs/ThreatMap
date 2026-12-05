@@ -1,6 +1,7 @@
 {
   "$defs": {
     "AvisSecurite": {
+      "additionalProperties": false,
       "description": "Publication d'une autorité : jamais le texte intégral, seulement un court extrait.",
       "properties": {
         "source_name": {
@@ -34,6 +35,7 @@
           "type": "string"
         },
         "cves": {
+          "default": [],
           "items": {
             "type": "string"
           },
@@ -236,6 +238,7 @@
       "type": "object"
     },
     "Vulnerabilite": {
+      "additionalProperties": false,
       "description": "Vulnérabilité activement exploitée. Jamais rattachée à un lieu.",
       "properties": {
         "cve_id": {
@@ -286,6 +289,7 @@
           "type": "boolean"
         },
         "cwes": {
+          "default": [],
           "items": {
             "type": "string"
           },

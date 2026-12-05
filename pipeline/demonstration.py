@@ -98,7 +98,7 @@ def exports_demonstration(count: int = 1000, seed: int = 1) -> dict[str, str]:
             commune=city if located else None,
             department=dept,
             location_precision="commune" if located else None,
-            sources=[
+            sources=(
                 SourceExport.model_validate(
                     {
                         "name": "démo",
@@ -106,8 +106,8 @@ def exports_demonstration(count: int = 1000, seed: int = 1) -> dict[str, str]:
                         "url": f"https://demo.invalid/{n}",
                         "published_at": day,
                     }
-                )
-            ],
+                ),
+            ),
         )
         # Positionne les coordonnées avec un léger bruit aléatoire
         geometry: GeometriePoint | None = None
@@ -127,16 +127,16 @@ def exports_demonstration(count: int = 1000, seed: int = 1) -> dict[str, str]:
         generated_at=now,
         disclaimer=DISCLAIMER,
         attribution=ATTRIBUTION,
-        features=features,
+        features=tuple(features),
     )
     # Instancie le flux
     feed = Flux(
         generated_at=now,
         disclaimer=DISCLAIMER,
         attribution=ATTRIBUTION,
-        incidents=incidents[:200],
-        vulnerabilities=[],
-        advisories=[],
+        incidents=tuple(incidents[:200]),
+        vulnerabilities=(),
+        advisories=(),
     )
     # Calcule les répartitions statistiques
     by: dict[str, dict[str, int]] = {
@@ -168,7 +168,7 @@ def exports_demonstration(count: int = 1000, seed: int = 1) -> dict[str, str]:
         by_sector=by["sector"],
         vulnerabilities_total=0,
         advisories_total=0,
-        sources=[],
+        sources=(),
     )
     # Dictionnaire des modèles
     models = {"incidents.geojson": collection, "feed.json": feed, "stats.json": stats}

@@ -30,3 +30,5 @@ Thumbs.db
 
 # Exports statiques générés (publiés par la CI, jamais commités)
 web/data/
+/web/index.html
+/web/incidents/

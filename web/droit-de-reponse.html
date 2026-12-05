@@ -3,15 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
-  <title>Droit de réponse et retrait — CyberCarte FR</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'none'">
+  <title>Droit de réponse et retrait — ThreatMap</title>
   <link rel="stylesheet" href="css/style.css">
-  <script src="js/theme.js"></script>
 </head>
 <body class="page">
   <a class="skip-link" href="#contenu">Aller au contenu</a>
   <header class="site-header">
-    <a class="brand" href="./" aria-label="CyberCarte FR, accueil">CyberCarte <span>FR</span></a>
+    <a class="brand" href="./" aria-label="ThreatMap, accueil">ThreatMap</a>
     <nav aria-label="Navigation principale">
       <ul>
         <li><a href="./">Carte</a></li>
@@ -19,9 +18,6 @@
         <li><a href="methodologie.html">Méthodologie</a></li>
       </ul>
     </nav>
-    <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
-      <span class="visually-hidden">Activer le thème sombre</span><span aria-hidden="true">◐</span>
-    </button>
   </header>
   <main id="contenu" class="content prose">
     <p class="draft" role="note"><strong>Brouillon à valider.</strong> Ce texte doit être relu
@@ -34,7 +30,7 @@
     <ol>
       <li>Écrivez à <strong>À COMPLÉTER (adresse de contact dédiée)</strong>. N'utilisez pas les
         tickets publics GitHub si votre demande contient des informations sensibles.</li>
-      <li>Indiquez l'adresse de la fiche concernée (<code>incident.html?id=…</code>), votre
+      <li>Indiquez l'adresse de la fiche concernée (`incidents/<identifiant-haché>.html`), votre
         qualité (représentant de l'organisation, presse, autre) et l'objet de la demande :
         rectification, ajout d'une source (communiqué, démenti) ou retrait.</li>
       <li>Joignez si possible un lien public appuyant votre demande, par exemple un communiqué
@@ -64,6 +60,5 @@
       <li><a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a></li>
     </ul>
   </footer>
-  <script type="module" src="js/app-theme.js"></script>
 </body>
 </html>

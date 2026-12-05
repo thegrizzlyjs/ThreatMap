@@ -10,11 +10,17 @@ from enum import StrEnum
 from typing import Literal
 
 # Classes et validateurs Pydantic pour la modélisation et validation des données
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 # Statut de vérification d'un incident cyber
 StatutVerification = Literal["claimed", "corroborated", "confirmed", "denied"]
 StatutVerification = StatutVerification
+
+
+class ModeleImmutable(BaseModel):
+    """Base des modèles de domaine stricts et non réassignables."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
 
 class TypeMenace(StrEnum):
@@ -69,7 +75,7 @@ class TypeSource(StrEnum):
 TypeSource = TypeSource
 
 
-class LocalisationGeo(BaseModel):
+class LocalisationGeo(ModeleImmutable):
     """Informations de géolocalisation d'une organisation victime."""
 
     # Nom de la commune ou ville
@@ -89,7 +95,7 @@ class LocalisationGeo(BaseModel):
 LocalisationGeo = LocalisationGeo
 
 
-class RevendicationAttaquant(BaseModel):
+class RevendicationAttaquant(ModeleImmutable):
     """Revendication émise par un groupe attaquant."""
 
     # Nom du groupe ou acteur malveillant
@@ -105,7 +111,7 @@ class RevendicationAttaquant(BaseModel):
 RevendicationAttaquant = RevendicationAttaquant
 
 
-class DeclarationVictime(BaseModel):
+class DeclarationVictime(ModeleImmutable):
     """Déclaration ou communication publique de la victime."""
 
     # Date de publication du communiqué
@@ -123,7 +129,7 @@ class DeclarationVictime(BaseModel):
 DeclarationVictime = DeclarationVictime
 
 
-class SignalTechnique(BaseModel):
+class SignalTechnique(ModeleImmutable):
     """Signal technique corroborant un incident."""
 
     # Type de signal technique observé
@@ -139,7 +145,7 @@ class SignalTechnique(BaseModel):
 SignalTechnique = SignalTechnique
 
 
-class SourceIncident(BaseModel):
+class SourceIncident(ModeleImmutable):
     """Référence vers une source documentant un incident."""
 
     # URL publique vers la source
@@ -153,7 +159,7 @@ class SourceIncident(BaseModel):
 SourceIncident = SourceIncident
 
 
-class Incident(BaseModel):
+class Incident(ModeleImmutable):
     """Représentation consolidée d'un incident de sécurité."""
 
     # Identifiant unique de l'incident
@@ -175,17 +181,17 @@ class Incident(BaseModel):
     # Statut de vérification de l'incident
     verification_status: StatutVerification = "claimed"
     # Liste des sources corroborant l'incident
-    sources: list[SourceIncident] = Field(default_factory=list)
+    sources: tuple[SourceIncident, ...] = ()
     # Score de corroboration calculé entre 0 et 100
     corroboration_score: int | None = Field(default=None, ge=0, le=100)
     # Données géographiques associées à la victime
     location: LocalisationGeo | None = None
     # Liste des revendications d'attaquants enregistrées
-    attacker_claims: list[RevendicationAttaquant] = Field(default_factory=list)
+    attacker_claims: tuple[RevendicationAttaquant, ...] = ()
     # Liste des prises de parole de la victime
-    victim_statements: list[DeclarationVictime] = Field(default_factory=list)
+    victim_statements: tuple[DeclarationVictime, ...] = ()
     # Signaux techniques associés à l'incident
-    technical_signals: list[SignalTechnique] = Field(default_factory=list)
+    technical_signals: tuple[SignalTechnique, ...] = ()
 
     @property
     def attribution_affichee(self) -> str:
@@ -193,7 +199,7 @@ class Incident(BaseModel):
         return f"claimed by {self.group} [status: {self.verification_status}]"
 
 
-class Vulnerabilite(BaseModel):
+class Vulnerabilite(ModeleImmutable):
     """Vulnérabilité activement exploitée. Jamais rattachée à un lieu."""
 
     # Identifiant CVE normalisé
@@ -215,7 +221,7 @@ class Vulnerabilite(BaseModel):
     # Indique si l'exploitation est avérée dans des rançongiciels
     known_ransomware_use: bool
     # Identifiants CWE associés aux faiblesses sous-jacentes
-    cwes: list[str] = Field(default_factory=list)
+    cwes: tuple[str, ...] = ()
     # Nom de la source ayant catalogué la vulnérabilité
     source_name: str
     # URL de référence sur la source
@@ -225,10 +231,10 @@ class Vulnerabilite(BaseModel):
 Vulnerabilite = Vulnerabilite
 
 
-class AvisSecurite(BaseModel):
+class AvisSecurite(ModeleImmutable):
     """Publication d'une autorité : jamais le texte intégral, seulement un court extrait."""
 
-    model_config = {"populate_by_name": True}
+    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
 
     # Nom de l'autorité ou source émettrice
     source_name: str
@@ -243,7 +249,7 @@ class AvisSecurite(BaseModel):
     # Extrait court du résumé de l'avis
     extraire_resume: str = Field(max_length=300, alias="excerpt")
     # Liste des identifiants CVE mentionnés
-    cves: list[str] = Field(default_factory=list)
+    cves: tuple[str, ...] = ()
 
 
 AvisSecurite = AvisSecurite

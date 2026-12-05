@@ -11,7 +11,7 @@ import html
 import re
 
 # Types pour les itérables et flux de données
-from collections.abc import Iterable
+from collections.abc import AsyncIterator
 
 # Manipulation des dates calendaires
 from datetime import date
@@ -30,7 +30,7 @@ from pydantic import ValidationError
 
 # Classes de base pour les collecteurs
 from pipeline.collecteurs.base import Collecteur, ElementCollecte
-from pipeline.collecteurs.http import ClientHttp
+from pipeline.collecteurs.http import ClientHttpAsync
 
 # Modèle d'avis de sécurité
 from pipeline.modeles import AvisSecurite
@@ -69,10 +69,14 @@ class CollecteurCertFr(Collecteur):
 
     nom_source: str = NOM_SOURCE
 
-    def collecter(self, client_http: ClientHttp | ClientHttp) -> Iterable[ElementCollecte]:
+    async def collecter(
+        self, client_http: ClientHttpAsync
+    ) -> AsyncIterator[ElementCollecte]:
         """Récupère et extrait les publications récentes du CERT-FR."""
         for genre, url in FLUX.items():
-            reponse = client_http.recuperer(url, headers={"Accept": "application/rss+xml"})
+            reponse = await client_http.recuperer(
+                url, headers={"Accept": "application/rss+xml"}
+            )
             for charge_utile in analyser_flux(reponse.content, genre):
                 yield ElementCollecte(external_id=charge_utile["url"], payload=charge_utile)
 
@@ -127,12 +131,13 @@ def extraire_resume(texte: str, longueur: int = LONGUEUR_EXTRAIT) -> str:
 def vers_avis_securite(charge_utile: dict[str, Any]) -> AvisSecurite | None:
     """Valide et convertit un dictionnaire en modèle AvisSecurite."""
     try:
-        return AvisSecurite.model_validate(
-            {
-                **charge_utile,
-                "extraire_resume": charge_utile.get("excerpt", ""),
-                "source_name": NOM_SOURCE,
-            }
+        charge = {
+            cle: valeur for cle, valeur in charge_utile.items() if cle != "extraire_resume"
+        }
+        charge["excerpt"] = charge_utile.get(
+            "excerpt", charge_utile.get("extraire_resume", "")
         )
+        charge["source_name"] = NOM_SOURCE
+        return AvisSecurite.model_validate(charge)
     except ValidationError:
         return None

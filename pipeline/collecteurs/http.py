@@ -1,6 +1,8 @@
 """Client HTTP poli : délai entre requêtes, reprises bornées, empreinte des réponses."""
 
 # Algorithmes de hachage cryptographique
+# Boucles et primitives de synchronisation asynchrones
+import asyncio
 import hashlib
 
 # Journalisation des requêtes et avertissements
@@ -10,7 +12,7 @@ import logging
 import time
 
 # Types pour les fonctions d'attente/horloge et dictionnaires
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 
 # Structure de données pour instancier des classes typées
 from dataclasses import dataclass, field
@@ -174,6 +176,106 @@ class ClientHttp:
 
     def _temporisation(self, tentative: int) -> float:
         """Calcule le délai d'attente exponentiel selon le rang de la tentative."""
+        return float(min(60.0, max(self.delai, 1.0) * 2 ** (tentative - 1)))
+
+
+@dataclass
+class ClientHttpAsync:
+    """Client asynchrone réutilisable avec délai, reprises et archivage des réponses."""
+
+    agent_utilisateur: str
+    delai: float = 1.0
+    tentatives_max: int = 3
+    delai_attente: float = 30.0
+    transport: httpx.AsyncBaseTransport | None = None
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+    clock: Callable[[], float] = time.monotonic
+    responses: list[ReponseHttp] = field(default_factory=list)
+    _last_request: float | None = None
+    _client: httpx.AsyncClient | None = None
+    _request_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    async def __aenter__(self) -> "ClientHttpAsync":
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.fermer()
+
+    async def fermer(self) -> None:
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
+
+    @property
+    def client(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = httpx.AsyncClient(
+                headers={"User-Agent": self.agent_utilisateur},
+                timeout=self.delai_attente,
+                follow_redirects=True,
+                transport=self.transport,
+            )
+        return self._client
+
+    async def recuperer(
+        self,
+        url: str,
+        *,
+        params: Mapping[str, str | int] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> ReponseHttp:
+        tentative = 0
+        while True:
+            await self._attendre_tour()
+            try:
+                reponse = await self.client.get(url, params=params, headers=headers)
+            except httpx.TransportError as erreur:
+                if tentative >= self.tentatives_max:
+                    raise
+                tentative += 1
+                attente = self._temporisation(tentative)
+                logger.warning(
+                    "Erreur réseau sur %s (%s), reprise %d dans %.1fs",
+                    url,
+                    type(erreur).__name__,
+                    tentative,
+                    attente,
+                )
+                await self.sleep(attente)
+                continue
+            if reponse.status_code in STATUTS_REESSAYABLES and tentative < self.tentatives_max:
+                tentative += 1
+                attente = _attendre_apres(reponse) or self._temporisation(tentative)
+                logger.warning(
+                    "HTTP %d sur %s, reprise %d dans %.1fs",
+                    reponse.status_code,
+                    url,
+                    tentative,
+                    attente,
+                )
+                await self.sleep(attente)
+                continue
+            reponse.raise_for_status()
+            recue = ReponseHttp(
+                url=str(reponse.url),
+                status_code=reponse.status_code,
+                content=reponse.content,
+                sha256=hashlib.sha256(reponse.content).hexdigest(),
+                content_type=reponse.headers.get("content-type", ""),
+            )
+            self.responses.append(recue)
+            return recue
+
+    async def _attendre_tour(self) -> None:
+        async with self._request_lock:
+            maintenant = self.clock()
+            if self._last_request is not None:
+                restant = self.delai - (maintenant - self._last_request)
+                if restant > 0:
+                    await self.sleep(restant)
+            self._last_request = self.clock()
+
+    def _temporisation(self, tentative: int) -> float:
         return float(min(60.0, max(self.delai, 1.0) * 2 ** (tentative - 1)))
 
 

@@ -77,7 +77,7 @@ def construire_elements(repo: Depot) -> list[ElementIncident]:
             commune=org.commune_name if located and org else None,
             department=org.department_code if org else None,
             location_precision="commune" if located else None,
-            sources=[
+            sources=tuple(
                 SourceExport.model_validate(
                     {
                         "name": s.source_name,
@@ -87,7 +87,7 @@ def construire_elements(repo: Depot) -> list[ElementIncident]:
                     }
                 )
                 for s in repo.lister_sources_incident(incident.id)
-            ],
+            ),
         )
         # Géométrie GeoJSON initiale à None
         geometry: GeometriePoint | None = None
@@ -118,16 +118,16 @@ def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, st
         generated_at=now,
         disclaimer=DISCLAIMER,
         attribution=ATTRIBUTION,
-        features=features,
+        features=tuple(features),
     )
     # Instancie le flux feed.json
     feed = Flux(
         generated_at=now,
         disclaimer=DISCLAIMER,
         attribution=ATTRIBUTION,
-        incidents=incidents[:FEED_LIMIT],
-        vulnerabilities=vulnerabilities[:FEED_LIMIT],
-        advisories=advisories[:FEED_LIMIT],
+        incidents=tuple(incidents[:FEED_LIMIT]),
+        vulnerabilities=tuple(vulnerabilities[:FEED_LIMIT]),
+        advisories=tuple(advisories[:FEED_LIMIT]),
     )
     # Instancie les statistiques stats.json
     stats = Statistiques(
@@ -143,7 +143,7 @@ def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, st
         by_sector=dict(Counter(i.naf_section for i in incidents if i.naf_section)),
         vulnerabilities_total=len(vulnerabilities),
         advisories_total=len(advisories),
-        sources=fraicheur(repo),
+        sources=tuple(fraicheur(repo)),
     )
     # Regroupe les modèles instanciés
     models = {"incidents.geojson": collection, "feed.json": feed, "stats.json": stats}
@@ -181,6 +181,9 @@ def ecrire_exports(repo: Depot, out_dir: Path) -> list[Path]:
         written.append(path)
     # Valide la conformité des exports produits
     valider_exports(out_dir)
+    marqueur_demo = out_dir / "DEMO"
+    if marqueur_demo.exists():
+        marqueur_demo.unlink()
     # Retourne la liste des fichiers créés
     return written
 

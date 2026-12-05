@@ -37,7 +37,7 @@ class Strict(BaseModel):
     """Modèle de base interdisant les champs supplémentaires non déclarés."""
 
     # Configuration Pydantic stricte
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
 
 class SourceExport(Strict):
@@ -85,7 +85,7 @@ class ProprietesIncident(Strict):
     # Précision géographique (commune uniquement)
     location_precision: Literal["commune"] | None
     # Liste des sources documentant l'incident
-    sources: list[SourceExport] = Field(min_length=1)
+    sources: tuple[SourceExport, ...] = Field(min_length=1)
 
 
 class GeometriePoint(Strict):
@@ -120,7 +120,7 @@ class CollectionIncidents(Strict):
     # Attributions des sources de données
     attribution: list[str]
     # Liste de toutes les entités d'incidents
-    features: list[ElementIncident]
+    features: tuple[ElementIncident, ...]
 
 
 class Flux(Strict):
@@ -133,11 +133,11 @@ class Flux(Strict):
     # Attribution des sources
     attribution: list[str]
     # Liste des derniers incidents récents
-    incidents: list[ProprietesIncident]
+    incidents: tuple[ProprietesIncident, ...]
     # Liste des vulnérabilités activement exploitées
-    vulnerabilities: list[Vulnerabilite]
+    vulnerabilities: tuple[Vulnerabilite, ...]
     # Liste des avis et alertes officiels
-    advisories: list[AvisSecurite]
+    advisories: tuple[AvisSecurite, ...]
 
 
 class FraicheurSource(Strict):
@@ -175,7 +175,7 @@ class Statistiques(Strict):
     # Nombre total d'avis de sécurité
     advisories_total: int
     # État de fraîcheur des différentes sources
-    sources: list[FraicheurSource]
+    sources: tuple[FraicheurSource, ...]
 
 
 # Mappage entre les noms de fichiers d'export et leurs modèles Pydantic

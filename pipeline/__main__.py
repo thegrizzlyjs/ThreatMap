@@ -3,6 +3,9 @@
 # Module pour analyser les arguments de la ligne de commande
 import argparse
 
+# Exécution du pipeline de collecte asynchrone
+import asyncio
+
 # Module de journalisation des événements
 import logging
 
@@ -25,7 +28,7 @@ from pipeline.collecteurs.cisa_kev import CollecteurCisaKev
 from pipeline.collecteurs.http import ClientHttp
 
 # Fonction d'exécution orchestrée d'un collecteur
-from pipeline.collecteurs.lanceur import executer_collecteur
+from pipeline.collecteurs.lanceur import ResultatExecution, executer_collecteur
 
 # Collecteur pour l'API Ransomware.live
 from pipeline.collecteurs.ransomware_live import CollecteurRansomwareLive
@@ -50,6 +53,7 @@ from pipeline.exportation import ecrire_exports, ecrire_schemas, valider_exports
 
 # Fonction de consolidation des incidents depuis les données brutes
 from pipeline.incidents import construire_incidents
+from pipeline.rendu_web import ecrire_site
 
 # Accès à la base de données et gestionnaire de migrations
 from pipeline.stockage import Depot, connecter, migrer
@@ -136,13 +140,16 @@ def principal(argv: list[str] | None = None) -> int:
         repo = ouvrir_depot(parametres)
         # Normalise les noms des sources demandées
         wanted = {name.lower() for name in args.sources}
-        # Parcourt l'ensemble des collecteurs
-        for collector in construire_collecteurs(parametres):
-            # Ignore le collecteur s'il ne fait pas partie du filtre
-            if wanted and collector.nom_source.lower() not in wanted:
-                continue
-            # Exécute le collecteur
-            result = executer_collecteur(collector, repo)
+
+        async def collecter_sources() -> list[ResultatExecution]:
+            resultats: list[ResultatExecution] = []
+            for collector in construire_collecteurs(parametres):
+                if wanted and collector.nom_source.lower() not in wanted:
+                    continue
+                resultats.append(await executer_collecteur(collector, repo))
+            return resultats
+
+        for result in asyncio.run(collecter_sources()):
             # Prépare le message récapitulatif
             summary = f"{result.source}: {result.status}, {result.items_new} nouveaux"
             # Affiche le résultat avec la raison éventuelle
@@ -191,6 +198,8 @@ def principal(argv: list[str] | None = None) -> int:
         for path in ecrire_exports(ouvrir_depot(parametres), parametres.dossier_export):
             # Affiche chaque fichier produit
             print(f"Écrit : {path}")
+        for path in ecrire_site(parametres.dossier_export):
+            print(f"Site généré : {path}")
         # Termine avec succès
         return 0
 
@@ -198,6 +207,8 @@ def principal(argv: list[str] | None = None) -> int:
     if args.command == "exporter-demonstration":
         # Génère des données de démonstration fictives
         ecrire_demonstration(parametres.dossier_export, args.count)
+        for path in ecrire_site(parametres.dossier_export):
+            print(f"Site de démonstration généré : {path}")
         # Avertit l'utilisateur que ces données ne doivent pas être diffusées
         print(f"Données fictives écrites dans {parametres.dossier_export} (à ne jamais publier)")
         # Termine avec succès

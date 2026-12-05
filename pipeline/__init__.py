@@ -1,1 +1,1 @@
-"""Core pipeline package for CyberCarte FR."""
+"""Core pipeline package for ThreatMap."""

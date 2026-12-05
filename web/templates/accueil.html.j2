@@ -1,0 +1,57 @@
+<div class="site-shell">
+  <header class="site-header">
+    <a class="brand" href="index.html">ThreatMap</a>
+    <nav aria-label="Navigation principale">
+      <a href="about.html">À propos</a>
+      <a href="methodologie.html">Méthodologie</a>
+    </nav>
+  </header>
+  <p class="warning" role="note"><strong>Revendiqué n'est pas confirmé.</strong> {{ disclaimer }}</p>
+  {% if demo %}
+  <p class="demo-warning" role="alert">Données de démonstration — ne pas publier.</p>
+  {% endif %}
+  <main class="layout">
+    <aside class="sidebar" aria-label="Résumé des incidents">
+      <h1>Incidents publics</h1>
+      <p class="freshness">Données générées : {{ generated_at }}</p>
+      <ul class="counts" aria-label="Incidents localisés par statut">
+        {% for status, count in compteurs.items() %}
+        <li><span class="badge badge-{{ status }}">{{ status }}</span> {{ count }}</li>
+        {% endfor %}
+      </ul>
+      <h2>Chronologie</h2>
+      <ol class="incident-list">
+        {% for feature in features %}
+        {% set incident = feature.properties %}
+        <li>
+          <a href="incidents/{{ incident.id | hash_id }}.html">
+            <strong>{{ incident.organization }}</strong>
+          </a>
+          <span class="badge badge-{{ incident.status }}">{{ incident.status_label }}</span>
+          <p>claimed by {{ incident.claimed_by or "unknown" }} [status: {{ incident.status }}]
+            · <time datetime="{{ incident.first_claim_date }}">{{ incident.first_claim_date }}</time></p>
+        </li>
+        {% else %}
+        <li>Aucun incident publié.</li>
+        {% endfor %}
+      </ol>
+    </aside>
+    <section class="map-description" aria-label="Carte de France">
+      <h2 class="visually-hidden">Incidents localisés à la commune</h2>
+      <p>Les points indiquent le centre de la commune, jamais une adresse précise.</p>
+      <p>Contours : Etalab, © contributeurs OpenStreetMap (ODbL).</p>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <p>
+      Sources :
+      <a href="https://www.ransomware.live/">Ransomware.live</a> ·
+      <a href="https://www.cert.ssi.gouv.fr/">CERT-FR (ANSSI)</a> ·
+      <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV</a>
+    </p>
+    <p>Carte : <a href="vendor/leaflet/LICENSE.txt">Leaflet (BSD-2-Clause)</a> · Folium (MIT).</p>
+    <a href="mentions-legales.html">Mentions légales</a>
+    <a href="droit-de-reponse.html">Droit de réponse et retrait</a>
+    <a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a>
+  </footer>
+</div>

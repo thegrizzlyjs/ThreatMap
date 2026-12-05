@@ -5,7 +5,7 @@ officiel ``cisagov/kev-data`` sur GitHub publie le même fichier et sert de repl
 """
 
 # Type Iterable pour les générateurs d'éléments
-from collections.abc import Iterable
+from collections.abc import AsyncIterator
 
 # Type Any pour les données JSON structurées
 from typing import Any
@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 # Classes de base pour les collecteurs
 from pipeline.collecteurs.base import Collecteur, ElementCollecte
-from pipeline.collecteurs.http import ClientHttp
+from pipeline.collecteurs.http import ClientHttpAsync
 
 # Modèle de données pour les vulnérabilités
 from pipeline.modeles import Vulnerabilite
@@ -56,9 +56,11 @@ class CollecteurCisaKev(Collecteur):
 
     nom_source: str = NOM_SOURCE
 
-    def collecter(self, client_http: ClientHttp | ClientHttp) -> Iterable[ElementCollecte]:
+    async def collecter(
+        self, client_http: ClientHttpAsync
+    ) -> AsyncIterator[ElementCollecte]:
         """Télécharge le catalogue KEV et émet chaque vulnérabilité."""
-        catalogue: dict[str, Any] = self._telecharger(client_http)
+        catalogue: dict[str, Any] = await self._telecharger(client_http)
         entrees = catalogue.get("vulnerabilities")
         if not isinstance(entrees, list):
             raise ValueError("Catalogue KEV inattendu : champ « vulnerabilities » absent")
@@ -69,12 +71,14 @@ class CollecteurCisaKev(Collecteur):
                 }
                 yield ElementCollecte(external_id=entree["cveID"], payload=charge_utile)
 
-    def _telecharger(self, client_http: ClientHttp | ClientHttp) -> dict[str, Any]:
+    async def _telecharger(self, client_http: ClientHttpAsync) -> dict[str, Any]:
         """Tente de télécharger le catalogue sur l'URL principale puis sur le miroir."""
         erreur: Exception | None = None
         for url in URLS_FLUX:
             try:
-                data = client_http.recuperer(url, headers={"Accept": "application/json"}).json()
+                data = (
+                    await client_http.recuperer(url, headers={"Accept": "application/json"})
+                ).json()
             except Exception as exc:  # noqa: BLE001 - on tente le miroir officiel
                 erreur = exc
                 continue
