@@ -1,86 +1,94 @@
 """Normalisation des noms d'organisation pour la comparaison."""
 
-# Module pour les expressions régulières
 import re
-
-# Module de gestion des caractères Unicode et décomposition des accents
 import unicodedata
+import tldextract
 
-# Ensemble des formes juridiques et termes génériques à ignorer lors de la normalisation
-LEGAL_FORMS: set[str] = {
-    "sa",
-    "sas",
-    "sasu",
-    "sarl",
-    "eurl",
-    "sca",
-    "scs",
-    "snc",
-    "sci",
-    "scop",
-    "gie",
-    "sem",
-    "spl",
-    "selarl",
-    "selas",
-    "inc",
-    "ltd",
-    "llc",
-    "gmbh",
-    "plc",
-    "corp",
-    "co",
-    "cie",
-    "et",
-    "groupe",
-    "group",
-    "france",
+# Homoglyphe mapping (Cyrillic to Latin)
+HOMOGLYPHS = {
+    'а': 'a',  # Cyrillic small a
+    'е': 'e',  # Cyrillic small e
+    'о': 'o',  # Cyrillic small o
+    'р': 'p',  # Cyrillic small p
+    'с': 'c',  # Cyrillic small c
+    'у': 'y',  # Cyrillic small y
+    'х': 'x',  # Cyrillic small x
+    'і': 'i',  # Cyrillic small i
+    'А': 'A',  # Cyrillic capital A
+    'Е': 'E',  # Cyrillic capital E
+    'О': 'O',  # Cyrillic capital O
+    'Р': 'P',  # Cyrillic capital P
+    'С': 'C',  # Cyrillic capital C
+    'У': 'Y',  # Cyrillic capital Y
+    'Х': 'X',  # Cyrillic capital X
+    'І': 'I',  # Cyrillic capital I
 }
-# Expression régulière identifiant les extensions de domaines internet courantes
-TLD_SUFFIX: re.Pattern[str] = re.compile(r"\.(fr|com|net|org|eu|io|info|biz|co|gouv\.fr|asso\.fr)$")
 
+# Legal forms regex - following the spec's list and adding common ones
+LEGAL_FORMS_RE = re.compile(
+    r"\b(sas|sarl|sa|eurl|sci|gmbh|inc|llc|ltd|se|sasu|sca|scs|snc|scop|gie|sem|spl|selarl|selas|plc|corp|co|cie)\b",
+    re.IGNORECASE
+)
 
-def supprimer_accents(text: str) -> str:
+def resolve_homoglyphs(text: str) -> str:
+    """Substitue les homoglyphes cyrilliques par leurs équivalents latins."""
+    for cyrillic, latin in HOMOGLYPHS.items():
+        text = text.replace(cyrillic, latin)
+    return text
+
+def remove_diacritics(text: str) -> str:
     """Supprime les signes diacritiques (accents) d'une chaîne de caractères."""
-    # Décompose les caractères accentués en forme normale décomposée
-    decomposed: str = unicodedata.normalize("NFKD", text)
-    # Filtre pour exclure les caractères de combinaison (accents)
+    decomposed = unicodedata.normalize("NFKD", text)
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
+def normalize_entity(name: str) -> str:
+    """
+    Normalisation canonique des entités.
+    1. Résolution des homoglyphes.
+    2. Nettoyage d'empreintes URL (via tldextract).
+    3. Translittération et désaccentuation.
+    4. Filtrage des formes juridiques (via regex).
+    5. Suppression des résidus textuels.
+    """
+    if not name:
+        return ""
+
+    # 1. Résolution des homoglyphes
+    text = resolve_homoglyphs(name)
+
+    # 2. Nettoyage d'empreintes URL (via tldextract)
+    # On essaie de voir si c'est un domaine ou une URL
+    if "." in text or "://" in text:
+        extracted = tldextract.extract(text)
+        if extracted.domain:
+            text = extracted.domain
+
+    # 3. Translittération et désaccentuation
+    text = remove_diacritics(text).lower()
+
+    # 4. Filtrage des formes juridiques (via regex)
+    # On remplace d'abord les séparateurs non-alphanumériques par des espaces pour que la regex \b fonctionne bien
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    text = LEGAL_FORMS_RE.sub("", text)
+
+    # 5. Suppression des résidus textuels (espaces redondants)
+    return " ".join(text.split()).strip()
 
 def normaliser_nom(name: str) -> str:
-    """« Exemple S.A.S. » → « exemple » ; « mairie-exemple.fr » → « mairie exemple »."""
-    # Supprime les accents, convertit en minuscules et nettoie les espaces
-    text: str = supprimer_accents(name).lower().strip()
-    # Retire le préfixe www et les extensions de nom de domaine
-    text = TLD_SUFFIX.sub("", text.removeprefix("www."))
-    # Supprime les points intermédiaires dans les acronymes (ex: s.a.s. -> sas)
-    text = re.sub(r"\b([a-z])\.(?=[a-z]\.)", r"\1", text)
-    # Remplace tous les caractères non alphanumériques par des espaces
-    text = re.sub(r"[^a-z0-9]+", " ", text)
-    # Filtre les mots appartenant aux formes juridiques
-    words: list[str] = [word for word in text.split() if word not in LEGAL_FORMS]
-    # Rejoint les mots restants ou retourne le texte de repli
-    return " ".join(words) or text.strip()
-
+    """Alias pour normalize_entity pour compatibilité."""
+    return normalize_entity(name)
 
 def compact(name: str) -> str:
     """Nom normalisé sans espaces, pour comparer à un libellé de domaine."""
-    # Supprime tous les espaces du nom normalisé
-    return normaliser_nom(name).replace(" ", "")
-
+    return normalize_entity(name).replace(" ", "")
 
 def libelle_domaine(domain: str | None) -> str | None:
     """« www.exemple-industrie.fr » → « exempleindustrie » (dernier libellé avant le TLD)."""
-    # Retourne None si le domaine n'est pas renseigné
     if not domain:
         return None
-    # Nettoie le domaine et découpe selon les points
-    parts: list[str] = domain.lower().removeprefix("www.").split(".")
-    # Vérifie qu'il y a au moins un sous-domaine et une extension
-    if len(parts) < 2:
+    extracted = tldextract.extract(domain)
+    label = extracted.domain
+    if not label:
         return None
-    # Gère les extensions composées (.gouv.fr, .asso.fr, .co.uk)
-    label: str = parts[-3] if len(parts) >= 3 and parts[-2] in {"gouv", "asso", "co"} else parts[-2]
     # Nettoie pour ne conserver que les caractères alphanumériques sans accents
-    return re.sub(r"[^a-z0-9]", "", supprimer_accents(label)) or None
+    return re.sub(r"[^a-z0-9]", "", remove_diacritics(label).lower()) or None
