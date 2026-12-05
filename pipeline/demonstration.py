@@ -118,7 +118,9 @@ def exports_demonstration(count: int = 1000, seed: int = 1) -> dict[str, str]:
             )
             geometry = GeometriePoint(type="Point", coordinates=coords)
         # Ajoute la feature
-        features.append(ElementIncident(type="Feature", geometry=geometry, properties=props))
+        features.append(
+            ElementIncident(type="Feature", id=props.id, geometry=geometry, properties=props)
+        )
     # Liste des propriétés d'incidents
     incidents = [f.properties for f in features]
     # Instancie la collection GeoJSON

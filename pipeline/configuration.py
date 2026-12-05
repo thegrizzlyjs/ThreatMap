@@ -40,6 +40,8 @@ class Parametres:
     sources_desactivees: frozenset[str] = field(default_factory=frozenset)
     # Clé d'API optionnelle pour le service Ransomware.live
     cle_api_ransomware_live: str | None = None
+    # Clé HMAC facultative, injectée par l'environnement pour les exclusions persistantes
+    cle_hmac: str | None = None
 
     def __init__(
         self,
@@ -53,6 +55,7 @@ class Parametres:
         agent_utilisateur: str = AGENT_UTILISATEUR_DEFAUT,
         sources_desactivees: frozenset[str] = frozenset(),
         cle_api_ransomware_live: str | None = None,
+        cle_hmac: str | None = None,
     ) -> None:
         object.__setattr__(self, "chemin_bd", chemin_bd)
         object.__setattr__(self, "dossier_brut", dossier_brut)
@@ -64,6 +67,7 @@ class Parametres:
         object.__setattr__(self, "agent_utilisateur", agent_utilisateur)
         object.__setattr__(self, "sources_desactivees", sources_desactivees)
         object.__setattr__(self, "cle_api_ransomware_live", cle_api_ransomware_live)
+        object.__setattr__(self, "cle_hmac", cle_hmac)
 
     @classmethod
     def depuis_env(cls, env: Mapping[str, str] | None = None) -> "Parametres":
@@ -96,6 +100,8 @@ class Parametres:
             ),
             # Récupère la clé d'API Ransomware.live ou None si vide
             cle_api_ransomware_live=env.get("RANSOMWARE_LIVE_API_KEY") or None,
+            # Récupère la clé HMAC sans fournir de valeur par défaut codée en dur
+            cle_hmac=env.get("THREATMAP_HMAC_KEY") or None,
         )
 
 

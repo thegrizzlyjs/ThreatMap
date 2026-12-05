@@ -6,15 +6,20 @@ personnelle, et des coordonnées au niveau de la commune uniquement.
 
 # Sérialisation JSON
 import json
+import os
+import tempfile
 
 # Compteur d'éléments pour les agrégats statistiques
 from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 # Gestion des dates et horodatages UTC
 from datetime import UTC, datetime
 
 # Manipulation des chemins de fichiers
 from pathlib import Path
+from typing import TextIO
 
 # Modèles et constantes d'exportation
 from pipeline.modeles_export import (
@@ -34,6 +39,8 @@ from pipeline.modeles_export import (
 
 # Couche d'accès aux données
 from pipeline.stockage import Depot
+from pipeline.stockage.enregistrements import EnregistrementIncident
+from pipeline.validation import valider_donnees
 
 # Limite du nombre d'éléments inclus dans feed.json
 FEED_LIMIT: int = 200
@@ -43,62 +50,55 @@ SCHEMA_DIR: Path = Path(__file__).resolve().parent.parent / "schemas"
 
 def construire_elements(repo: Depot) -> list[ElementIncident]:
     """Construit la liste des entités GeoJSON à partir des incidents stockés."""
-    # Liste des features GeoJSON
-    features: list[ElementIncident] = []
-    # Parcourt tous les incidents en base
-    for incident in repo.lister_incidents():
-        # Récupère l'organisation rattachée si existante
-        org = (
-            repo.obtenir_organisation(incident.organization_id)
-            if incident.organization_id
-            else None
-        )
-        # Indique si l'incident est géolocalisable au niveau de la commune
-        located: bool = org is not None and org.latitude is not None and org.longitude is not None
-        # Groupe d'attaquants
-        group: str | None = incident.group_name
-        # Libellé de revendication
-        claim: str = f"Revendiqué par {group}" if group else "Revendication d'origine inconnue"
-        # Construit les propriétés de l'incident
-        properties = ProprietesIncident(
-            id=incident.id,
-            organization=org.name if org else incident.victim_name,
-            claimed_by=group,
-            claim_label=claim
-            if incident.verification_status == "claimed"
-            else claim + " ; " + STATUS_LABELS[incident.verification_status].lower(),
-            threat_type=incident.threat_type,
-            status=incident.verification_status,  # type: ignore[arg-type]
-            status_label=STATUS_LABELS[incident.verification_status],
-            first_claim_date=incident.first_claim_date,  # type: ignore[arg-type]
-            sector=incident.claimed_sector,
-            naf_section=org.sector if org else None,
-            siren=org.siren if org else None,
-            commune=org.commune_name if located and org else None,
-            department=org.department_code if org else None,
-            location_precision="commune" if located else None,
-            sources=tuple(
-                SourceExport.model_validate(
-                    {
-                        "name": s.source_name,
-                        "type": s.source_type,
-                        "url": s.url,
-                        "published_at": s.published_at[:10],
-                    }
-                )
-                for s in repo.lister_sources_incident(incident.id)
-            ),
-        )
-        # Géométrie GeoJSON initiale à None
-        geometry: GeometriePoint | None = None
-        # Associe les coordonnées si l'incident est localisé
-        if located and org and org.latitude is not None and org.longitude is not None:
-            coords: tuple[float, float] = (round(org.longitude, 4), round(org.latitude, 4))
-            geometry = GeometriePoint(type="Point", coordinates=coords)
-        # Ajoute l'entité à la liste
-        features.append(ElementIncident(type="Feature", geometry=geometry, properties=properties))
-    # Retourne l'ensemble des entités GeoJSON
-    return features
+    return [_construire_element(repo, incident) for incident in repo.iterer_incidents()]
+
+
+def _construire_element(repo: Depot, incident: EnregistrementIncident) -> ElementIncident:
+    """Construit une Feature à partir d'un enregistrement d'incident."""
+    # Récupère l'organisation rattachée si existante
+    org = (
+        repo.obtenir_organisation(incident.organization_id)
+        if incident.organization_id
+        else None
+    )
+    located: bool = org is not None and org.latitude is not None and org.longitude is not None
+    group: str | None = incident.group_name
+    claim = f"claimed by {group}" if group else "claimed by unknown group"
+    status_label = STATUS_LABELS[incident.verification_status]
+    properties = ProprietesIncident(
+        id=incident.id,
+        organization=org.name if org else incident.victim_name,
+        claimed_by=group,
+        claim_label=f"{claim} — {status_label}",
+        threat_type=incident.threat_type,
+        status=incident.verification_status,  # type: ignore[arg-type]
+        status_label=status_label,
+        first_claim_date=incident.first_claim_date,  # type: ignore[arg-type]
+        sector=incident.claimed_sector,
+        naf_section=org.sector if org else None,
+        siren=org.siren if org else None,
+        commune=org.commune_name if located and org else None,
+        department=org.department_code if org else None,
+        location_precision="commune" if located else None,
+        sources=tuple(
+            SourceExport.model_validate(
+                {
+                    "name": source.source_name,
+                    "type": source.source_type,
+                    "url": source.url,
+                    "published_at": source.published_at[:10],
+                }
+            )
+            for source in repo.lister_sources_incident(incident.id)
+        ),
+    )
+    geometry: GeometriePoint | None = None
+    if located and org and org.latitude is not None and org.longitude is not None:
+        coordinates: tuple[float, float] = (round(org.longitude, 6), round(org.latitude, 6))
+        geometry = GeometriePoint(type="Point", coordinates=coordinates)
+    return ElementIncident(
+        type="Feature", id=incident.id, geometry=geometry, properties=properties
+    )
 
 
 def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, str]:
@@ -148,7 +148,12 @@ def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, st
     # Regroupe les modèles instanciés
     models = {"incidents.geojson": collection, "feed.json": feed, "stats.json": stats}
     # Sérialise chaque modèle en JSON indenté
-    return {name: model.model_dump_json(indent=2) for name, model in models.items()}
+    contents = {
+        name: model.model_dump_json(indent=2, by_alias=True) for name, model in models.items()
+    }
+    for name, content in contents.items():
+        valider_donnees(json.loads(content), SCHEMA_DIR / f"{name.split('.')[0]}.schema.json")
+    return contents
 
 
 def fraicheur(repo: Depot) -> list[FraicheurSource]:
@@ -168,43 +173,173 @@ def fraicheur(repo: Depot) -> list[FraicheurSource]:
     return list(result.values())
 
 
+@dataclass
+class _AgregatsExport:
+    incidents_total: int = 0
+    incidents_localises: int = 0
+    par_statut: Counter[str] = field(default_factory=Counter)
+    par_departement: Counter[str] = field(default_factory=Counter)
+    par_mois: Counter[str] = field(default_factory=Counter)
+    par_groupe: Counter[str] = field(default_factory=Counter)
+    par_secteur: Counter[str] = field(default_factory=Counter)
+    incidents_flux: list[ProprietesIncident] = field(default_factory=list)
+
+
+def _ajouter_agregats(feature: ElementIncident, agregats: _AgregatsExport) -> None:
+    proprietes = feature.properties
+    agregats.incidents_total += 1
+    agregats.incidents_localises += int(feature.geometry is not None)
+    agregats.par_statut[proprietes.status] += 1
+    if proprietes.department:
+        agregats.par_departement[proprietes.department] += 1
+    agregats.par_mois[proprietes.first_claim_date.strftime("%Y-%m")] += 1
+    if proprietes.claimed_by:
+        agregats.par_groupe[proprietes.claimed_by] += 1
+    if proprietes.naf_section:
+        agregats.par_secteur[proprietes.naf_section] += 1
+    if len(agregats.incidents_flux) < FEED_LIMIT:
+        agregats.incidents_flux.append(proprietes)
+
+
+def _creer_fichier_temporaire(destination: Path, ecrire: Callable[[TextIO], None]) -> Path:
+    descripteur, nom_temporaire = tempfile.mkstemp(
+        dir=destination.parent, prefix=f".{destination.name}.", suffix=".tmp"
+    )
+    temporaire = Path(nom_temporaire)
+    try:
+        with os.fdopen(descripteur, "w", encoding="utf-8", newline="") as fichier:
+            ecrire(fichier)
+            fichier.write("\n")
+            fichier.flush()
+            os.fsync(fichier.fileno())
+        return temporaire
+    except Exception:
+        temporaire.unlink(missing_ok=True)
+        raise
+
+
+def _ecrire_geojson_temporaire(
+    repo: Depot, destination: Path, generated_at: datetime
+) -> tuple[Path, _AgregatsExport]:
+    schema_path = SCHEMA_DIR / "incidents.schema.json"
+    entete = CollectionIncidents(
+        type="FeatureCollection",
+        generated_at=generated_at,
+        disclaimer=DISCLAIMER,
+        attribution=ATTRIBUTION,
+        features=(),
+    ).model_dump(mode="json")
+    valider_donnees(entete, schema_path)
+    entete.pop("features")
+    prefixe = json.dumps(entete, ensure_ascii=False, separators=(",", ":"))[:-1]
+    prefixe += ',"features":['
+    agregats = _AgregatsExport()
+
+    def ecrire(fichier: TextIO) -> None:
+        fichier.write(prefixe)
+        premiere_feature = True
+        for incident in repo.iterer_incidents():
+            feature = _construire_element(repo, incident)
+            document = json.loads(feature.model_dump_json())
+            valider_donnees(
+                document,
+                schema_path,
+                reference="#/$defs/ElementIncident",
+            )
+            if not premiere_feature:
+                fichier.write(",")
+            fichier.write(feature.model_dump_json())
+            premiere_feature = False
+            _ajouter_agregats(feature, agregats)
+        fichier.write("]}")
+
+    return _creer_fichier_temporaire(destination, ecrire), agregats
+
+
 def ecrire_exports(repo: Depot, out_dir: Path) -> list[Path]:
-    """Génère, écrit sur disque et valide l'ensemble des fichiers d'export."""
-    # Crée le dossier de destination si nécessaire
+    """Génère les exports en parcours paginé puis les publie atomiquement."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    # Liste des chemins de fichiers écrits
-    written: list[Path] = []
-    # Écrit chaque fichier d'export
-    for name, content in construire_exports(repo).items():
-        path: Path = out_dir / name
-        path.write_text(content + "\n", encoding="utf-8")
-        written.append(path)
-    # Valide la conformité des exports produits
-    valider_exports(out_dir)
+    generated_at = datetime.now(UTC)
+    chemins_temporaires: dict[str, Path] = {}
+    try:
+        chemin_geojson, agregats = _ecrire_geojson_temporaire(
+            repo, out_dir / "incidents.geojson", generated_at
+        )
+        chemins_temporaires["incidents.geojson"] = chemin_geojson
+        vulnerabilites = repo.lister_vulnerabilites()
+        avis = repo.lister_avis()
+        flux = Flux(
+            generated_at=generated_at,
+            disclaimer=DISCLAIMER,
+            attribution=ATTRIBUTION,
+            incidents=tuple(agregats.incidents_flux),
+            vulnerabilities=tuple(vulnerabilites[:FEED_LIMIT]),
+            advisories=tuple(avis[:FEED_LIMIT]),
+        )
+        stats = Statistiques(
+            generated_at=generated_at,
+            incidents_total=agregats.incidents_total,
+            incidents_located=agregats.incidents_localises,
+            by_status=dict(agregats.par_statut),
+            by_department=dict(agregats.par_departement),
+            by_month=dict(sorted(agregats.par_mois.items())),
+            by_group=dict(agregats.par_groupe.most_common()),
+            by_sector=dict(agregats.par_secteur),
+            vulnerabilities_total=len(vulnerabilites),
+            advisories_total=len(avis),
+            sources=tuple(fraicheur(repo)),
+        )
+        for name, model in (("feed.json", flux), ("stats.json", stats)):
+            schema_path = SCHEMA_DIR / f"{name.split('.')[0]}.schema.json"
+            document = json.loads(model.model_dump_json(by_alias=True))
+            valider_donnees(document, schema_path)
+
+            def ecrire_modele(
+                fichier: TextIO, contenu: str = model.model_dump_json(by_alias=True)
+            ) -> None:
+                fichier.write(contenu)
+
+            chemins_temporaires[name] = _creer_fichier_temporaire(
+                out_dir / name, ecrire_modele
+            )
+        for name, temporaire in chemins_temporaires.items():
+            os.replace(temporaire, out_dir / name)
+        descripteur = os.open(out_dir, os.O_RDONLY)
+        try:
+            os.fsync(descripteur)
+        finally:
+            os.close(descripteur)
+    finally:
+        for temporaire in chemins_temporaires.values():
+            temporaire.unlink(missing_ok=True)
     marqueur_demo = out_dir / "DEMO"
     if marqueur_demo.exists():
         marqueur_demo.unlink()
-    # Retourne la liste des fichiers créés
-    return written
+    return [out_dir / name for name in EXPORTS]
 
 
 def valider_exports(out_dir: Path) -> None:
     """Lève une erreur si un fichier manque ou ne respecte pas son contrat."""
     # Valide chaque fichier par rapport à son modèle Pydantic
     for name, model in EXPORTS.items():
-        model.model_validate_json((out_dir / name).read_text(encoding="utf-8"))
+        contenu = (out_dir / name).read_text(encoding="utf-8")
+        model.model_validate_json(contenu)
+        valider_donnees(
+            json.loads(contenu), SCHEMA_DIR / f"{name.split('.')[0]}.schema.json"
+        )
 
 
 def schemas_export() -> dict[str, str]:
     """Génère les schémas JSON Schema pour chaque contrat d'export."""
     # Génère les schémas JSON au format texte indenté
-    return {
-        name.split(".")[0] + ".schema.json": json.dumps(
-            model.model_json_schema(), indent=2, ensure_ascii=False
-        )
-        + "\n"
-        for name, model in EXPORTS.items()
-    }
+    schemas: dict[str, str] = {}
+    for name, model in EXPORTS.items():
+        schema = model.model_json_schema()
+        schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+        schemas[name.split(".")[0] + ".schema.json"] = json.dumps(
+            schema, indent=2, ensure_ascii=False
+        ) + "\n"
+    return schemas
 
 
 def ecrire_schemas(directory: Path = SCHEMA_DIR) -> None:

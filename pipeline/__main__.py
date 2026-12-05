@@ -54,6 +54,7 @@ from pipeline.exportation import ecrire_exports, ecrire_schemas, valider_exports
 # Fonction de consolidation des incidents depuis les données brutes
 from pipeline.incidents import construire_incidents
 from pipeline.rendu_web import ecrire_site
+from pipeline.securite import SecuriteDonnees
 
 # Accès à la base de données et gestionnaire de migrations
 from pipeline.stockage import Depot, connecter, migrer
@@ -82,7 +83,12 @@ def ouvrir_depot(parametres: Parametres) -> Depot:
     # Exécute les migrations de schéma manquantes
     migrer(conn)
     # Retourne l'instance du repository
-    return Depot(conn)
+    securite = (
+        SecuriteDonnees(parametres.cle_hmac.encode("utf-8"))
+        if parametres.cle_hmac is not None
+        else None
+    )
+    return Depot(conn, securite)
 
 
 def principal(argv: list[str] | None = None) -> int:

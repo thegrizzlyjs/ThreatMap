@@ -68,7 +68,8 @@ def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
     assert len(located) == 1
     assert located[0]["geometry"]["coordinates"] == [4.8357, 45.758]
     props = located[0]["properties"]
-    assert props["status"] == "claimed" and props["claim_label"] == "Revendiqué par groupe-a"
+    assert props["status"] == "claimed"
+    assert props["claim_label"] == "claimed by groupe-a — Revendiqué (non confirmé)"
     assert props["status_label"] == "Revendiqué (non confirmé)"
     assert props["location_precision"] == "commune" and props["commune"] == "Lyon"
     unlocated = [f for f in geo["features"] if not f["geometry"]][0]["properties"]

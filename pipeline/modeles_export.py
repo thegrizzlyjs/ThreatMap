@@ -102,6 +102,8 @@ class ElementIncident(Strict):
 
     # Type d'entité fixé à Feature
     type: Literal["Feature"]
+    # Identifiant stable de la Feature GeoJSON (RFC 7946)
+    id: str
     # Géométrie ponctuelle ou None si non localisé
     geometry: GeometriePoint | None
     # Propriétés descriptives de l'incident

@@ -1,8 +1,11 @@
 """Couche de stockage SQLite et persistance des données."""
 
+from pipeline.securite import SecuriteDonnees
 from pipeline.stockage.base_donnees import (
     DOSSIER_MIGRATIONS,
     MIGRATIONS_DIR,
+    MoteurMigration,
+    checkpoint_wal,
     connecter,
     migrations_disponibles,
     migrer,
@@ -19,15 +22,16 @@ from pipeline.stockage.enregistrements import (
 )
 
 
-def ouvrir_depot(chemin: str = ":memory:") -> Depot:
+def ouvrir_depot(
+    chemin: str = ":memory:", securite: SecuriteDonnees | None = None
+) -> Depot:
     """Ouvre une connexion SQLite, applique les migrations et retourne un dépôt prêt à l'emploi."""
     conn = connecter(chemin)
     migrer(conn)
-    return Depot(conn)
+    return Depot(conn, securite)
 
 
 __all__ = [
-    "EnregistrementExecutionCollecteur",
     "DOSSIER_MIGRATIONS",
     "Depot",
     "EnregistrementElementBrut",
@@ -36,21 +40,13 @@ __all__ = [
     "EnregistrementIncident",
     "EnregistrementOrganisation",
     "EnregistrementSourceIncident",
-    "EnregistrementIncident",
-    "EnregistrementSourceIncident",
     "MIGRATIONS_DIR",
-    "EnregistrementOrganisation",
-    "EnregistrementElementBrut",
-    "Depot",
-    "EnregistrementEvenementVerification",
-    "migrations_disponibles",
+    "MoteurMigration",
+    "SecuriteDonnees",
+    "checkpoint_wal",
     "connecter",
-    "connecter",
-    "version_actuelle",
-    "migrer",
     "migrations_disponibles",
     "migrer",
-    "ouvrir_depot",
     "ouvrir_depot",
     "version_actuelle",
 ]

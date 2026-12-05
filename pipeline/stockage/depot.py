@@ -3,25 +3,15 @@
 Les requêtes restent en SQL standard pour faciliter un passage à PostgreSQL.
 """
 
-# Fonctions de hachage SHA-256
 import hashlib
-
-# Sérialisation et désérialisation JSON
 import json
-
-# Module standard SQLite
 import sqlite3
-
-# Gestion des dates et horodatages UTC
+from collections.abc import Iterator
 from datetime import UTC, datetime
-
-# Type générique pour les paramètres SQL
 from typing import Any
 
-# Modèles de données applicatifs
 from pipeline.modeles import AvisSecurite, Vulnerabilite
-
-# Enregistrements bruts et typés de la base de données
+from pipeline.securite import SecuriteDonnees
 from pipeline.stockage.enregistrements import (
     EnregistrementElementBrut,
     EnregistrementEvenementVerification,
@@ -45,14 +35,37 @@ def sha256_texte(texte: str) -> str:
 class Depot:
     """Gestionnaire de persistance et d'accès aux données relationnelles."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(
+        self, conn: sqlite3.Connection, securite: SecuriteDonnees | None = None
+    ) -> None:
         """Initialise le dépôt avec une connexion de base de données."""
         # Conserve la référence à la connexion SQLite
         self.conn: sqlite3.Connection = conn
+        self.securite: SecuriteDonnees | None = securite
 
     def valider(self) -> None:
         """Valide la transaction SQL en cours."""
         self.conn.commit()
+
+    def ajouter_evenement_audit(
+        self,
+        *,
+        identifiant_operateur: str,
+        type_operation: str,
+        empreinte_enregistrement: str,
+    ) -> int:
+        """Ajoute une ligne au journal d'audit append-only."""
+        curseur = self.conn.execute(
+            "INSERT INTO audit_log (horodatage_utc, identifiant_operateur, type_operation, "
+            "empreinte_enregistrement) VALUES (?, ?, ?, ?)",
+            (
+                maintenant_utc(),
+                identifiant_operateur,
+                type_operation,
+                empreinte_enregistrement,
+            ),
+        )
+        return _dernier_id_insere(curseur)
 
     # Organisations -----------------------------------------------------
 
@@ -233,12 +246,29 @@ class Depot:
 
     def lister_incidents(self) -> list[EnregistrementIncident]:
         """Retourne la liste de tous les incidents par ordre antéchronologique."""
-        # Sélectionne tous les incidents triés par date décroissante
-        lignes = self.conn.execute(
+        return list(self.iterer_incidents())
+
+    def iterer_incidents(self, taille_page: int = 500) -> Iterator[EnregistrementIncident]:
+        """Parcourt les incidents par pages en omettant les cibles exclues."""
+        if taille_page < 1:
+            raise ValueError("La taille de page doit être positive.")
+        empreintes_exclues: set[str] = set()
+        if self.securite is not None:
+            from pipeline.stockage.exclusions import GestionExclusions
+
+            empreintes_exclues = GestionExclusions(self, self.securite).empreintes_actives()
+        curseur = self.conn.execute(
             f"SELECT {_COLONNES_INCIDENTS} FROM incidents ORDER BY first_claim_date DESC, id"
-        ).fetchall()
-        # Retourne la liste des objets EnregistrementIncident
-        return [EnregistrementIncident(**dict(ligne)) for ligne in lignes]
+        )
+        while lignes := curseur.fetchmany(taille_page):
+            for ligne in lignes:
+                incident = EnregistrementIncident(**dict(ligne))
+                if (
+                    self.securite is not None
+                    and self.securite.pseudonymiser_identifiant(incident.id) in empreintes_exclues
+                ):
+                    continue
+                yield incident
 
     def rechercher_incidents(
         self, *, normalized_name: str | None = None, domain: str | None = None
@@ -591,4 +621,3 @@ def _dernier_id_insere(curseur: sqlite3.Cursor) -> int:
     if curseur.lastrowid is None:
         raise RuntimeError("L'insertion n'a pas renvoyé d'identifiant.")
     return curseur.lastrowid
-

@@ -12,6 +12,10 @@
           "title": "Type",
           "type": "string"
         },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
         "geometry": {
           "anyOf": [
             {
@@ -28,6 +32,7 @@
       },
       "required": [
         "type",
+        "id",
         "geometry",
         "properties"
       ],
@@ -295,5 +300,6 @@
     "features"
   ],
   "title": "CollectionIncidents",
-  "type": "object"
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

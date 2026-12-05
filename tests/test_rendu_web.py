@@ -21,6 +21,7 @@ def test_site_is_local_and_escapes_collected_content(tmp_path: Path) -> None:
             "features": [
                 {
                     "type": "Feature",
+                    "id": "test-inc-1",
                     "geometry": {"type": "Point", "coordinates": [2.35, 48.86]},
                     "properties": {
                         "id": "test-inc-1",

@@ -2,6 +2,7 @@
 
 # Fonctions de hachage SHA-256
 import hashlib
+import hmac
 
 # Module pour les expressions régulières
 import re
@@ -14,6 +15,9 @@ MOTIFS_DONNEES_SENSIBLES: list[re.Pattern[str]] = [
     re.compile(r"\b[12]\s?\d{2}\s?(?:0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}(?:\s?\d{2})?\b"),
     # Mots de passe / hashes
     re.compile(r"(?:password|passwd|pwd)\s*[:=]\s*[^\s]+", re.IGNORECASE),
+    # Données personnelles et adresses réseau
+    re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
+    re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
     re.compile(r"\b[a-fA-F0-9]{32}\b"),  # MD5
     re.compile(r"\b[a-fA-F0-9]{64}\b"),  # SHA256
 ]
@@ -73,3 +77,26 @@ def sha256_texte(texte: str) -> str:
 def sha256_octets(octets: bytes) -> str:
     """Calcule l'empreinte hexadécimale SHA-256 d'octets bruts."""
     return hashlib.sha256(octets).hexdigest()
+
+
+class SecuriteDonnees:
+    """Pseudonymisation HMAC nécessitant une clé fournie par l'environnement d'exécution."""
+
+    def __init__(self, sel_maitre: bytes) -> None:
+        if len(sel_maitre) < 16:
+            raise ValueError("La clé HMAC doit contenir au moins 16 octets.")
+        self._sel = bytes(sel_maitre)
+
+    def pseudonymiser_identifiant(self, identifiant: str) -> str:
+        """Produit une empreinte stable et non réversible sans la clé maîtresse."""
+        return hmac.new(self._sel, identifiant.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+__all__ = [
+    "MOTIFS_DONNEES_SENSIBLES",
+    "MOTIFS_INJECTION_PROMPT",
+    "SecuriteDonnees",
+    "assainir_texte_brut",
+    "sha256_octets",
+    "sha256_texte",
+]
