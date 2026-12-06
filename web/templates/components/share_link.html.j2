@@ -1,0 +1,20 @@
+{% if canonical_url is defined %}
+<section class="share-panel" aria-labelledby="share-heading">
+  <h2 id="share-heading">Partager ou imprimer cette vue</h2>
+  <div class="share-controls">
+    <label for="share-url">URL complète de cette sélection</label>
+    <input class="share-url" type="text" id="share-url" readonly value="{{ canonical_url }}" aria-describedby="share-help">
+    <p id="share-help">Copiez cette adresse pour partager la carte et les indicateurs sélectionnés. Aucun compte ni presse-papiers automatisé n’est utilisé.</p>
+    <p><a href="#rapport">Préparer le rapport imprimable A4</a>. Lancez ensuite l’impression depuis le navigateur.</p>
+  </div>
+  <dl class="print-filter-summary" aria-label="Critères de la vue imprimée">
+    <dt>Période</dt><dd>{{ period_options[filters.period] }}</dd>
+    <dt>Départements</dt><dd>{{ filters.departments | join(", ") if filters.departments else "Tous" }}</dd>
+    <dt>Secteurs</dt><dd>{% if filters.sectors %}{% for option in filter_options.sectors if option.value in filters.sectors %}{{ option.label }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Tous{% endif %}</dd>
+    <dt>Groupes revendiqués</dt><dd>{{ filters.groups | join(", ") if filters.groups else "Tous" }}</dd>
+    <dt>Statuts de vérification</dt><dd>{% if filters.statuses %}{% for option in filter_options.statuses if option.value in filters.statuses %}{{ option.label }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Tous{% endif %}</dd>
+    <dt>Tension départementale · Bloc 3</dt><dd>{% if filters.severities %}{% for option in filter_options.severities if option.value in filters.severities %}{{ option.label }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Toutes{% endif %}</dd>
+    <dt>Thème</dt><dd>{{ "Clair" if theme == "light" else "Sombre" }}</dd>
+  </dl>
+</section>
+{% endif %}
