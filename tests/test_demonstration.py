@@ -55,8 +55,7 @@ def test_demo_populates_database_and_exports_deterministic_dataset() -> None:
         "Industrie",
     }
     assert all(
-        incident["claim_label"].startswith("claimed by ")
-        and "claimed" in incident["claim_label"]
+        incident["claim_label"].startswith("claimed by ") and "claimed" in incident["claim_label"]
         for incident in feed["incidents"]
     )
     assert all(

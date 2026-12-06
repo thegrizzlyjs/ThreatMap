@@ -59,6 +59,7 @@ def test_collects_and_builds_vulnerabilities(tmp_path: Path) -> None:
 
 def test_falls_back_to_official_github_mirror(tmp_path: Path) -> None:
     """Vérifie le scénario : falls back to official github mirror."""
+
     def handler(request: httpx.Request) -> httpx.Response:
         """Répond au scénario simulé du miroir CISA."""
         if request.url.host == "www.cisa.gov":

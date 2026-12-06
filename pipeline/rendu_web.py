@@ -6,6 +6,7 @@ import math
 import re
 import shutil
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +67,19 @@ LIBELLES_PERIODE = {
     "30d": "30 derniers jours",
     "all": "Toute la période",
 }
+
+
+def _horodatages_build(generated_at: datetime) -> tuple[str, str]:
+    """Formate l'horodatage de génération en ISO-8601 UTC et format court lisible."""
+    horodatage = (
+        generated_at.replace(tzinfo=UTC)
+        if generated_at.tzinfo is None
+        else generated_at.astimezone(UTC)
+    )
+    return (
+        horodatage.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        horodatage.strftime("%Y-%m-%d %H:%MZ"),
+    )
 
 
 def _environnement() -> Environment:
@@ -220,9 +234,7 @@ def _resumer_departements(
                 "code": code,
                 "nom": str(proprietes.get("nom") or f"Département {code}"),
                 "status": statut,
-                "status_label": SEVERITES_DEPARTEMENT.get(
-                    statut, "Aucune synthèse Bloc 3 publiée"
-                ),
+                "status_label": SEVERITES_DEPARTEMENT.get(statut, "Aucune synthèse Bloc 3 publiée"),
                 "index": indice,
                 "active_count": incidents_actifs,
                 "incident_count": incidents_total,
@@ -243,15 +255,12 @@ def _chemin_svg(
     """Construit les commandes SVG d'une géométrie polygonale."""
     chemins: list[str] = []
     for anneau in anneaux:
-        debut_x, debut_y = _projeter(
-            *anneau[0], limites, zone, facteur_longitude
-        )
+        debut_x, debut_y = _projeter(*anneau[0], limites, zone, facteur_longitude)
         commandes = [f"M{debut_x:.2f},{debut_y:.2f}"]
         commandes.extend(
             f"L{x:.2f},{y:.2f}"
             for x, y in (
-                _projeter(*point, limites, zone, facteur_longitude)
-                for point in anneau[1:]
+                _projeter(*point, limites, zone, facteur_longitude) for point in anneau[1:]
             )
         )
         commandes.append("Z")
@@ -283,8 +292,8 @@ def _generer_carte_svg(
         'aria-labelledby="map-title map-description">',
         '<title id="map-title">Carte des incidents publics en France et outre-mer</title>',
         '<desc id="map-description">Contours interactifs des départements métropolitains et '
-        'ultramarins, colorés selon les indicateurs Bloc 3 lorsqu’ils sont disponibles. Les '
-        'incidents sont localisés au centre de leur commune.</desc>',
+        "ultramarins, colorés selon les indicateurs Bloc 3 lorsqu’ils sont disponibles. Les "
+        "incidents sont localisés au centre de leur commune.</desc>",
         '<text class="map-region-label" x="30" y="42">France métropolitaine</text>',
     ]
     resumes = {departement["code"]: departement for departement in departements}
@@ -298,9 +307,7 @@ def _generer_carte_svg(
         and isinstance(departement.get("properties"), dict)
         and str(departement["properties"].get("code", "")).startswith(("97", "98"))
     )
-    hauteur_cellule = ZONE_OUTREMER[3] / max(
-        1, math.ceil(nombre_outremer / COLONNES_OUTREMER)
-    )
+    hauteur_cellule = ZONE_OUTREMER[3] / max(1, math.ceil(nombre_outremer / COLONNES_OUTREMER))
     elements.append(
         f'<text class="map-region-label" x="{ZONE_OUTREMER[0]:.0f}" '
         f'y="{ZONE_OUTREMER[1] + 12:.0f}">Territoires ultramarins</text>'
@@ -386,7 +393,7 @@ def _generer_carte_svg(
             f'data-code="{code}" data-severity="{statut}" '
             f'data-index="{index_texte}" data-active-count="{actifs_texte}" '
             f'data-total-count="{total}" d="{chemin}">'
-            f'<title>{titre_echappe}</title></path></a>'
+            f"<title>{titre_echappe}</title></path></a>"
         )
 
     for feature in features:
@@ -419,9 +426,7 @@ def _generer_carte_svg(
             zone = ZONE_METROPOLE
             facteur_longitude = FACTEUR_LONGITUDE
         elif code_departement in projection_par_code:
-            limites_projection, zone, facteur_longitude = projection_par_code[
-                code_departement
-            ]
+            limites_projection, zone, facteur_longitude = projection_par_code[code_departement]
         else:
             continue
         statut = proprietes.get("status")
@@ -443,7 +448,7 @@ def _generer_carte_svg(
         elements.append(
             f'<a class="map-marker status-{statut}" data-status="{statut}" '
             f'href="{href}" aria-label="{html.escape(libelle, quote=True)}">'
-            f'<title>{html.escape(libelle)}</title>'
+            f"<title>{html.escape(libelle)}</title>"
             f'<circle cx="{x:.2f}" cy="{y:.2f}" r="5"/></a>'
         )
     elements.append("</svg>")
@@ -461,7 +466,21 @@ def preparer_contexte_accueil(
     options_filtres: OptionsFiltres | None = None,
     demo: bool = False,
 ) -> dict[str, Any]:
-    """Prépare un contexte partagé par l'export statique et la route dynamique."""
+    """Prépare un contexte partagé par l'export statique et la route dynamique.
+
+    Args:
+        collection: Collection GeoJSON validée des incidents.
+        statistiques: Synthèse statistique validée ou ``None``.
+        flux: Flux de vulnérabilités et avis récents ou ``None``.
+        limites: GeoJSON local des limites départementales.
+        incidents_selectionnes: Sous-ensemble filtré d'incidents à afficher.
+        filtres: Paramètres de filtrage validés pour la vue courante.
+        options_filtres: Listes blanches d'options disponibles dans le formulaire.
+        demo: Indique si les données proviennent du mode démonstration.
+
+    Returns:
+        Dictionnaire de contexte destiné au gabarit Jinja2 d'accueil.
+    """
     donnees = collection.model_dump(mode="json")
     toutes_features: list[dict[str, Any]] = donnees["features"]
     toutes_features.sort(
@@ -469,9 +488,7 @@ def preparer_contexte_accueil(
     )
     features = toutes_features
     if incidents_selectionnes is not None:
-        identifiants_selectionnes = {
-            incident.properties.id for incident in incidents_selectionnes
-        }
+        identifiants_selectionnes = {incident.properties.id for incident in incidents_selectionnes}
         features = [
             feature
             for feature in toutes_features
@@ -494,9 +511,7 @@ def preparer_contexte_accueil(
         collection.generated_at,
         incidents_filtres=incidents_tableau,
     )
-    donnees_stats = (
-        statistiques.model_dump(mode="json") if statistiques is not None else {}
-    )
+    donnees_stats = statistiques.model_dump(mode="json") if statistiques is not None else {}
     comptages_departements = _compter_departements(toutes_features)
     comptages_exportes = donnees_stats.get("by_department", {})
     if isinstance(comptages_exportes, dict):
@@ -519,11 +534,15 @@ def preparer_contexte_accueil(
         statut = feature.get("properties", {}).get("status")
         compteurs[statut if statut in compteurs else "claimed"] += 1
 
+    build_iso_date, build_short_date = _horodatages_build(collection.generated_at)
+
     return {
         "generated_at": donnees.get("generated_at", "Date inconnue"),
-        "disclaimer": donnees.get(
-            "disclaimer", "Une revendication n'est pas une confirmation."
-        ),
+        "build_iso_date": build_iso_date,
+        "build_short_date": build_short_date,
+        "active_route": "carte",
+        "active_page": "carte",
+        "disclaimer": donnees.get("disclaimer", "Une revendication n'est pas une confirmation."),
         "features": features,
         "tableau": tableau,
         "compteurs": compteurs,
@@ -539,7 +558,15 @@ def preparer_contexte_accueil(
 
 
 def ecrire_site(dossier_donnees: Path, dossier_site: Path | None = None) -> list[Path]:
-    """Génère la carte et les fiches statiques à partir de l'export GeoJSON."""
+    """Génère la carte et les fiches statiques à partir de l'export GeoJSON.
+
+    Args:
+        dossier_donnees: Répertoire contenant ``incidents.geojson`` et les exports associés.
+        dossier_site: Répertoire cible du site généré (parent de ``dossier_donnees`` par défaut).
+
+    Returns:
+        Liste des chemins des fichiers HTML et ressources écrits sur disque.
+    """
     dossier_donnees = dossier_donnees.resolve()
     dossier_site = (dossier_site or dossier_donnees.parent).resolve()
     collection = CollectionIncidents.model_validate_json(
@@ -547,9 +574,7 @@ def ecrire_site(dossier_donnees: Path, dossier_site: Path | None = None) -> list
     )
     donnees = collection.model_dump(mode="json")
     features: list[dict[str, Any]] = donnees["features"]
-    features.sort(
-        key=lambda feature: feature["properties"]["first_claim_date"], reverse=True
-    )
+    features.sort(key=lambda feature: feature["properties"]["first_claim_date"], reverse=True)
     dossier_incidents = dossier_site / "incidents"
     dossier_incidents.mkdir(parents=True, exist_ok=True)
     for ancienne_fiche in dossier_incidents.glob("*.html"):
@@ -588,11 +613,33 @@ def ecrire_site(dossier_donnees: Path, dossier_site: Path | None = None) -> list
         donnees_limites,
         demo=(dossier_donnees / "DEMO").exists(),
     )
+    contexte["stylesheet_href"] = "css/style.css"
+    contexte["home_href"] = "index.html"
+    contexte["nav_prefix"] = ""
+    contexte["map_href"] = "index.html"
+    contexte["events_href"] = "evenements.html"
+    contexte["active_route"] = "carte"
+    contexte["active_page"] = "carte"
+    contexte["form_action"] = "/"
     contenu = environnement.get_template("accueil.html.j2").render(**contexte)
     index = dossier_site / "index.html"
     index.write_text(contenu, encoding="utf-8")
     ecrits = [index]
 
+    contexte_evenements = {
+        **contexte,
+        "active_route": "evenements",
+        "active_page": "evenements",
+        "map_href": "index.html",
+        "events_href": "evenements.html",
+        "form_action": "/evenements.html",
+    }
+    evenements_html = environnement.get_template("evenements.html.j2").render(**contexte_evenements)
+    page_evenements = dossier_site / "evenements.html"
+    page_evenements.write_text(evenements_html, encoding="utf-8")
+    ecrits.append(page_evenements)
+
+    build_iso_date, build_short_date = _horodatages_build(collection.generated_at)
     template_fiche = environnement.get_template("incident.html.j2")
     for feature in features:
         properties = feature.get("properties", {})
@@ -608,6 +655,15 @@ def ecrire_site(dossier_donnees: Path, dossier_site: Path | None = None) -> list
                 disclaimer=donnees.get(
                     "disclaimer", "Une revendication n'est pas une confirmation."
                 ),
+                stylesheet_href="../css/style.css",
+                home_href="../index.html",
+                nav_prefix="../",
+                map_href="../index.html",
+                events_href="../evenements.html",
+                active_route="",
+                active_page="",
+                build_iso_date=build_iso_date,
+                build_short_date=build_short_date,
             ),
             encoding="utf-8",
         )

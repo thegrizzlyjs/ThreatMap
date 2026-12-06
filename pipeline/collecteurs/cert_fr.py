@@ -37,14 +37,12 @@ from pipeline.modeles import AvisSecurite
 
 # Nom de la source dans SOURCES.md
 NOM_SOURCE: str = "CERT-FR"
-SOURCE_NAME: str = NOM_SOURCE
 
 # URLs des flux RSS par type d'alerte ou avis
 FLUX: dict[str, str] = {
     "alerte": "https://www.cert.ssi.gouv.fr/alerte/feed/",
     "avis": "https://www.cert.ssi.gouv.fr/avis/feed/",
 }
-FEEDS = FLUX
 
 # Domaines autorisés pour la validation des liens CERT-FR
 HOTES_AUTORISES: tuple[str, ...] = (
@@ -53,15 +51,12 @@ HOTES_AUTORISES: tuple[str, ...] = (
     "https://www.cert.cyber.gouv.fr/",
     "https://cert.cyber.gouv.fr/",
 )
-ALLOWED_HOSTS = HOTES_AUTORISES
 
 # Longueur maximale d'un extrait de résumé
 LONGUEUR_EXTRAIT: int = 280
-EXCERPT_LENGTH: int = LONGUEUR_EXTRAIT
 
 # Expression régulière de détection des identifiants CVE
 MOTIF_CVE: re.Pattern[str] = re.compile(r"\bCVE-\d{4}-\d{4,}\b")
-CVE_PATTERN = MOTIF_CVE
 
 
 class CollecteurCertFr(Collecteur):
@@ -69,20 +64,34 @@ class CollecteurCertFr(Collecteur):
 
     nom_source: str = NOM_SOURCE
 
-    async def collecter(
-        self, client_http: ClientHttpAsync
-    ) -> AsyncIterator[ElementCollecte]:
-        """Récupère et extrait les publications récentes du CERT-FR."""
+    async def collecter(self, client_http: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
+        """Récupère et extrait les publications récentes du CERT-FR.
+
+        Args:
+            client_http: Client HTTP asynchrone utilisé pour lire les flux RSS.
+
+        Yields:
+            Éléments collectés pour chaque alerte ou avis CERT-FR valide.
+        """
         for genre, url in FLUX.items():
-            reponse = await client_http.recuperer(
-                url, headers={"Accept": "application/rss+xml"}
-            )
+            reponse = await client_http.recuperer(url, headers={"Accept": "application/rss+xml"})
             for charge_utile in analyser_flux(reponse.content, genre):
                 yield ElementCollecte(external_id=charge_utile["url"], payload=charge_utile)
 
 
 def analyser_flux(contenu: bytes, genre: str) -> list[dict[str, Any]]:
-    """Parse le flux XML/RSS et retourne les éléments nettoyés et validés."""
+    """Parse le flux XML/RSS et retourne les éléments nettoyés et validés.
+
+    Args:
+        contenu: Contenu XML brut du flux RSS/Atom CERT-FR.
+        genre: Type de publication (``alerte`` ou ``avis``).
+
+    Returns:
+        Liste des dictionnaires normalisés prêts pour le stockage brut.
+
+    Raises:
+        ValueError: Si le flux XML est malformé et ne contient aucune entrée.
+    """
     flux = feedparser.parse(contenu)
     if flux.get("bozo") and not flux.get("entries"):
         raise ValueError("Flux CERT-FR illisible")
@@ -111,14 +120,29 @@ def analyser_flux(contenu: bytes, genre: str) -> list[dict[str, Any]]:
 
 
 def nettoyer_texte(valeur: str) -> str:
-    """Nettoie les balises HTML et espaces superflus d'une chaîne."""
+    """Nettoie les balises HTML et espaces superflus d'une chaîne.
+
+    Args:
+        valeur: Chaîne HTML ou texte issue d'une entrée RSS.
+
+    Returns:
+        Texte brut désentité et normalisé sans balises HTML.
+    """
     texte: str = html.unescape(re.sub(r"<[^>]+>", " ", valeur))
     texte = texte.replace("\\[", "[").replace("\\]", "]")
     return re.sub(r"\s+", " ", texte).strip()
 
 
 def extraire_resume(texte: str, longueur: int = LONGUEUR_EXTRAIT) -> str:
-    """Tronque proprement un texte à la limite donnée sans couper les mots."""
+    """Tronque proprement un texte à la limite donnée sans couper les mots.
+
+    Args:
+        texte: Texte source à abréger.
+        longueur: Nombre maximal de caractères autorisé pour l'extrait.
+
+    Returns:
+        Extrait conservé tel quel ou tronqué avec points de suspension.
+    """
     if len(texte) <= longueur:
         return texte
     coupe: str = texte[: longueur - 1].rsplit(" ", 1)[0]
@@ -126,14 +150,17 @@ def extraire_resume(texte: str, longueur: int = LONGUEUR_EXTRAIT) -> str:
 
 
 def vers_avis_securite(charge_utile: dict[str, Any]) -> AvisSecurite | None:
-    """Valide et convertit un dictionnaire en modèle AvisSecurite."""
+    """Valide et convertit un dictionnaire en modèle AvisSecurite.
+
+    Args:
+        charge_utile: Dictionnaire extrait d'un flux CERT-FR.
+
+    Returns:
+        Modèle ``AvisSecurite`` validé, ou ``None`` si la validation échoue.
+    """
     try:
-        charge = {
-            cle: valeur for cle, valeur in charge_utile.items() if cle != "extraire_resume"
-        }
-        charge["excerpt"] = charge_utile.get(
-            "excerpt", charge_utile.get("extraire_resume", "")
-        )
+        charge = {cle: valeur for cle, valeur in charge_utile.items() if cle != "extraire_resume"}
+        charge["excerpt"] = charge_utile.get("excerpt", charge_utile.get("extraire_resume", ""))
         charge["source_name"] = NOM_SOURCE
         return AvisSecurite.model_validate(charge)
     except ValidationError:

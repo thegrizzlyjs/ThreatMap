@@ -39,15 +39,12 @@ from pipeline.modeles import Incident, SourceIncident
 
 # URL de base de l'API PRO
 BASE_API: str = "https://api-pro.ransomware.live"
-API_BASE = BASE_API
 
 # URL du site web public de Ransomware.live
 BASE_SITE: str = "https://www.ransomware.live"
-SITE_BASE = BASE_SITE
 
 # Code pays ciblé (France)
 PAYS_CIBLE: str = "FR"
-COUNTRY = PAYS_CIBLE
 
 # Champs conservés, avec leurs anciens noms (API v2) entre parenthèses
 CHAMPS_CONSERVES: dict[str, tuple[str, ...]] = {
@@ -62,7 +59,6 @@ CHAMPS_CONSERVES: dict[str, tuple[str, ...]] = {
     "permalink": ("permalink",),
     "id": ("id",),
 }
-KEPT_FIELDS = CHAMPS_CONSERVES
 
 
 class CollecteurRansomwareLive(Collecteur):
@@ -73,7 +69,7 @@ class CollecteurRansomwareLive(Collecteur):
 
     def __init__(
         self,
-        parametres: Parametres | Parametres,
+        parametres: Parametres,
         *,
         months: int = 2,
         mois: int | None = None,
@@ -88,15 +84,24 @@ class CollecteurRansomwareLive(Collecteur):
         self.today: date = self.aujourdhui
 
     def verifier_configuration(self) -> str | None:
-        """Vérifie la présence de la clé d'API obligatoire."""
+        """Vérifie la présence de la clé d'API obligatoire.
+
+        Returns:
+            Message d'erreur si ``RANSOMWARE_LIVE_API_KEY`` manque, sinon ``None``.
+        """
         if not self.parametres.cle_api_ransomware_live:
             return "RANSOMWARE_LIVE_API_KEY absente"
         return None
 
-    async def collecter(
-        self, client_http: ClientHttpAsync
-    ) -> AsyncIterator[ElementCollecte]:
-        """Interroge l'API mois par mois et émet les victimes françaises."""
+    async def collecter(self, client_http: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
+        """Interroge l'API mois par mois et émet les victimes françaises.
+
+        Args:
+            client_http: Client HTTP asynchrone gérant les en-têtes et reprises.
+
+        Yields:
+            Éléments collectés pour les victimes françaises nettoyées.
+        """
         en_tetes: dict[str, str] = {
             "X-API-KEY": self.parametres.cle_api_ransomware_live or "",
             "Accept": "application/json",
@@ -119,7 +124,15 @@ class CollecteurRansomwareLive(Collecteur):
 
 
 def mois_recents(aujourdhui: date, quantite: int) -> list[tuple[int, int]]:
-    """Génère la liste chronologique décroissante des (année, mois) récents."""
+    """Génère la liste chronologique décroissante des (année, mois) récents.
+
+    Args:
+        aujourdhui: Date de référence servant de point de départ.
+        quantite: Nombre de mois consécutifs à générer (minimum un).
+
+    Returns:
+        Liste de couples ``(annee, mois)`` du plus récent au plus ancien.
+    """
     liste_mois: list[tuple[int, int]] = []
     annee: int = aujourdhui.year
     mois_num: int = aujourdhui.month
@@ -130,7 +143,17 @@ def mois_recents(aujourdhui: date, quantite: int) -> list[tuple[int, int]]:
 
 
 def extraire_victimes(donnees: Any) -> list[dict[str, Any]]:
-    """Accepte une liste ou un objet ``{"victims": [...]}``."""
+    """Accepte une liste ou un objet ``{"victims": [...]}``.
+
+    Args:
+        donnees: Réponse JSON décodée de l'API Ransomware.live.
+
+    Returns:
+        Liste filtrée de dictionnaires représentant les entrées de victimes.
+
+    Raises:
+        ValueError: Si la charge utile ne contient pas de liste de victimes exploitable.
+    """
     if isinstance(donnees, dict):
         donnees = donnees.get("victims", donnees.get("data", []))
     if not isinstance(donnees, list):
@@ -139,7 +162,14 @@ def extraire_victimes(donnees: Any) -> list[dict[str, Any]]:
 
 
 def selectionner_champs(entree: dict[str, Any]) -> dict[str, str]:
-    """Sélectionne et nettoie uniquement les champs autorisés d'une entrée."""
+    """Sélectionne et nettoie uniquement les champs autorisés d'une entrée.
+
+    Args:
+        entree: Objet brut d'une victime renvoyé par l'API.
+
+    Returns:
+        Dictionnaire restreint aux champs publics autorisés et liens HTTPS.
+    """
     charge_utile: dict[str, str] = {}
     for nom, alias_liste in CHAMPS_CONSERVES.items():
         for alias in alias_liste:
@@ -154,7 +184,14 @@ def selectionner_champs(entree: dict[str, Any]) -> dict[str, str]:
 
 
 def identifiant_victime(charge_utile: dict[str, str]) -> str:
-    """Identifiant stable : celui de l'API, sinon Base64 de ``victim@group`` comme l'API."""
+    """Identifiant stable : celui de l'API, sinon Base64 de ``victim@group`` comme l'API.
+
+    Args:
+        charge_utile: Champs sélectionnés d'une revendication.
+
+    Returns:
+        Identifiant externe stable utilisé pour la déduplication brute.
+    """
     if charge_utile.get("id"):
         return charge_utile["id"]
     brut: str = f"{charge_utile['victim']}@{charge_utile.get('group', '')}"
@@ -181,7 +218,14 @@ class Revendication(BaseModel):
 
 
 def analyser_revendication(charge_utile: dict[str, str]) -> Revendication | None:
-    """Valide et parse un dictionnaire de revendication brute."""
+    """Valide et parse un dictionnaire de revendication brute.
+
+    Args:
+        charge_utile: Dictionnaire issu du stockage brut ``raw_items``.
+
+    Returns:
+        Modèle ``Revendication`` validé, ou ``None`` si la validation échoue.
+    """
     try:
         date_rev = _analyser_date(charge_utile.get("attackdate") or charge_utile["discovered"])
         return Revendication.model_validate(
@@ -199,8 +243,15 @@ def analyser_revendication(charge_utile: dict[str, str]) -> Revendication | None
         return None
 
 
-def vers_incident(revendication: Revendication | Revendication) -> Incident:
-    """Convertit une revendication validée en objet Incident complet."""
+def vers_incident(revendication: Revendication) -> Incident:
+    """Convertit une revendication validée en objet Incident complet.
+
+    Args:
+        revendication: Revendication publique validée.
+
+    Returns:
+        Instance d'``Incident`` au statut ``claimed`` avec ses sources associées.
+    """
     sources: list[SourceIncident] = [
         SourceIncident(
             url=revendication.source_url,
@@ -229,8 +280,15 @@ def vers_incident(revendication: Revendication | Revendication) -> Incident:
     )
 
 
-def identifiant_incident(revendication: Revendication | Revendication) -> str:
-    """Génère un identifiant déterministe pour l'incident."""
+def identifiant_incident(revendication: Revendication) -> str:
+    """Génère un identifiant déterministe pour l'incident.
+
+    Args:
+        revendication: Revendication dont les champs identifiants servent au hachage.
+
+    Returns:
+        Identifiant préfixé ``inc-`` suivi de 16 caractères hexadécimaux.
+    """
     cle: str = (
         f"ransomware|{revendication.domain or revendication.victim.lower()}|"
         f"{revendication.group.lower()}"
@@ -239,7 +297,14 @@ def identifiant_incident(revendication: Revendication | Revendication) -> str:
 
 
 def normaliser_domaine(valeur: str | None) -> str | None:
-    """Nettoie et normalise une URL ou un nom de domaine internet."""
+    """Nettoie et normalise une URL ou un nom de domaine internet.
+
+    Args:
+        valeur: Chaîne brute pouvant contenir une URL, un port ou un domaine.
+
+    Returns:
+        Nom de domaine normalisé sans ``www.``, ou ``None`` s'il est invalide ou ``.onion``.
+    """
     if not valeur:
         return None
     domaine: str = valeur.strip().lower()

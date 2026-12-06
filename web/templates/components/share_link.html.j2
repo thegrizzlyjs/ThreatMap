@@ -4,8 +4,9 @@
   <div class="share-controls">
     <label for="share-url">URL complète de cette sélection</label>
     <input class="share-url" type="text" id="share-url" readonly value="{{ canonical_url }}" aria-describedby="share-help">
-    <p id="share-help">Copiez cette adresse pour partager la carte et les indicateurs sélectionnés. Aucun compte ni presse-papiers automatisé n’est utilisé.</p>
-    <p><a href="#rapport">Préparer le rapport imprimable A4</a>. Lancez ensuite l’impression depuis le navigateur.</p>
+    <a class="canonical-direct-link" href="{{ canonical_url }}" rel="bookmark">Lien canonique direct</a>
+    <p id="share-help">Copiez cette adresse HTTP brute pour partager cette vue et les indicateurs sélectionnés. Aucun widget social, compte ni presse-papiers automatisé n’est utilisé.</p>
+    <p><a href="{{ print_target | default('#rapport') }}">Préparer le rapport imprimable A4</a>. Lancez ensuite l’impression depuis le navigateur.</p>
   </div>
   <dl class="print-filter-summary" aria-label="Critères de la vue imprimée">
     <dt>Période</dt><dd>{{ period_options[filters.period] }}</dd>

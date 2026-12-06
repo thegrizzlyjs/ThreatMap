@@ -57,8 +57,6 @@ class EnregistrementOrganisation:
     location_precision: Literal["L1", "L2", "L3", "L4"] | None = None
 
 
-
-
 @dataclass(frozen=True)
 class EnregistrementElementBrut:
     """Enregistrement représentant un élément brut issu des collecteurs."""
@@ -77,8 +75,6 @@ class EnregistrementElementBrut:
     collected_at: str
     # Date et heure ISO du traitement ou None
     processed_at: str | None
-
-
 
 
 @dataclass(frozen=True)
@@ -113,8 +109,6 @@ class EnregistrementIncident:
     updated_at: str
 
 
-
-
 @dataclass(frozen=True)
 class EnregistrementSourceIncident:
     """Enregistrement d'une source rattachée à un incident."""
@@ -135,8 +129,6 @@ class EnregistrementSourceIncident:
     published_at: str
 
 
-
-
 @dataclass(frozen=True)
 class EnregistrementEvenementVerification:
     """Enregistrement d'un événement d'évaluation du statut d'un incident."""
@@ -153,8 +145,6 @@ class EnregistrementEvenementVerification:
     reason: str
     # URL de la source ayant motivé le changement
     source_url: str | None
-
-
 
 
 @dataclass(frozen=True)

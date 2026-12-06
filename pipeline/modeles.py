@@ -47,8 +47,6 @@ class TypeMenace(StrEnum):
     OFFICIAL = "official"
 
 
-
-
 class TypeSource(StrEnum):
     """Catégories de sources d'information sur les menaces."""
 
@@ -70,8 +68,6 @@ class TypeSource(StrEnum):
     CLAIM_AGGREGATOR = "claim_aggregator"
 
 
-
-
 class LocalisationGeo(ModeleImmutable):
     """Informations de géolocalisation d'une organisation victime."""
 
@@ -89,8 +85,6 @@ class LocalisationGeo(ModeleImmutable):
     longitude: float | None = None
 
 
-
-
 class RevendicationAttaquant(ModeleImmutable):
     """Revendication émise par un groupe attaquant."""
 
@@ -102,8 +96,6 @@ class RevendicationAttaquant(ModeleImmutable):
     claimed_data_volume: str | None = None
     # Résumé court de la revendication
     summary: str | None = None
-
-
 
 
 class DeclarationVictime(ModeleImmutable):
@@ -121,8 +113,6 @@ class DeclarationVictime(ModeleImmutable):
     data_leak_confirmed: bool | None = None
 
 
-
-
 class SignalTechnique(ModeleImmutable):
     """Signal technique corroborant un incident."""
 
@@ -136,8 +126,6 @@ class SignalTechnique(ModeleImmutable):
     source_feed: str | None = None
 
 
-
-
 class SourceIncident(ModeleImmutable):
     """Référence vers une source documentant un incident."""
 
@@ -147,8 +135,6 @@ class SourceIncident(ModeleImmutable):
     type: str | TypeSource
     # Date de publication ou de collecte de l'information
     date: date
-
-
 
 
 class Incident(ModeleImmutable):
@@ -187,7 +173,11 @@ class Incident(ModeleImmutable):
 
     @property
     def attribution_affichee(self) -> str:
-        """Formate le libellé d'attribution en français."""
+        """Formate le libellé d'attribution en français.
+
+        Returns:
+            Mention d'attribution incluant le groupe revendicateur et le statut.
+        """
         return f"claimed by {self.group} [status: {self.verification_status}]"
 
 
@@ -218,8 +208,6 @@ class Vulnerabilite(ModeleImmutable):
     source_name: str
     # URL de référence sur la source
     source_url: HttpUrl
-
-
 
 
 class AvisSecurite(ModeleImmutable):

@@ -1,37 +1,44 @@
-name: CI
+name: ThreatMap Continuous Integration
 
 on:
   push:
+    branches: ["main", "develop"]
   pull_request:
+    branches: ["main", "develop"]
 
 permissions:
   contents: read
 
 jobs:
-  quality:
+  validation-qualite:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Extraction des sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup Python
+      - name: Configuration de Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
-      - name: Setup uv
+      - name: Configuration de uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
 
-      - name: Install dependencies
+      - name: Installation des dépendances
         run: uv sync --all-groups --locked
 
-      - name: Ruff
+      - name: Audit statique du code (Ruff)
         run: uv run ruff check .
 
-      - name: Mypy
-        run: uv run mypy .
+      - name: Validation du formatage (Ruff)
+        run: uv run ruff format --check .
 
-      - name: Pytest
-        run: uv run pytest
+      - name: Vérification stricte du typage (Mypy)
+        run: uv run mypy --strict .
+
+      - name: Exécution des tests et contrôle de couverture (Pytest)
+        run: uv run pytest --cov=pipeline --cov=app --cov-fail-under=85 --cov-report=term-missing --cov-report=xml tests/

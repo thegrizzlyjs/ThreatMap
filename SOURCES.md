@@ -97,3 +97,30 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
 | Contours des départements (Etalab 2025, simplifiés à 1 000 m) | https://www.data.gouv.fr/datasets/contours-administratifs | ODbL (métadonnées data.gouv.fr) | « Contours : Etalab, © contributeurs OpenStreetMap (ODbL) », affichée sur la carte | 2026-10-17 |
 | Leaflet 1.9.3 | https://github.com/Leaflet/Leaflet | BSD-2-Clause | `web/vendor/leaflet/LICENSE.txt` | 2026-12-05 |
 | Folium 0.19.5 | https://github.com/python-visualization/folium | MIT | Métadonnées de la version verrouillée dans `uv.lock` | 2026-12-05 |
+
+## Grille d'audit opérationnel & quotas OSINT
+
+### Audit des sources intégrées au dépôt
+
+| Source | Licence / CGU | Type d'accès | Quota / Cadence configurée | Statut opérationnel |
+|---|---|---|---|---|
+| ransomware.live | CGU ransomware.live (usage non commercial, pas de republication brute) | Clé API PRO (`X-API-KEY`) | Cadence minimale 1 800 s (30 min), délai HTTP poli | Validé (collecteur actif) |
+| CERT-FR | Licence Ouverte 2.0 (`etalab-2.0`) | Flux RSS publics | Délai poli ≥ 1 s + revalidation conditionnelle | Validé (collecteur actif) |
+| CISA KEV | CC0 1.0 (Public Domain) | JSON REST + miroir GitHub | Délai poli ≥ 1 s + ETag / Last-Modified | Validé (collecteur actif) |
+| NVD CVE API | Conditions NVD API 2.0 à vérifier | REST API (clé optionnelle `NVD_API_KEY`) | Cadence 7 200 s, pause 6 s sans clé | En attente (`to verify`) |
+| MISP CIRCL OSINT | Conditions MISP CIRCL OSINT à vérifier | Flux JSON (`manifest.json`) | Cadence 1 800 s, marge `If-Modified-Since` 24 h | En attente (`to verify`) |
+| MISP CERT-FR TLP:CLEAR | Conditions TLP:CLEAR CERT-FR à vérifier | Flux JSON (`manifest.json`) | Cadence 1 800 s, métadonnées publiques uniquement | En attente (`to verify`) |
+| EUVD ENISA | Conditions EUVD ENISA à vérifier | API REST paginée | Cadence 3 600 s | En attente (`to verify`) |
+| CERT-EU Advisories | Conditions CERT-EU à vérifier | Flux RSS public | Cadence 3 600 s, filtrage domaine `cert.europa.eu` | En attente (`to verify`) |
+| API Recherche d’entreprises | Conditions API publique Etalab à confirmer | REST JSON sans clé | Délai ≥ 0,2 s + cache SQLite 30 j | En attente (`to verify`) |
+| API INSEE Sirene v3 | Conditions INSEE Sirene à vérifier | OAuth2 (`INSEE_CLIENT_ID` / `INSEE_CLIENT_SECRET`) | Repli unitaire sur SIREN uniquement | En attente (`to verify`) |
+| API Géoplateforme IGN | Conditions Géoplateforme IGN à confirmer | REST GeoJSON sans clé | Quota ≤ 40 req/s (`GEOCODING_MIN_INTERVAL = 0.025 s`) + cache 30 j | En attente (`to verify`) |
+
+### Grille d'évaluation OSINT de référence (sources externes admissibles)
+
+| Source | Licence / CGU | Type d'accès | Quota d'appels | Statut opérationnel |
+|---|---|---|---|---|
+| AbuseIPDB | API v2 (Freemium) | Clé API | 1 000 req/jour | Référence documentée (non collectée tant qu'absente du tableau principal) |
+| URLhaus | CC0 (Public Domain) | REST / Batch | Illimité | Référence documentée (non collectée tant qu'absente du tableau principal) |
+| ThreatFox | CC0 (Public Domain) | REST Export | Illimité | Référence documentée (non collectée tant qu'absente du tableau principal) |
+| OpenPhish | Usage académique/communautaire | RSS / Plain text | 12 req/heure | Référence documentée (non collectée tant qu'absente du tableau principal) |

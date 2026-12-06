@@ -2,16 +2,30 @@
 
 import hashlib
 import sqlite3
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final
+from typing import Final, TypeVar
+
+_T = TypeVar("_T")
 
 DOSSIER_MIGRATIONS: Final[Path] = Path(__file__).resolve().parent / "migrations"
 MIGRATIONS_DIR: Final[Path] = DOSSIER_MIGRATIONS
 
 
 def connecter(chemin: str | Path) -> sqlite3.Connection:
-    """Ouvre une connexion SQLite avec les réglages de concurrence du projet."""
+    """Ouvre une connexion SQLite avec les réglages de concurrence du projet.
+
+    Args:
+        chemin: Chemin du fichier SQLite ou ``:memory:``.
+
+    Returns:
+        Connexion SQLite configurée (WAL, clés étrangères, ``busy_timeout``).
+
+    Raises:
+        RuntimeError: Si le mode journal WAL ne peut pas être activé sur disque.
+    """
     valeur_chemin = str(chemin)
     if valeur_chemin != ":memory:":
         Path(chemin).parent.mkdir(parents=True, exist_ok=True)
@@ -34,7 +48,18 @@ def connecter(chemin: str | Path) -> sqlite3.Connection:
 
 
 def checkpoint_wal(conn: sqlite3.Connection, *, truncate: bool = True) -> tuple[int, int, int]:
-    """Effectue un checkpoint WAL explicite à la fin d'un lot d'écritures."""
+    """Effectue un checkpoint WAL explicite à la fin d'un lot d'écritures.
+
+    Args:
+        conn: Connexion SQLite ouverte en mode WAL.
+        truncate: Indique s'il faut tronquer le fichier WAL après synchronisation.
+
+    Returns:
+        Triplet ``(busy, log_frames, checkpointed_frames)`` retourné par SQLite.
+
+    Raises:
+        RuntimeError: Si le PRAGMA ``wal_checkpoint`` ne renvoie aucun résultat.
+    """
     mode = "TRUNCATE" if truncate else "PASSIVE"
     resultat = conn.execute(f"PRAGMA wal_checkpoint({mode})").fetchone()
     if resultat is None:
@@ -45,7 +70,17 @@ def checkpoint_wal(conn: sqlite3.Connection, *, truncate: bool = True) -> tuple[
 def migrations_disponibles(
     dossier: str | Path = DOSSIER_MIGRATIONS,
 ) -> list[tuple[int, Path]]:
-    """Liste et ordonne les scripts SQL numérotés sans doublon."""
+    """Liste et ordonne les scripts SQL numérotés sans doublon.
+
+    Args:
+        dossier: Répertoire contenant les fichiers de migration ``NNNN_*.sql``.
+
+    Returns:
+        Liste ordonnée de paires ``(numero_version, chemin_fichier)``.
+
+    Raises:
+        RuntimeError: Si un nom est invalide, dupliqué ou non séquentiel.
+    """
     migrations: list[tuple[int, Path]] = []
     for chemin in sorted(Path(dossier).glob("*.sql")):
         try:
@@ -66,9 +101,7 @@ def _checksum(chemin: Path) -> str:
     return hashlib.sha256(chemin.read_bytes()).hexdigest()
 
 
-def _assurer_table_migrations(
-    conn: sqlite3.Connection, dossier: Path = DOSSIER_MIGRATIONS
-) -> None:
+def _assurer_table_migrations(conn: sqlite3.Connection, dossier: Path = DOSSIER_MIGRATIONS) -> None:
     """Crée ou convertit la table de suivi des migrations vers son schéma courant."""
     table = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'"
@@ -119,7 +152,14 @@ def _assurer_table_migrations(
 
 
 def version_actuelle(conn: sqlite3.Connection) -> int:
-    """Récupère le numéro entier de la dernière migration appliquée."""
+    """Récupère le numéro entier de la dernière migration appliquée.
+
+    Args:
+        conn: Connexion SQLite à inspecter.
+
+    Returns:
+        Numéro de version maximal appliqué, ou ``0`` si aucune migration n'a été jouée.
+    """
     _assurer_table_migrations(conn)
     ligne = conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()
     return int(ligne[0]) if ligne is not None and ligne[0] is not None else 0
@@ -128,15 +168,21 @@ def version_actuelle(conn: sqlite3.Connection) -> int:
 class MoteurMigration:
     """Applique chaque migration dans une transaction immédiate et vérifie son empreinte."""
 
-    def __init__(
-        self, conn: sqlite3.Connection, dossier: str | Path = DOSSIER_MIGRATIONS
-    ) -> None:
+    def __init__(self, conn: sqlite3.Connection, dossier: str | Path = DOSSIER_MIGRATIONS) -> None:
         """Configure le moteur avec sa connexion et son répertoire de scripts SQL."""
         self.conn = conn
         self.dossier = Path(dossier)
 
     def migrer(self) -> int:
-        """Applique les migrations manquantes et renvoie leur nombre."""
+        """Applique les migrations manquantes et renvoie leur nombre.
+
+        Returns:
+            Nombre de nouveaux scripts de migration exécutés.
+
+        Raises:
+            RuntimeError: Si une transaction est déjà ouverte, si un script manque ou
+                si une empreinte diffère de l'historique appliqué.
+        """
         if self.conn.in_transaction:
             raise RuntimeError("Terminez la transaction courante avant de migrer le schéma.")
         _assurer_table_migrations(self.conn, self.dossier)
@@ -187,7 +233,14 @@ class MoteurMigration:
 
 
 def migrer(conn: sqlite3.Connection) -> list[int]:
-    """Compatibilité : applique les scripts et retourne les numéros nouvellement migrés."""
+    """Compatibilité : applique les scripts et retourne les numéros nouvellement migrés.
+
+    Args:
+        conn: Connexion SQLite à mettre à jour.
+
+    Returns:
+        Liste des numéros de version nouvellement appliqués.
+    """
     avant = version_actuelle(conn)
     nombre = MoteurMigration(conn).migrer()
     return list(range(avant + 1, avant + nombre + 1))
@@ -210,12 +263,67 @@ def _decouper_instructions(script: str) -> list[str]:
     return instructions
 
 
+def est_erreur_verrou_sqlite(erreur: BaseException) -> bool:
+    """Indique si une exception correspond à un verrouillage transitoire SQLite.
+
+    Args:
+        erreur: Exception capturée lors d'une opération SQLite.
+
+    Returns:
+        ``True`` s'il s'agit d'une ``OperationalError`` liée à un verrou ou état occupé.
+    """
+    if not isinstance(erreur, sqlite3.OperationalError):
+        return False
+    message = str(erreur).casefold()
+    return "locked" in message or "busy" in message
+
+
+def executer_avec_reprise_verrou(
+    operation: Callable[[], _T],
+    *,
+    tentatives_max: int = 5,
+    delai_initial: float = 0.02,
+    delai_max: float = 0.2,
+    sleep: Callable[[float], None] = time.sleep,
+) -> _T:
+    """Exécute une opération SQLite en réessayant sur contention de verrou.
+
+    Args:
+        operation: Fonction sans argument exécutant l'opération SQLite.
+        tentatives_max: Nombre maximal de reprises après échec initial.
+        delai_initial: Attente initiale en secondes avant la première reprise.
+        delai_max: Plafond d'attente en secondes pour le backoff exponentiel.
+        sleep: Fonction de temporisation injectable (``time.sleep`` par défaut).
+
+    Returns:
+        Valeur retournée par ``operation`` en cas de succès.
+
+    Raises:
+        ValueError: Si ``tentatives_max`` est strictement négatif.
+        sqlite3.OperationalError: Si le verrouillage persiste après toutes les reprises.
+    """
+    if tentatives_max < 0:
+        raise ValueError("tentatives_max doit être positif ou nul.")
+    for tentative in range(tentatives_max + 1):
+        try:
+            return operation()
+        except sqlite3.OperationalError as erreur:
+            if not est_erreur_verrou_sqlite(erreur) or tentative >= tentatives_max:
+                raise
+            attente = min(delai_max, delai_initial * (2.0**tentative))
+            if attente > 0:
+                sleep(attente)
+    raise RuntimeError("La boucle de reprise SQLite s'est terminée de façon inattendue.")
+
+
 __all__ = [
     "DOSSIER_MIGRATIONS",
     "MIGRATIONS_DIR",
     "MoteurMigration",
     "checkpoint_wal",
     "connecter",
+    "est_erreur_verrou_sqlite",
+    "executer_avec_reprise_verrou",
     "migrations_disponibles",
     "migrer",
     "version_actuelle",

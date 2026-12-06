@@ -19,7 +19,11 @@ from dataclasses import dataclass
 from datetime import date
 
 # Modèle et parseur de revendications
-from pipeline.collecteurs.ransomware_live import Revendication, analyser_revendication
+from pipeline.collecteurs.ransomware_live import (
+    Revendication,
+    analyser_revendication,
+    normaliser_domaine,
+)
 
 # Normalisation de noms
 from pipeline.enrichissement.normalisation import normaliser_nom
@@ -61,7 +65,15 @@ class RapportConstruction:
 def construire_incidents(
     repo: Depot, resoluteur: ResouteurOrganisations | None = None
 ) -> RapportConstruction:
-    """Consolide les éléments bruts de revendications en incidents dédoublonnés."""
+    """Consolide les éléments bruts de revendications en incidents dédoublonnés.
+
+    Args:
+        repo: Dépôt SQLite contenant les revendications brutes à traiter.
+        resoluteur: Résolveur optionnel d'organisations françaises et géocodage.
+
+    Returns:
+        Rapport synthétisant les éléments traités, créés, fusionnés et rejetés.
+    """
     # Instancie le rapport de compilation
     report: RapportConstruction = RapportConstruction()
     # Parcourt chaque élément brut non encore traité
@@ -76,39 +88,50 @@ def construire_incidents(
             logger.warning("Élément %s ignoré : champs obligatoires absents", item.external_id)
             # Incrémente les rejets
             report.rejected += 1
+            # Marque l'élément brut comme traité dans une transaction atomique
+            with repo.transaction():
+                repo.marquer_element_brut_traite(item.id)
+            continue
+        with repo.transaction():
+            # Recherche un éventuel incident existant en doublon
+            existing: EnregistrementIncident | None = trouver_doublon(repo, claim)
+            # Si aucun doublon, crée un nouvel incident
+            if existing is None:
+                identifiant_incident: str = creer_incident_revendique(
+                    repo, claim, resoluteur, report
+                )
+                report.created += 1
+            else:
+                # Conserve l'ID de l'incident existant
+                identifiant_incident = existing.id
+                # Met à jour la date la plus ancienne si nécessaire
+                if claim.claim_date.isoformat() < existing.first_claim_date:
+                    repo.mettre_a_jour_incident(
+                        identifiant_incident, first_claim_date=claim.claim_date.isoformat()
+                    )
+                # Incrémente le compteur de fusions
+                report.merged += 1
+            # Rattache les sources documentant la revendication
+            associer_sources(repo, identifiant_incident, claim, item.id)
             # Marque l'élément brut comme traité
             repo.marquer_element_brut_traite(item.id)
-            continue
-        # Recherche un éventuel incident existant en doublon
-        existing: EnregistrementIncident | None = trouver_doublon(repo, claim)
-        # Si aucun doublon, crée un nouvel incident
-        if existing is None:
-            identifiant_incident: str = creer_incident_revendique(repo, claim, resoluteur, report)
-            report.created += 1
-        else:
-            # Conserve l'ID de l'incident existant
-            identifiant_incident = existing.id
-            # Met à jour la date la plus ancienne si nécessaire
-            if claim.claim_date.isoformat() < existing.first_claim_date:
-                repo.mettre_a_jour_incident(
-                    identifiant_incident, first_claim_date=claim.claim_date.isoformat()
-                )
-            # Incrémente le compteur de fusions
-            report.merged += 1
-        # Rattache les sources documentant la revendication
-        associer_sources(repo, identifiant_incident, claim, item.id)
-        # Marque l'élément brut comme traité
-        repo.marquer_element_brut_traite(item.id)
-        # Valide la transaction
-        repo.valider()
     # Retourne le rapport complet
     return report
 
 
 def trouver_doublon(repo: Depot, claim: Revendication) -> EnregistrementIncident | None:
-    """Recherche un incident existant correspondant à la victime dans la fenêtre temporelle."""
+    """Recherche un incident existant correspondant à la victime dans la fenêtre temporelle.
+
+    Args:
+        repo: Dépôt SQLite dans lequel rechercher les incidents existants.
+        claim: Revendication normalisée à comparer aux incidents enregistrés.
+
+    Returns:
+        L'incident existant correspondant dans la fenêtre de déduplication, ou ``None``.
+    """
     # Normalise le nom de la victime
     normalized: str = normaliser_nom(claim.victim)
+    candidats: list[tuple[int, str, EnregistrementIncident]] = []
     # Parcourt les incidents candidats par nom ou domaine
     for incident in repo.rechercher_incidents(normalized_name=normalized, domain=claim.domain):
         # Ne compare qu'au sein du même type de menace
@@ -116,11 +139,13 @@ def trouver_doublon(repo: Depot, claim: Revendication) -> EnregistrementIncident
             continue
         # Calcule l'écart en jours entre les deux dates
         gap: int = abs((date.fromisoformat(incident.first_claim_date) - claim.claim_date).days)
-        # Si l'écart est dans la fenêtre autorisée, retourne l'incident existant
+        # Si l'écart est dans la fenêtre autorisée, retient le candidat
         if gap <= DEDUP_WINDOW_DAYS:
-            return incident
-    # Aucun doublon trouvé
-    return None
+            candidats.append((gap, incident.id, incident))
+    if not candidats:
+        return None
+    candidats.sort(key=lambda item: (item[0], item[1]))
+    return candidats[0][2]
 
 
 def creer_incident_revendique(
@@ -129,7 +154,17 @@ def creer_incident_revendique(
     resoluteur: ResouteurOrganisations | None,
     report: RapportConstruction,
 ) -> str:
-    """Crée un nouvel incident avec rattachement d'organisation optionnel."""
+    """Crée un nouvel incident avec rattachement d'organisation optionnel.
+
+    Args:
+        repo: Dépôt SQLite cible pour l'incident et son éventuelle organisation.
+        claim: Revendication validée à enregistrer.
+        resoluteur: Résolveur optionnel d'entreprises et de communes.
+        report: Rapport cumulatif mis à jour lorsque l'incident est géolocalisé.
+
+    Returns:
+        Identifiant unique attribué au nouvel incident créé.
+    """
     # Identifiant de l'organisation initialisé à None
     organization_id: int | None = None
     # Tente la résolution Sirene si un résolveur est fourni
@@ -143,8 +178,7 @@ def creer_incident_revendique(
         # Si la résolution aboutit, enregistre l'organisation
         if (
             resolution is not None
-            and
-            resolution.status == STATUT_RESOLU
+            and resolution.status == STATUT_RESOLU
             and resolution.candidate is not None
         ):
             candidate, location = resolution.candidate, resolution.location
@@ -177,9 +211,7 @@ def creer_incident_revendique(
                 location_precision=location.precision if location else None,
             )
             # Incrémente le compteur de géolocalisations
-            report.located += int(
-                location is not None and location.precision in {"L1", "L2"}
-            )
+            report.located += int(location is not None and location.precision in {"L1", "L2"})
     # Génère l'identifiant unique de l'incident
     identifiant_incident: str = creer_identifiant_incident(claim)
     # Crée l'enregistrement d'incident
@@ -209,7 +241,14 @@ def creer_incident_revendique(
 def associer_sources(
     repo: Depot, identifiant_incident: str, claim: Revendication, raw_item_id: int
 ) -> None:
-    """Rattache les sources de données (agrégateur, presse) à l'incident."""
+    """Rattache les sources de données (agrégateur, presse) à l'incident.
+
+    Args:
+        repo: Dépôt SQLite cible.
+        identifiant_incident: Identifiant de l'incident auquel lier les sources.
+        claim: Revendication portant l'URL source et une éventuelle mention presse.
+        raw_item_id: Identifiant de la ligne brute d'origine dans ``raw_items``.
+    """
     # Ajoute la source de l'agrégateur de revendications
     repo.ajouter_source_incident(
         identifiant_incident=identifiant_incident,
@@ -231,13 +270,22 @@ def associer_sources(
 
 
 def creer_identifiant_incident(claim: Revendication) -> str:
-    """Construit un identifiant SHA-256 déterministe pour une revendication."""
+    """Construit un identifiant SHA-256 déterministe pour une revendication.
+
+    Args:
+        claim: Revendication dont les attributs discriminants composent l'empreinte.
+
+    Returns:
+        Identifiant préfixé par ``inc-`` suivi de 16 caractères hexadécimaux.
+    """
     # Concatène les attributs discriminants
+    domaine = normaliser_domaine(claim.domain)
+    nom_canonique = normaliser_nom(claim.victim) or claim.victim.strip().casefold()
     key: str = "|".join(
         [
             "ransomware",
-            claim.domain or normaliser_nom(claim.victim),
-            claim.group.lower(),
+            domaine or nom_canonique,
+            claim.group.strip().lower(),
             claim.claim_date.isoformat(),
         ]
     )

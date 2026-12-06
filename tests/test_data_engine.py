@@ -181,9 +181,7 @@ def test_dashboard_metrics_and_cve_correlations_are_transparent() -> None:
     incident_non_selectionne = feed.incidents[0].model_copy(
         update={"id": "incident-non-selectionne", "organization": "Non sélectionné"}
     )
-    flux_etendu = feed.model_copy(
-        update={"incidents": (*feed.incidents, incident_non_selectionne)}
-    )
+    flux_etendu = feed.model_copy(update={"incidents": (*feed.incidents, incident_non_selectionne)})
     tableau_filtre = construire_tableau_bord(
         features[:1],
         stats,
@@ -193,9 +191,7 @@ def test_dashboard_metrics_and_cve_correlations_are_transparent() -> None:
     )
 
     assert tableau_filtre.active_incidents == 1
-    assert [(sector.label, sector.count) for sector in tableau_filtre.top_sectors] == [
-        ("Santé", 1)
-    ]
+    assert [(sector.label, sector.count) for sector in tableau_filtre.top_sectors] == [("Santé", 1)]
     assert [event.title for event in tableau_filtre.events if event.kind == "incident"] == [
         "Organisation publique"
     ]

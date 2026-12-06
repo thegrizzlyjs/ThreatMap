@@ -71,7 +71,14 @@ logger = logging.getLogger(__name__)
 
 
 def construire_collecteurs(parametres: Parametres) -> list[Collecteur]:
-    """Construit et retourne la liste de tous les collecteurs configurés."""
+    """Construit la liste de tous les collecteurs configurés.
+
+    Args:
+        parametres: Configuration globale injectée dans chaque collecteur.
+
+    Returns:
+        Liste ordonnée des collecteurs prêts à être filtrés et exécutés.
+    """
     # Instancie et retourne les collecteurs disponibles
     return [
         # Collecteur des revendications de rançongiciels
@@ -90,7 +97,14 @@ def construire_collecteurs(parametres: Parametres) -> list[Collecteur]:
 
 
 def ouvrir_depot(parametres: Parametres) -> Depot:
-    """Ouvre la base de données SQLite, applique les migrations et retourne le repository."""
+    """Ouvre la base SQLite, applique les migrations et retourne le dépôt.
+
+    Args:
+        parametres: Paramètres fournissant le chemin de base et la clé HMAC.
+
+    Returns:
+        Instance de dépôt initialisée sur la base migrée.
+    """
     # Ouvre ou initialise la connexion SQLite
     conn = connecter(parametres.chemin_bd)
     # Exécute les migrations de schéma manquantes
@@ -105,7 +119,14 @@ def ouvrir_depot(parametres: Parametres) -> Depot:
 
 
 def principal(argv: list[str] | None = None) -> int:
-    """Point d'entrée principal analysant la CLI et dispatchant les commandes."""
+    """Analyse les arguments CLI et exécute la sous-commande demandée.
+
+    Args:
+        argv: Liste optionnelle d'arguments de ligne de commande.
+
+    Returns:
+        Code de sortie du processus (``0`` en cas de succès).
+    """
     # Instancie le parseur d'arguments CLI
     parser = argparse.ArgumentParser(prog="python -m pipeline")
     # Définit le conteneur de sous-commandes obligatoires
@@ -123,17 +144,13 @@ def principal(argv: list[str] | None = None) -> int:
         "--metrics-port", type=int, help="Expose /metrics pendant l'exécution des collecteurs"
     )
     # Commande pour compiler les incidents
-    build = commands.add_parser(
-        "construire-incidents", help="Crée les incidents à partir du brut"
-    )
+    build = commands.add_parser("construire-incidents", help="Crée les incidents à partir du brut")
     # Option pour désactiver la résolution Sirene
     build.add_argument("--no-resoudre", action="store_true", help="Sans rattachement Sirene")
     # Commande pour exporter les fichiers GeoJSON/JSON
     export = commands.add_parser("exporter", help="Écrit et valide les exports statiques")
     # Option pour exporter également les schémas JSON
-    export.add_argument(
-        "--schemas", action="store_true", help="Régénère aussi les schémas/"
-    )
+    export.add_argument("--schemas", action="store_true", help="Régénère aussi les schémas/")
     # Commande pour valider la conformité des exports
     commands.add_parser("valider-exportations", help="Valide les exports existants")
     # Commande pour générer un jeu de données de test
@@ -176,17 +193,17 @@ def principal(argv: list[str] | None = None) -> int:
         if args.metrics_port is not None and not 1 <= args.metrics_port <= 65535:
             parser.error("--metrics-port doit être compris entre 1 et 65535")
 
-        def executer() -> list[ResultatExecution]:
+        def _executer() -> list[ResultatExecution]:
             """Lance les collecteurs sélectionnés avec la concurrence configurée."""
             return asyncio.run(
                 executer_collecteurs(collecteurs, repo, limite_concurrence=args.concurrency)
             )
 
         if args.metrics_port is None:
-            results = executer()
+            results = _executer()
         else:
             with servir_metrics(METRIQUES, port=args.metrics_port):
-                results = executer()
+                results = _executer()
         for result in results:
             logger.info(
                 "%s : %d nouveaux%s",

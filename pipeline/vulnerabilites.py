@@ -7,7 +7,7 @@ import json
 import logging
 
 # Constante de nom de source et parseur de vulnérabilités KEV
-from pipeline.collecteurs.cisa_kev import SOURCE_NAME, vers_vulnerabilite
+from pipeline.collecteurs.cisa_kev import NOM_SOURCE, vers_vulnerabilite
 
 # Modèle de données pour les vulnérabilités
 from pipeline.modeles import Vulnerabilite
@@ -20,11 +20,18 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 
 def construire_vulnerabilites(repo: Depot) -> int:
-    """Transforme les éléments bruts de la CISA en vulnérabilités cataloguées."""
+    """Transforme les éléments bruts de la CISA en vulnérabilités cataloguées.
+
+    Args:
+        repo: Dépôt SQLite contenant les entrées brutes CISA KEV.
+
+    Returns:
+        Nombre de vulnérabilités validées et enregistrées lors de cette passe.
+    """
     # Compteur de vulnérabilités insérées ou mises à jour
     count: int = 0
     # Parcourt les éléments bruts non traités du flux CISA KEV
-    for item in repo.lister_elements_bruts_non_traites(SOURCE_NAME):
+    for item in repo.lister_elements_bruts_non_traites(NOM_SOURCE):
         # Valide et convertit la charge utile brute en modèle Vulnerabilite
         vulnerability: Vulnerabilite | None = vers_vulnerabilite(json.loads(item.payload))
         # Ignore l'élément en cas de format invalide

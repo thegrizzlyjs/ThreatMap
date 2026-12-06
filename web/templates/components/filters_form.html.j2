@@ -1,4 +1,4 @@
-<form class="filter-form" method="get" action="/" aria-describedby="filter-help">
+<form class="filter-form" method="get" action="{{ form_action | default('/') }}" aria-describedby="filter-help">
   <input type="hidden" name="theme" value="{{ theme|default('dark') }}">
   <p id="filter-help" class="filter-help">Les catégories se combinent entre elles ; plusieurs choix d'une même catégorie sont réunis.</p>
   <div class="filter-control">
@@ -45,6 +45,6 @@
   </fieldset>
   <div class="filter-actions">
     <button class="filter-submit" type="submit">Appliquer les filtres</button>
-    <a class="reset-link" href="/">Réinitialiser</a>
+    <a class="reset-link" href="{{ form_action | default('/') }}">Réinitialiser</a>
   </div>
 </form>

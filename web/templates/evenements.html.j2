@@ -1,0 +1,49 @@
+{% extends "base.html.j2" %}
+
+{% block title %}Événements en direct — ThreatMap France{% endblock %}
+{% block body_class %}dashboard{% endblock %}
+{% block main_class %}soc-viewport{% endblock %}
+
+{% block content %}
+  <div class="status-banners">
+    <p class="warning" role="note"><strong>Revendiqué n'est pas confirmé.</strong> {{ disclaimer }}</p>
+    {% if demo %}
+    <p class="demo-warning" role="alert">Données de démonstration — ne pas publier.</p>
+    {% endif %}
+  </div>
+  <div id="contenu" class="soc-events-layout">
+    {% include "components/kpi_header.html.j2" %}
+
+    <section id="flux-evenements" class="events-panel" aria-labelledby="events-heading">
+      <div class="events-heading-row">
+        <div>
+          <p class="kicker">Flux chronologique</p>
+          <h1 id="events-heading">Événements en direct</h1>
+        </div>
+        <div class="events-meta-bar">
+          <p class="map-count">{{ tableau.events | length }} événements</p>
+          <p class="freshness">Données générées : <time datetime="{{ build_iso_date | default('1970-01-01T00:00:00Z') }}">{{ generated_at }}</time></p>
+        </div>
+      </div>
+      <div class="events-stream">
+        {% include "components/timeline_feed.html.j2" %}
+        <p class="timeline-caveat">Le recoupement par CVE relie des références de publication et de catalogue, pas une vulnérabilité à une victime. Les sources ne donnent pas l'heure de publication ; le compteur indique les éléments datés du jour, pas une fenêtre exacte de 24 heures.</p>
+      </div>
+      {% set print_target = "#flux-evenements" %}
+      {% include "components/share_link.html.j2" %}
+    </section>
+
+    <details class="hud-drawer filter-drawer" open>
+      <summary><span>Filtres et repères</span><span class="summary-meta">CSS natif</span></summary>
+      <div class="drawer-content">
+        {% include "components/filters_form.html.j2" %}
+        <section class="verification-note" aria-labelledby="verification-heading">
+          <h2 id="verification-heading">Lecture des statuts</h2>
+          <p><strong>claimed by</strong> attribue explicitement chaque revendication à sa source ; une revendication n'est pas un fait établi.</p>
+          <p>Les statuts corroboré et confirmé reposent sur des sources publiques distinctes. Consultez la fiche pour les références.</p>
+        </section>
+        <p class="freshness">Aucun compte, cookie ni traceur. Les filtres sont transmis dans l'URL et appliqués côté serveur.</p>
+      </div>
+    </details>
+  </div>
+{% endblock %}

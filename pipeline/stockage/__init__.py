@@ -7,6 +7,8 @@ from pipeline.stockage.base_donnees import (
     MoteurMigration,
     checkpoint_wal,
     connecter,
+    est_erreur_verrou_sqlite,
+    executer_avec_reprise_verrou,
     migrations_disponibles,
     migrer,
     version_actuelle,
@@ -22,10 +24,16 @@ from pipeline.stockage.enregistrements import (
 )
 
 
-def ouvrir_depot(
-    chemin: str = ":memory:", securite: SecuriteDonnees | None = None
-) -> Depot:
-    """Ouvre une connexion SQLite, applique les migrations et retourne un dépôt prêt à l'emploi."""
+def ouvrir_depot(chemin: str = ":memory:", securite: SecuriteDonnees | None = None) -> Depot:
+    """Ouvre une connexion SQLite, applique les migrations et retourne un dépôt prêt à l'emploi.
+
+    Args:
+        chemin: Chemin du fichier SQLite ou ``:memory:``.
+        securite: Gestionnaire optionnel de pseudonymisation HMAC.
+
+    Returns:
+        Instance de ``Depot`` prête sur un schéma migré.
+    """
     conn = connecter(chemin)
     migrer(conn)
     return Depot(conn, securite)
@@ -45,6 +53,8 @@ __all__ = [
     "SecuriteDonnees",
     "checkpoint_wal",
     "connecter",
+    "est_erreur_verrou_sqlite",
+    "executer_avec_reprise_verrou",
     "migrations_disponibles",
     "migrer",
     "ouvrir_depot",

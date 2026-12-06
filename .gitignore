@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .coverage
+coverage.xml
 htmlcov/
 
 # Environnement local (ne jamais committer de secrets)
@@ -31,4 +32,5 @@ Thumbs.db
 # Exports statiques générés (publiés par la CI, jamais commités)
 web/data/
 /web/index.html
+/web/evenements.html
 /web/incidents/

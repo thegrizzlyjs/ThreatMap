@@ -21,6 +21,7 @@ NOW = datetime(2026, 10, 17, 12, tzinfo=UTC)
 
 class FakeResolver:
     """Fournit le type FakeResolver utilisé par les tests."""
+
     def resoudre(self, victim_name: str, domain: str | None) -> Resolution | None:
         """Retourne le résultat de résolution configuré pour le test."""
         if victim_name != "Exemple Industrie":
@@ -154,6 +155,6 @@ def test_exports_are_deterministic(repo: Depot) -> None:
 def test_committed_schemas_are_up_to_date() -> None:
     """Vérifie le comportement attendu par le test committed schemas are up to date."""
     for name, content in schemas_export().items():
-        assert (
-            (SCHEMA_DIR / name).read_text(encoding="utf-8") == content
-        ), f"{name} obsolète : lancer `uv run python -m pipeline export --schemas_export`"
+        assert (SCHEMA_DIR / name).read_text(encoding="utf-8") == content, (
+            f"{name} obsolète : lancer `uv run python -m pipeline export --schemas_export`"
+        )

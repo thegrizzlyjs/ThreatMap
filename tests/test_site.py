@@ -9,6 +9,7 @@ PAGES = ("about.html", "methodologie.html", "mentions-legales.html", "droit-de-r
 
 class Collecteur(HTMLParser):
     """Fournit le type Collecteur utilisé par les tests."""
+
     def __init__(self) -> None:
         """Initialise le collecteur factice utilisé par le test."""
         super().__init__()

@@ -14,8 +14,7 @@ from pathlib import Path
 
 # Chaîne d'identification par défaut pour les requêtes HTTP
 AGENT_UTILISATEUR_DEFAUT: str = (
-    "ThreatMap-SecurityBot/2.0 (+https://threatmap.local/bot; "
-    "threat-intel-research@univ.edu)"
+    "ThreatMap-SecurityBot/2.0 (+https://threatmap.local/bot; threat-intel-research@univ.edu)"
 )
 
 
@@ -75,7 +74,14 @@ class Parametres:
 
     @classmethod
     def depuis_env(cls, env: Mapping[str, str] | None = None) -> "Parametres":
-        """Instancie les paramètres en lisant les variables d'environnement."""
+        """Instancie les paramètres en lisant les variables d'environnement.
+
+        Args:
+            env: Dictionnaire de variables à lire (``os.environ`` par défaut).
+
+        Returns:
+            Instance immuable de ``Parametres`` résolue depuis l'environnement.
+        """
         # Utilise os.environ si aucun dictionnaire d'environnement n'est fourni
         env = os.environ if env is None else env
         # Récupère la liste des sources désactivées sous forme de chaîne

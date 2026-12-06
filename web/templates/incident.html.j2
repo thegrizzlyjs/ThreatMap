@@ -1,30 +1,15 @@
-<!doctype html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'none'; img-src 'self' data:; connect-src 'none'">
-  <title>{{ incident.organization }} — ThreatMap</title>
-  <link rel="stylesheet" href="../css/style.css">
-</head>
-<body class="page">
-  <a class="skip-link" href="#contenu">Aller au contenu</a>
-  <header class="site-header">
-    <a class="brand" href="{{ detail_path }}">Threat<span>Map</span></a>
-    <nav aria-label="Navigation principale"><ul>
-      <li><a href="{{ detail_path }}">Carte</a></li>
-      <li><a href="../about.html">À propos</a></li>
-      <li><a href="../methodologie.html">Méthodologie</a></li>
-    </ul></nav>
-    <label class="theme-control" for="theme-switch">
-      <input id="theme-switch" type="checkbox">
-      <span>Thème clair</span>
-    </label>
-  </header>
+{% extends "base.html.j2" %}
+
+{% block meta_description %}{{ incident.organization }} — {{ incident.status_label }} sur ThreatMap.{% endblock %}
+{% block title %}{{ incident.organization }} — ThreatMap{% endblock %}
+{% block body_class %}page{% endblock %}
+{% block main_class %}page-viewport{% endblock %}
+
+{% block content %}
   <p class="warning" role="note"><strong>Revendiqué n'est pas confirmé.</strong> {{ disclaimer }}</p>
-  <main id="contenu" class="incident-detail prose">
+  <article id="contenu" class="incident-detail prose">
     <h1>{{ incident.organization }}</h1>
-    <p><strong>claimed by {{ incident.claimed_by or "unknown" }}
+    <p class="claim"><strong>claimed by {{ incident.claimed_by or "unknown" }}
       [status: {{ incident.status }}]</strong></p>
     <p class="badge badge-{{ incident.status }}">{{ incident.status_label }}</p>
     <dl>
@@ -44,13 +29,5 @@
       {% endfor %}
     </ul>
     <p><a href="{{ response_path }}">Droit de réponse et retrait</a></p>
-  </main>
-  <footer class="site-footer">
-    <p>Source et statut affichés pour distinguer les revendications des faits confirmés.</p>
-    <nav aria-label="Informations et droits"><ul>
-      <li><a href="../mentions-legales.html">Mentions légales</a></li>
-      <li><a href="{{ response_path }}">Droit de réponse et retrait</a></li>
-    </ul></nav>
-  </footer>
-</body>
-</html>
+  </article>
+{% endblock %}

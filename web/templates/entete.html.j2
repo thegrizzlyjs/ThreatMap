@@ -1,5 +1,24 @@
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'none'; img-src 'self' data:; connect-src 'none'">
-<meta name="description" content="ThreatMap cartographie les incidents cyber et leur statut de vérification.">
-<title>ThreatMap — carte des menaces cyber</title>
-<link rel="stylesheet" href="css/rebuilt.css">
+<header class="soc-header" role="banner">
+  <div class="soc-brand">
+    <a class="soc-brand-link" href="{{ map_href | default((nav_prefix | default('')) ~ 'index.html') }}" aria-label="ThreatMap France, accueil">
+      <span class="soc-logo-glyph" aria-hidden="true">◈</span>
+      <span class="soc-title">THREATMAP<span class="soc-tld">.FR</span></span>
+    </a>
+    <span class="soc-env-tag">SOC READ-ONLY</span>
+  </div>
+  {% include "navigation.html.j2" %}
+  <div class="soc-system-status">
+    <span class="status-indicator live" aria-hidden="true"></span>
+    <span class="status-label">SYS_STATUS: <strong>NOMINAL</strong></span>
+    <time class="status-timestamp" datetime="{{ build_iso_date | default('1970-01-01T00:00:00Z') }}">SYNC: {{ build_short_date | default('N/A') }}</time>
+    {% if theme_urls is defined %}
+    <nav class="soc-theme-links theme-control" aria-label="Choix du thème">
+      <a href="{{ theme_urls.dark }}"{% if theme == "dark" %} aria-current="page"{% endif %}>Sombre</a>
+      <a href="{{ theme_urls.light }}"{% if theme == "light" %} aria-current="page"{% endif %}>Clair</a>
+    </nav>
+    {% endif %}
+    <label for="theme-override-light" class="soc-theme-toggle" title="Basculer le thème">
+      <span class="visually-hidden">Basculer le contraste</span>◐
+    </label>
+  </div>
+</header>

@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import ipaddress
 import logging
 import os
 import random
@@ -10,7 +11,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import Any
+from typing import Any, TypeVar
 
 import httpx
 
@@ -18,15 +19,67 @@ from pipeline.collecteurs.cache import CacheHttp
 from pipeline.exceptions import (
     CircuitBreakerOpenException,
     MaxRetriesException,
+    NetworkTransientError,
     RateLimitExceededException,
 )
+
+_T = TypeVar("_T")
 
 # Logger spécifique au module HTTP
 logger: logging.Logger = logging.getLogger(__name__)
 
 # Codes de statut HTTP éligibles aux nouvelles tentatives automatiques
-STATUTS_REESSAYABLES: set[int] = {429, 500, 502, 503, 504}
-RETRYABLE_STATUS: set[int] = STATUTS_REESSAYABLES
+STATUTS_REESSAYABLES: set[int] = {408, 429, 500, 502, 503, 504}
+
+# Exceptions transitoires réseau éligibles au backoff exponentiel
+ERREURS_RESEAU_TRANSITOIRES: tuple[type[BaseException], ...] = (
+    NetworkTransientError,
+    httpx.TransportError,
+    httpx.StreamError,
+    TimeoutError,
+    OSError,
+)
+
+# Hôtes locaux interdits comme cible de redirection (protection SSRF)
+HOTES_LOCAUX_INTERDITS: frozenset[str] = frozenset({"localhost", "localhost.localdomain"})
+
+
+class RedirectionRefuseeError(httpx.HTTPError):
+    """Redirection vers une cible non sûre (schéma, rétrogradation ou hôte interne)."""
+
+
+def verifier_redirection(reponse: httpx.Response) -> None:
+    """Refuse les redirections vers un hôte interne ou un schéma non sûr.
+
+    Args:
+        reponse: Réponse reçue ; seules les redirections sont contrôlées.
+
+    Raises:
+        RedirectionRefuseeError: Si la cible n'est pas en HTTP(S), rétrograde
+            HTTPS vers HTTP, vise ``localhost`` ou une adresse IP non publique.
+    """
+    if not reponse.has_redirect_location:
+        return
+    origine = reponse.request.url
+    cible = origine.join(reponse.headers["location"])
+    hote = (cible.host or "").rstrip(".").casefold()
+    if cible.scheme not in {"http", "https"}:
+        raise RedirectionRefuseeError(f"Redirection refusée : schéma {cible.scheme!r} interdit")
+    if origine.scheme == "https" and cible.scheme != "https":
+        raise RedirectionRefuseeError("Redirection refusée : rétrogradation HTTPS vers HTTP")
+    if not hote or hote in HOTES_LOCAUX_INTERDITS or hote.endswith(".localhost"):
+        raise RedirectionRefuseeError(f"Redirection refusée vers l'hôte local {hote!r}")
+    try:
+        adresse = ipaddress.ip_address(hote.strip("[]"))
+    except ValueError:
+        return
+    if not adresse.is_global:
+        raise RedirectionRefuseeError(f"Redirection refusée vers l'adresse non publique {hote!r}")
+
+
+async def _verifier_redirection_async(reponse: httpx.Response) -> None:
+    """Adaptateur asynchrone de :func:`verifier_redirection` pour ``httpx.AsyncClient``."""
+    verifier_redirection(reponse)
 
 
 @dataclass
@@ -60,7 +113,18 @@ class PolitiqueHttp:
         self._seaux: dict[str, _SeauJetons] = {}
 
     async def autoriser(self, hote: str, maintenant: float) -> tuple[_Disjoncteur, bool]:
-        """Autorise une requête ou signale un circuit ouvert ou une sonde déjà active."""
+        """Autorise une requête ou signale un circuit ouvert ou une sonde déjà active.
+
+        Args:
+            hote: Nom d'hôte cible de la requête.
+            maintenant: Horodatage monotone courant en secondes.
+
+        Returns:
+            Couple ``(disjoncteur, est_sonde_half_open)`` pour suivre le résultat.
+
+        Raises:
+            CircuitBreakerOpenException: Si le disjoncteur est ouvert ou déjà en sonde.
+        """
         disjoncteur = self._disjoncteurs.setdefault(hote, _Disjoncteur())
         async with disjoncteur.verrou:
             if disjoncteur.etat == "OPEN":
@@ -75,7 +139,12 @@ class PolitiqueHttp:
             return disjoncteur, False
 
     async def succes(self, disjoncteur: _Disjoncteur, sonde: bool) -> None:
-        """Réinitialise le disjoncteur après une réponse réussie."""
+        """Réinitialise le disjoncteur après une réponse réussie.
+
+        Args:
+            disjoncteur: État du disjoncteur associé à l'hôte.
+            sonde: Indique si la requête représentait une sonde ``HALF_OPEN``.
+        """
         async with disjoncteur.verrou:
             if sonde or disjoncteur.etat == "CLOSED":
                 disjoncteur.etat = "CLOSED"
@@ -83,7 +152,13 @@ class PolitiqueHttp:
                 disjoncteur.sonde_en_cours = False
 
     async def echec(self, disjoncteur: _Disjoncteur, sonde: bool, maintenant: float) -> None:
-        """Compte un échec et ouvre le circuit lorsque le seuil est atteint."""
+        """Compte un échec et ouvre le circuit lorsque le seuil est atteint.
+
+        Args:
+            disjoncteur: État du disjoncteur associé à l'hôte.
+            sonde: Indique si la requête représentait une sonde ``HALF_OPEN``.
+            maintenant: Horodatage monotone courant en secondes.
+        """
         async with disjoncteur.verrou:
             if sonde or disjoncteur.etat == "HALF_OPEN":
                 disjoncteur.etat = "OPEN"
@@ -97,8 +172,24 @@ class PolitiqueHttp:
                     disjoncteur.etat = "OPEN"
                     disjoncteur.ouvert_jusqua = maintenant + self.ouverture
 
+    async def liberer_sonde(self, disjoncteur: _Disjoncteur, sonde: bool) -> None:
+        """Libère une sonde ``HALF_OPEN`` interrompue sans résultat exploitable.
+
+        Args:
+            disjoncteur: État du disjoncteur associé à l'hôte.
+            sonde: Indique si l'appelant détenait le jeton de sonde ``HALF_OPEN``.
+        """
+        if not sonde:
+            return
+        async with disjoncteur.verrou:
+            disjoncteur.sonde_en_cours = False
+
     def etats_circuit(self) -> dict[str, str]:
-        """Retourne un instantané des états de disjoncteur par hôte."""
+        """Retourne un instantané des états de disjoncteur par hôte.
+
+        Returns:
+            Dictionnaire ``{hote: etat}`` (``CLOSED``, ``HALF_OPEN`` ou ``OPEN``).
+        """
         return {hote: disjoncteur.etat for hote, disjoncteur in self._disjoncteurs.items()}
 
     async def attendre_tour(
@@ -108,7 +199,14 @@ class PolitiqueHttp:
         clock: Callable[[], float],
         sleep: Callable[[float], Awaitable[None]],
     ) -> None:
-        """Applique un seau de jetons à capacité un pour chaque hôte."""
+        """Applique un seau de jetons à capacité un pour chaque hôte.
+
+        Args:
+            hote: Nom d'hôte pour lequel réguler le débit.
+            intervalle: Délai minimal en secondes entre deux requêtes vers cet hôte.
+            clock: Horloge monotone injectable retournant des secondes.
+            sleep: Coroutine d'attente injectable.
+        """
         if intervalle <= 0:
             return
         seau = self._seaux.setdefault(hote, _SeauJetons())
@@ -145,12 +243,20 @@ class ReponseHttp:
     content_type: str
 
     def json(self) -> Any:
-        """Décode et retourne le contenu de la réponse au format JSON."""
+        """Décode et retourne le contenu de la réponse au format JSON.
+
+        Returns:
+            Structure Python désérialisée depuis le corps JSON.
+        """
         return httpx.Response(200, content=self.content).json()
 
     @property
     def texte(self) -> str:
-        """Décode le contenu de la réponse en UTF-8."""
+        """Décode le contenu de la réponse en UTF-8.
+
+        Returns:
+            Contenu textuel décodé en remplaçant les séquences invalides.
+        """
         return self.content.decode("utf-8", errors="replace")
 
 
@@ -200,13 +306,18 @@ class ClientHttp:
 
     @property
     def client(self) -> httpx.Client:
-        """Retourne ou instancie le client HTTP httpx réutilisable."""
+        """Retourne ou instancie le client HTTP httpx réutilisable.
+
+        Returns:
+            Session ``httpx.Client`` configurée avec contrôle des redirections.
+        """
         if self._client is None:
             self._client = httpx.Client(
                 headers={"User-Agent": self.agent_utilisateur},
                 timeout=self.delai_attente,
                 follow_redirects=True,
                 transport=self.transport,
+                event_hooks={"response": [verifier_redirection]},
             )
         return self._client
 
@@ -218,16 +329,34 @@ class ClientHttp:
         headers: Mapping[str, str] | None = None,
         conserver_reponse: bool = True,
     ) -> ReponseHttp:
-        """Exécute une requête GET avec temporisation, reprises et archivage facultatif."""
+        """Exécute une requête GET avec temporisation, reprises et archivage facultatif.
+
+        Args:
+            url: URL cible de la requête HTTP.
+            params: Paramètres de requête URL optionnels.
+            headers: En-têtes HTTP supplémentaires optionnels.
+            conserver_reponse: Conserve la réponse dans ``self.responses`` si vrai.
+
+        Returns:
+            Objet ``ReponseHttp`` contenant le statut, le corps et son empreinte SHA-256.
+
+        Raises:
+            NetworkTransientError: Si une erreur réseau transitoire persiste.
+            httpx.HTTPStatusError: Si le serveur retourne un code d'erreur HTTP final.
+        """
         _verifier_mode_hors_ligne()
         tentative: int = 0
         while True:
             self._attendre_tour()
             try:
                 reponse: httpx.Response = self.client.get(url, params=params, headers=headers)
-            except httpx.TransportError as erreur:
-                if tentative >= self.tentatives_max:
+            except ERREURS_RESEAU_TRANSITOIRES as erreur:
+                if isinstance(erreur, RedirectionRefuseeError):
                     raise
+                if tentative >= self.tentatives_max:
+                    raise NetworkTransientError(
+                        f"Erreur réseau persistante sur {url} : {erreur}"
+                    ) from erreur
                 tentative += 1
                 attente: float = self._temporisation(tentative)
                 logger.warning(
@@ -239,10 +368,7 @@ class ClientHttp:
                 )
                 self.sleep(attente)
                 continue
-            if (
-                reponse.status_code in STATUTS_REESSAYABLES
-                and tentative < self.tentatives_max
-            ):
+            if reponse.status_code in STATUTS_REESSAYABLES and tentative < self.tentatives_max:
                 tentative += 1
                 attente = _attendre_apres(reponse) or self._temporisation(tentative)
                 logger.warning(
@@ -314,13 +440,18 @@ class ClientHttpAsync:
 
     @property
     def client(self) -> httpx.AsyncClient:
-        """Retourne ou crée le client HTTP asynchrone réutilisable."""
+        """Retourne ou crée le client HTTP asynchrone réutilisable.
+
+        Returns:
+            Session ``httpx.AsyncClient`` configurée avec contrôle des redirections.
+        """
         if self._client is None:
             self._client = httpx.AsyncClient(
                 headers={"User-Agent": self.agent_utilisateur},
                 timeout=self.delai_attente,
                 follow_redirects=True,
                 transport=self.transport,
+                event_hooks={"response": [_verifier_redirection_async]},
             )
         return self._client
 
@@ -331,7 +462,24 @@ class ClientHttpAsync:
         params: Mapping[str, str | int] | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> ReponseHttp:
-        """Exécute un GET avec cache conditionnel, contrôle de débit et reprises bornées."""
+        """Exécute un GET avec cache conditionnel, contrôle de débit et reprises bornées.
+
+        Args:
+            url: URL cible de la requête HTTP.
+            params: Paramètres de requête URL optionnels.
+            headers: En-têtes HTTP supplémentaires optionnels.
+
+        Returns:
+            Objet ``ReponseHttp`` issu du réseau ou du cache conditionnel (``304``).
+
+        Raises:
+            CircuitBreakerOpenException: Si le disjoncteur de l'hôte est ouvert.
+            RateLimitExceededException: Si un code 429 persiste après les reprises.
+            MaxRetriesException: Si une erreur 408 ou 5xx persiste après les reprises.
+            NetworkTransientError: Si l'erreur réseau persiste après toutes les reprises.
+            httpx.HTTPStatusError: Pour tout autre statut HTTP d'erreur non réessayable.
+            RuntimeError: Si la boucle s'interrompt anormalement ou sans corps pour 304.
+        """
         _verifier_mode_hors_ligne()
         url_requete = str(httpx.Request("GET", url, params=params).url)
         hote = httpx.URL(url_requete).host or ""
@@ -340,9 +488,7 @@ class ClientHttpAsync:
             for nom, valeur in (headers or {}).items()
         )
         entree_cache = (
-            self.cache.obtenir(url_requete)
-            if self.cache is not None and not sans_cache
-            else None
+            self.cache.obtenir(url_requete) if self.cache is not None and not sans_cache else None
         )
         entetes = dict(headers or {})
         if entree_cache is not None:
@@ -353,72 +499,89 @@ class ClientHttpAsync:
 
         for tentative in range(max(0, self.tentatives_max) + 1):
             disjoncteur, sonde = await self.politique.autoriser(hote, self.clock())
-            await self.politique.attendre_tour(hote, self.delai, self.clock, self.sleep)
+            sonde_resolue = False
             try:
-                reponse = await self.client.get(url_requete, headers=entetes)
-            except httpx.TransportError as erreur:
-                await self.politique.echec(disjoncteur, sonde, self.clock())
-                if tentative >= max(0, self.tentatives_max):
-                    raise
-                attente = self._temporisation(tentative + 1)
-                logger.warning(
-                    "Erreur réseau sur %s (%s), reprise %d dans %.1fs",
-                    url,
-                    type(erreur).__name__,
-                    tentative,
-                    attente,
-                )
-                await self.sleep(attente)
-                continue
-
-            self.statuts_http.append(reponse.status_code)
-            if reponse.status_code == 304:
-                await self.politique.succes(disjoncteur, sonde)
-                if entree_cache is None:
-                    reponse.raise_for_status()
-                    raise RuntimeError("Réponse 304 reçue sans corps correspondant dans le cache")
-                recue = ReponseHttp(
-                    url=str(reponse.url),
-                    status_code=304,
-                    content=entree_cache.content,
-                    sha256=hashlib.sha256(entree_cache.content).hexdigest(),
-                    content_type=entree_cache.content_type,
-                )
-                self.responses.append(recue)
-                return recue
-
-            if reponse.status_code in STATUTS_REESSAYABLES:
-                if reponse.status_code >= 500:
+                await self.politique.attendre_tour(hote, self.delai, self.clock, self.sleep)
+                try:
+                    reponse = await self.client.get(url_requete, headers=entetes)
+                except RedirectionRefuseeError:
                     await self.politique.echec(disjoncteur, sonde, self.clock())
-                else:
-                    await self.politique.succes(disjoncteur, sonde)
-                if tentative < max(0, self.tentatives_max):
-                    attente_backoff = self._temporisation(tentative + 1)
-                    attente_retry = _attendre_apres(reponse) or 0.0
-                    attente = max(attente_backoff, attente_retry)
+                    sonde_resolue = True
+                    raise
+                except ERREURS_RESEAU_TRANSITOIRES as erreur:
+                    await self.politique.echec(disjoncteur, sonde, self.clock())
+                    sonde_resolue = True
+                    if tentative >= max(0, self.tentatives_max):
+                        raise NetworkTransientError(
+                            f"Erreur réseau persistante sur {url} : {erreur}"
+                        ) from erreur
+                    attente = self._temporisation(tentative + 1)
                     logger.warning(
-                        "HTTP %d sur %s, reprise %d dans %.1fs",
-                        reponse.status_code,
+                        "Erreur réseau sur %s (%s), reprise %d dans %.1fs",
                         url,
+                        type(erreur).__name__,
                         tentative + 1,
                         attente,
                     )
                     await self.sleep(attente)
                     continue
-                if reponse.status_code == 429:
-                    raise RateLimitExceededException(
-                        "Limite de débit HTTP 429 après épuisement des reprises",
+
+                self.statuts_http.append(reponse.status_code)
+                if reponse.status_code == 304:
+                    await self.politique.succes(disjoncteur, sonde)
+                    sonde_resolue = True
+                    if entree_cache is None:
+                        reponse.raise_for_status()
+                        raise RuntimeError(
+                            "Réponse 304 reçue sans corps correspondant dans le cache"
+                        )
+                    recue = ReponseHttp(
+                        url=str(reponse.url),
+                        status_code=304,
+                        content=entree_cache.content,
+                        sha256=hashlib.sha256(entree_cache.content).hexdigest(),
+                        content_type=entree_cache.content_type,
+                    )
+                    self.responses.append(recue)
+                    return recue
+
+                if reponse.status_code in STATUTS_REESSAYABLES:
+                    if reponse.status_code >= 500:
+                        await self.politique.echec(disjoncteur, sonde, self.clock())
+                    else:
+                        await self.politique.succes(disjoncteur, sonde)
+                    sonde_resolue = True
+                    if tentative < max(0, self.tentatives_max):
+                        attente_backoff = self._temporisation(tentative + 1)
+                        attente_retry = _attendre_apres(reponse) or 0.0
+                        attente = max(attente_backoff, attente_retry)
+                        logger.warning(
+                            "HTTP %d sur %s, reprise %d dans %.1fs",
+                            reponse.status_code,
+                            url,
+                            tentative + 1,
+                            attente,
+                        )
+                        await self.sleep(attente)
+                        continue
+                    if reponse.status_code == 429:
+                        raise RateLimitExceededException(
+                            "Limite de débit HTTP 429 après épuisement des reprises",
+                            request=reponse.request,
+                            response=reponse,
+                        )
+                    raise MaxRetriesException(
+                        f"HTTP {reponse.status_code} après épuisement des reprises",
                         request=reponse.request,
                         response=reponse,
                     )
-                raise MaxRetriesException(
-                    f"HTTP {reponse.status_code} après épuisement des reprises",
-                    request=reponse.request,
-                    response=reponse,
-                )
 
-            await self.politique.succes(disjoncteur, sonde)
-            reponse.raise_for_status()
+                await self.politique.succes(disjoncteur, sonde)
+                sonde_resolue = True
+                reponse.raise_for_status()
+            finally:
+                if not sonde_resolue:
+                    await self.politique.liberer_sonde(disjoncteur, sonde)
             recue = ReponseHttp(
                 url=str(reponse.url),
                 status_code=reponse.status_code,
@@ -427,9 +590,9 @@ class ClientHttpAsync:
                 content_type=reponse.headers.get("content-type", ""),
             )
             self.responses.append(recue)
-            cache_reponse_autorise = "no-store" not in reponse.headers.get(
-                "cache-control", ""
-            ).casefold()
+            cache_reponse_autorise = (
+                "no-store" not in reponse.headers.get("cache-control", "").casefold()
+            )
             if (
                 self.cache is not None
                 and not sans_cache
@@ -452,6 +615,48 @@ class ClientHttpAsync:
         base: float = min(60.0, max(self.delai, 1.0) * 2.0 ** (tentative - 1))
         bruit: float = random.uniform(-self.jitter, self.jitter)
         return max(0.0, base + bruit)
+
+
+async def executer_avec_reprise_reseau(
+    operation: Callable[[], Awaitable[_T]],
+    *,
+    tentatives_max: int = 3,
+    delai_min: float = 2.0,
+    delai_max: float = 10.0,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> _T:
+    """Exécute une coroutine réseau avec backoff exponentiel sur erreur transitoire.
+
+    Args:
+        operation: Fonction asynchrone sans argument déclenchant l'appel réseau.
+        tentatives_max: Nombre maximal d'essais (minimum un).
+        delai_min: Délai plancher en secondes avant la première reprise.
+        delai_max: Délai plafond en secondes du backoff exponentiel.
+        sleep: Coroutine d'attente injectable (``asyncio.sleep`` par défaut).
+
+    Returns:
+        Résultat retourné par ``operation`` en cas de succès.
+
+    Raises:
+        ValueError: Si ``tentatives_max`` est strictement inférieur à un.
+        NetworkTransientError: Si une erreur réseau transitoire persiste après essais.
+    """
+    if tentatives_max < 1:
+        raise ValueError("tentatives_max doit être supérieur ou égal à un.")
+    for tentative in range(tentatives_max):
+        try:
+            return await operation()
+        except ERREURS_RESEAU_TRANSITOIRES as erreur:
+            if isinstance(erreur, RedirectionRefuseeError):
+                raise
+            if tentative >= tentatives_max - 1:
+                if isinstance(erreur, NetworkTransientError):
+                    raise
+                raise NetworkTransientError(str(erreur)) from erreur
+            attente = min(delai_max, max(delai_min, 2.0**tentative))
+            if attente > 0:
+                await sleep(attente)
+    raise NetworkTransientError("Échec réseau après épuisement des tentatives.")
 
 
 def _attendre_apres(reponse: httpx.Response) -> float | None:

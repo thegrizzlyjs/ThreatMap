@@ -1,0 +1,30 @@
+{
+  "version": "1.0",
+  "description": "Liste d'exclusion (safelist/allowlist) et demandes de retrait validées (droit de réponse).",
+  "indicators": [
+    "localhost",
+    "localhost.localdomain",
+    "127.0.0.1",
+    "::1",
+    "safelist.invalid",
+    "retrait-valide.invalid"
+  ],
+  "domains": [
+    "localhost",
+    "safelist.invalid",
+    "retrait-valide.invalid"
+  ],
+  "cidrs": [
+    "10.0.0.0/8",
+    "127.0.0.0/8",
+    "169.254.0.0/16",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+    "::1/128",
+    "fc00::/7",
+    "fe80::/10"
+  ],
+  "organizations": [
+    "organisation-retiree-demo"
+  ]
+}

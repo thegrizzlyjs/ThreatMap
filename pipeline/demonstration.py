@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime, timedelta
 
 # Manipulation de chemins de fichiers
 from pathlib import Path
+from typing import Any
 
 from pydantic import HttpUrl, TypeAdapter
 
@@ -71,7 +72,15 @@ _HTTP_URL: TypeAdapter[HttpUrl] = TypeAdapter(HttpUrl)
 
 
 def exports_demonstration(count: int = 1000, seed: int = 42) -> dict[str, str]:
-    """Génère un jeu de données de démonstration entièrement synthétique."""
+    """Génère un jeu de données de démonstration entièrement synthétique.
+
+    Args:
+        count: Nombre d'incidents fictifs à générer.
+        seed: Graine du générateur pseudo-aléatoire pour la reproductibilité.
+
+    Returns:
+        Dictionnaire associant chaque nom de fichier exporté à son contenu JSON.
+    """
     # Initialise le générateur aléatoire déterministe
     rng: random.Random = random.Random(seed)
     # Horodatage fixe de génération
@@ -210,7 +219,13 @@ def exports_demonstration(count: int = 1000, seed: int = 42) -> dict[str, str]:
 
 
 def ecrire_demonstration(out_dir: Path, count: int = 1000, seed: int = 42) -> None:
-    """Écrit les exports fictifs de démonstration dans le dossier spécifié."""
+    """Écrit les exports fictifs de démonstration dans le dossier spécifié.
+
+    Args:
+        out_dir: Répertoire de destination des exports synthétiques.
+        count: Nombre d'incidents fictifs à produire.
+        seed: Graine pseudo-aléatoire garantissant un jeu déterministe.
+    """
     # Crée le dossier cible
     out_dir.mkdir(parents=True, exist_ok=True)
     # Écrit chaque fichier démo
@@ -223,7 +238,15 @@ def ecrire_demonstration(out_dir: Path, count: int = 1000, seed: int = 42) -> No
 
 
 def peupler_depot_demo(depot: Depot, seed: int = 42) -> tuple[int, int, int]:
-    """Ajoute 20 incidents, 30 vulnérabilités et 15 avis fictifs, sans accès réseau."""
+    """Ajoute 20 incidents, 30 vulnérabilités et 15 avis fictifs, sans accès réseau.
+
+    Args:
+        depot: Dépôt SQLite cible à alimenter en données de démonstration.
+        seed: Graine pseudo-aléatoire garantissant des enregistrements reproductibles.
+
+    Returns:
+        Tuple ``(incidents_crees, vulnerabilites_creees, avis_crees)`` dans le dépôt.
+    """
     rng = random.Random(seed)
     origine = date(2026, 10, 17)
     secteurs = ("Santé", "Collectivités locales", "Services publics", "Industrie")
@@ -282,9 +305,7 @@ def peupler_depot_demo(depot: Depot, seed: int = 42) -> tuple[int, int, int]:
                 known_ransomware_use=False,
                 cwes=(),
                 source_name="Démonstration (fictif)",
-                source_url=_HTTP_URL.validate_python(
-                    f"https://demo.invalid/vulnerabilities/{cve}"
-                ),
+                source_url=_HTTP_URL.validate_python(f"https://demo.invalid/vulnerabilities/{cve}"),
             )
         )
     for index in range(15):
@@ -294,9 +315,7 @@ def peupler_depot_demo(depot: Depot, seed: int = 42) -> tuple[int, int, int]:
                 source_name="Démonstration (fictif)",
                 kind="demo",
                 title=f"Bulletin fictif {index + 1:02d}",
-                url=_HTTP_URL.validate_python(
-                    f"https://demo.invalid/advisories/{index + 1:02d}"
-                ),
+                url=_HTTP_URL.validate_python(f"https://demo.invalid/advisories/{index + 1:02d}"),
                 published_at=origine - timedelta(days=index),
                 excerpt="Publication synthétique, sans fait ni cible réelle.",
                 cves=(cve,),
@@ -305,3 +324,71 @@ def peupler_depot_demo(depot: Depot, seed: int = 42) -> tuple[int, int, int]:
 
     depot.valider()
     return 20, 30, 15
+
+
+def flux_demonstration(seed: int = 42) -> dict[str, Any]:
+    """Génère des réponses HTTP fictives et déterministes pour les tests hors ligne.
+
+    Args:
+        seed: Graine pseudo-aléatoire garantissant un jeu déterministe.
+
+    Returns:
+        Dictionnaire associant chaque clé de flux (``ransomware_live``, ``cisa_kev``,
+        ``cert_fr``) à une charge utile brute représentative sans aucune donnée réelle.
+    """
+    rng = random.Random(seed)
+    origine = date(2026, 10, 17)
+    secteurs = ("Santé", "Industrie", "Collectivités locales", "Services publics")
+
+    victimes = [
+        {
+            "id": f"demo-rw-{index + 1:02d}",
+            "victim": f"Organisation fictive {index + 1:02d}",
+            "group": GROUPS[index % len(GROUPS)],
+            "attackdate": (origine - timedelta(days=rng.randrange(15))).isoformat()
+            + "T09:00:00+00:00",
+            "country": "FR",
+            "activity": secteurs[index % len(secteurs)],
+            "website": f"https://organisation-{index + 1:02d}.demo.invalid",
+            "permalink": f"https://www.ransomware.live/id/demo-rw-{index + 1:02d}",
+        }
+        for index in range(6)
+    ]
+
+    vulnerabilities = [
+        {
+            "cveID": f"CVE-2026-{9_000_000 + index}",
+            "vendorProject": "Éditeur fictif",
+            "product": f"Passerelle {index + 1:02d}",
+            "vulnerabilityName": f"Faille de démonstration {index + 1:02d}",
+            "dateAdded": (origine - timedelta(days=index)).isoformat(),
+            "shortDescription": "Vulnérabilité synthétique utilisée hors ligne.",
+            "requiredAction": "Appliquer le correctif simulé.",
+            "dueDate": (origine + timedelta(days=14)).isoformat(),
+            "knownRansomwareCampaignUse": "Known" if index == 0 else "Unknown",
+            "cwes": ["CWE-94"],
+        }
+        for index in range(4)
+    ]
+
+    rss_items = "\n".join(
+        f"""    <item>
+      <title>Alerte démo CERTFR-2026-DEMO-{index + 1:03d} — CVE-2026-{9_000_000 + index}</title>
+      <link>https://www.cert.ssi.gouv.fr/alerte/CERTFR-2026-DEMO-{index + 1:03d}/</link>
+      <pubDate>Sat, 17 Oct 2026 08:00:00 +0000</pubDate>
+      <description>Criticité : critique — PACS/DICOM CVE-2026-{9_000_000 + index}.</description>
+    </item>"""
+        for index in range(3)
+    )
+    cert_fr_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<rss version="2.0"><channel><title>CERT-FR Demo</title>\n'
+        f"{rss_items}\n"
+        "</channel></rss>\n"
+    ).encode()
+
+    return {
+        "ransomware_live": victimes,
+        "cisa_kev": {"vulnerabilities": vulnerabilities},
+        "cert_fr": cert_fr_xml,
+    }

@@ -64,7 +64,14 @@ class FallbackSirene(Protocol):
     """Interface du recours optionnel à l'API INSEE Sirene v3."""
 
     def rechercher_siren(self, siren: str) -> dict[str, Any] | None:
-        """Retourne les métadonnées Sirene d'un SIREN sans les conserver brutes."""
+        """Retourne les métadonnées Sirene d'un SIREN sans les conserver brutes.
+
+        Args:
+            siren: Numéro SIREN sur neuf chiffres.
+
+        Returns:
+            Dictionnaire normalisé des champs publics ou ``None`` si introuvable.
+        """
 
 
 class ClientInseeSirene:
@@ -87,7 +94,11 @@ class ClientInseeSirene:
 
     @classmethod
     def depuis_environnement(cls) -> "ClientInseeSirene | None":
-        """Construit le client uniquement lorsque les deux secrets sont configurés."""
+        """Construit le client uniquement lorsque les deux secrets sont configurés.
+
+        Returns:
+            Instance configurée si la source est validée et les secrets définis, sinon ``None``.
+        """
         if not est_source_validee("API INSEE Sirene v3"):
             return None
         client_id = os.environ.get("INSEE_CLIENT_ID", "").strip()
@@ -97,7 +108,14 @@ class ClientInseeSirene:
         return cls(client_id, client_secret)
 
     def rechercher_siren(self, siren: str) -> dict[str, Any] | None:
-        """Interroge l'unité légale et convertit seulement les champs publics nécessaires."""
+        """Interroge l'unité légale et convertit seulement les champs publics nécessaires.
+
+        Args:
+            siren: Numéro SIREN sur neuf chiffres à rechercher.
+
+        Returns:
+            Dictionnaire normalisé des métadonnées publiques ou ``None`` si invalide.
+        """
         if not _identifiant_valide(siren, 9):
             return None
         token = self._obtenir_jeton()
@@ -153,11 +171,25 @@ class RepertoireEntreprises:
         self.fetcher.delai = max(self.fetcher.delai, MIN_DELAY)
 
     def adresse_pour_geocodage(self, siret: str | None) -> str | None:
-        """Retourne temporairement l'adresse issue de la réponse HTTP non archivée."""
+        """Retourne temporairement l'adresse issue de la réponse HTTP non archivée.
+
+        Args:
+            siret: Numéro SIRET de l'établissement recherché.
+
+        Returns:
+            Adresse en mémoire associée au SIRET, ou ``None`` si absente.
+        """
         return self._adresses_geocodage.get(siret) if siret else None
 
     def rechercher(self, query: str) -> list[CandidatEntreprise]:
-        """Recherche par dénomination sans conserver la réponse JSON brute."""
+        """Recherche par dénomination sans conserver la réponse JSON brute.
+
+        Args:
+            query: Dénomination ou nom commercial recherché.
+
+        Returns:
+            Liste des candidats personnes morales diffusibles correspondants.
+        """
         key = query.strip().casefold()
         if not key:
             self.dernier_statut_non_diffusible = False
@@ -169,7 +201,14 @@ class RepertoireEntreprises:
         )
 
     def rechercher_par_siren(self, siren: str) -> list[CandidatEntreprise]:
-        """Recherche une unité légale par SIREN via la route officielle dédiée."""
+        """Recherche une unité légale par SIREN via la route officielle dédiée.
+
+        Args:
+            siren: Numéro SIREN sur neuf chiffres.
+
+        Returns:
+            Liste des candidats diffusibles trouvés, avec recours INSEE éventuel.
+        """
         identifiant = siren.strip()
         if not _identifiant_valide(identifiant, 9):
             self.dernier_statut_non_diffusible = False
@@ -183,22 +222,25 @@ class RepertoireEntreprises:
         return candidats
 
     def rechercher_par_siret(self, siret: str) -> list[CandidatEntreprise]:
-        """Recherche un établissement par SIRET via la route officielle dédiée."""
+        """Recherche un établissement par SIRET via la route officielle dédiée.
+
+        Args:
+            siret: Numéro SIRET sur quatorze chiffres.
+
+        Returns:
+            Liste des candidats diffusibles trouvés, avec recours INSEE éventuel.
+        """
         identifiant = siret.strip()
         if not _identifiant_valide(identifiant, 14):
             self.dernier_statut_non_diffusible = False
             return []
-        candidats = self._rechercher(
-            f"siret:{identifiant}", f"{API_BASE_URL}/siret/{identifiant}"
-        )
+        candidats = self._rechercher(f"siret:{identifiant}", f"{API_BASE_URL}/siret/{identifiant}")
         non_diffusible = self.dernier_statut_non_diffusible
         if not candidats and self.fallback_insee:
             data = self.fallback_insee.rechercher_siren(identifiant[:9])
             if data is not None:
                 candidats, fallback_non_diffusible = _analyser_reponse(data)
-                self.dernier_statut_non_diffusible = (
-                    non_diffusible or fallback_non_diffusible
-                )
+                self.dernier_statut_non_diffusible = non_diffusible or fallback_non_diffusible
         return candidats
 
     def _rechercher(
@@ -209,9 +251,7 @@ class RepertoireEntreprises:
     ) -> list[CandidatEntreprise]:
         """Charge ou récupère des candidats et conserve uniquement les champs autorisés."""
         self.dernier_statut_non_diffusible = False
-        cached = self.repo.obtenir_cache(
-            CACHE_NAMESPACE, cache_key, max_age_days=CACHE_DAYS
-        )
+        cached = self.repo.obtenir_cache(CACHE_NAMESPACE, cache_key, max_age_days=CACHE_DAYS)
         if cached is not None:
             try:
                 saved: Any = json.loads(cached)
@@ -229,8 +269,10 @@ class RepertoireEntreprises:
         self._adresses_geocodage.update(_adresses_pour_geocodage(payload, candidates))
         self.dernier_statut_non_diffusible = non_diffusible
         valeur_cache = json.dumps(
-            {"candidates": [asdict(candidate) for candidate in candidates],
-             "non_diffusible": non_diffusible},
+            {
+                "candidates": [asdict(candidate) for candidate in candidates],
+                "non_diffusible": non_diffusible,
+            },
             ensure_ascii=False,
             separators=(",", ":"),
         )
@@ -239,7 +281,14 @@ class RepertoireEntreprises:
 
 
 def analyser_resultats(data: dict[str, Any]) -> list[CandidatEntreprise]:
-    """Parse des résultats de recherche et exclut les données personnelles ou masquées."""
+    """Parse des résultats de recherche et exclut les données personnelles ou masquées.
+
+    Args:
+        data: Réponse JSON décodée issue des API d'entreprises publiques.
+
+    Returns:
+        Liste des candidats personnes morales actifs et diffusibles.
+    """
     return _analyser_reponse(data)[0]
 
 
@@ -274,14 +323,10 @@ def _analyser_reponse(data: dict[str, Any]) -> tuple[list[CandidatEntreprise], b
                 ),
                 region=_texte(siege.get("region") or result.get("region")),
                 tranche_effectif_salarie=_texte(
-                    siege.get("tranche_effectif_salarie")
-                    or result.get("tranche_effectif_salarie")
+                    siege.get("tranche_effectif_salarie") or result.get("tranche_effectif_salarie")
                 ),
                 categorie_entreprise=_normaliser_categorie(
-                    _texte(
-                        result.get("categorie_entreprise")
-                        or siege.get("categorie_entreprise")
-                    )
+                    _texte(result.get("categorie_entreprise") or siege.get("categorie_entreprise"))
                 ),
                 naf_code_2025=_texte(
                     siege.get("activite_principale_naf25")
@@ -293,9 +338,7 @@ def _analyser_reponse(data: dict[str, Any]) -> tuple[list[CandidatEntreprise], b
     return candidates, non_diffusible
 
 
-def _adresses_pour_geocodage(
-    data: Any, candidates: list[CandidatEntreprise]
-) -> dict[str, str]:
+def _adresses_pour_geocodage(data: Any, candidates: list[CandidatEntreprise]) -> dict[str, str]:
     """Extrait les adresses publiables en mémoire sans les inclure aux candidats en cache."""
     if not isinstance(data, dict):
         return {}
@@ -349,11 +392,6 @@ def classer_secteur_macro(code_naf: str | None, version: str = NAF_ACTIVE_VERSIO
     return NAF_TABLES[version].get(match.group(1))
 
 
-def secteur_critique(code_naf: str | None, version: str = NAF_ACTIVE_VERSION) -> bool:
-    """Indique si le code NAF appartient à l'un des macro-secteurs prioritaires."""
-    return classer_secteur_macro(code_naf, version) is not None
-
-
 def _lignes_resultat(data: dict[str, Any]) -> list[dict[str, Any]]:
     """Extrait les enregistrements des formats usuels Recherche d'entreprises et INSEE."""
     results = data.get("results")
@@ -384,14 +422,18 @@ def _normaliser_unite_legale_insee(
     siege = _dict(etablissements)
     adresse = _dict(siege.get("adresseEtablissement"))
     periodes = siege.get("periodesEtablissement")
-    periode_active = next(
-        (
-            periode
-            for periode in periodes
-            if isinstance(periode, dict) and periode.get("dateFin") is None
-        ),
-        {},
-    ) if isinstance(periodes, list) else {}
+    periode_active = (
+        next(
+            (
+                periode
+                for periode in periodes
+                if isinstance(periode, dict) and periode.get("dateFin") is None
+            ),
+            {},
+        )
+        if isinstance(periodes, list)
+        else {}
+    )
     return {
         "siren": unite.get("siren"),
         "nom_raison_sociale": unite.get("denominationUniteLegale")

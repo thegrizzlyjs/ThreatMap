@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'none'; img-src 'self' data:; connect-src 'none'">
+  <meta name="description" content="{% block meta_description %}ThreatMap cartographie les incidents cyber publics et leur statut de vérification.{% endblock %}">
+  <title>{% block title %}ThreatMap France — Plateforme de Connaissance des Menaces Cyber{% endblock %}</title>
+  <link rel="stylesheet" href="{{ stylesheet_href | default('/css/style.css') }}">
+</head>
+<body class="{% block body_class %}dashboard{% endblock %}"{% if theme is defined %} data-theme="{{ theme }}"{% endif %}>
+  <input type="checkbox" id="theme-override-light" class="visually-hidden" aria-label="Bascule mode clair">
+  <a class="skip-link" href="#app-viewport">Aller au contenu</a>
+  {% include "entete.html.j2" %}
+  <main id="app-viewport" class="{% block main_class %}soc-viewport{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+  {% include "pied_de_page.html.j2" %}
+</body>
+</html>

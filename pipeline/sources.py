@@ -5,7 +5,14 @@ from pathlib import Path
 
 
 def charger_statuts_sources(chemin: Path) -> dict[str, str]:
-    """Renvoie ``{nom de la source en minuscules: statut}`` depuis le tableau principal."""
+    """Renvoie ``{nom de la source en minuscules: statut}`` depuis le tableau principal.
+
+    Args:
+        chemin: Chemin du fichier Markdown décrivant le registre des sources.
+
+    Returns:
+        Dictionnaire associant chaque nom de source normalisé à son statut.
+    """
     # Dictionnaire associant chaque nom de source à son statut
     statuts: dict[str, str] = {}
     # Liste des noms de colonnes de l'en-tête du tableau Markdown
@@ -44,7 +51,16 @@ def charger_statuts_sources(chemin: Path) -> dict[str, str]:
 def est_source_active(
     nom: str, statuts: dict[str, str], desactivees: frozenset[str] = frozenset()
 ) -> tuple[bool, str]:
-    """Indique si une source est activée et retourne la raison associée."""
+    """Indique si une source est activée et retourne la raison associée.
+
+    Args:
+        nom: Nom officiel de la source à vérifier.
+        statuts: Table ``{nom_source: statut}`` issue de ``SOURCES.md``.
+        desactivees: Ensemble des noms de sources désactivées par configuration.
+
+    Returns:
+        Tuple ``(est_active, motif)`` précisant l'autorisation et sa raison.
+    """
     # Convertit le nom de la source en minuscules
     cle: str = nom.lower()
     # Vérifie si la source a été désactivée explicitement par configuration
@@ -63,7 +79,15 @@ def est_source_active(
 
 
 def est_source_validee(nom: str, chemin: Path | None = None) -> bool:
-    """Vérifie si une source est marquée comme ``validated`` dans SOURCES.md."""
+    """Vérifie si une source est marquée comme ``validated`` dans SOURCES.md.
+
+    Args:
+        nom: Nom de la source à contrôler.
+        chemin: Chemin optionnel vers ``SOURCES.md`` (racine du projet par défaut).
+
+    Returns:
+        ``True`` si le fichier existe et marque la source comme ``validated``.
+    """
     # Utilise le fichier SOURCES.md à la racine du projet par défaut
     if chemin is None:
         chemin = Path(__file__).resolve().parent.parent / "SOURCES.md"

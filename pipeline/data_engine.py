@@ -62,7 +62,14 @@ class TableauBord:
 
 
 def identifiant_page(identifiant: str) -> str:
-    """Retourne un identifiant non réversible pour une page d'incident statique."""
+    """Retourne un identifiant non réversible pour une page d'incident statique.
+
+    Args:
+        identifiant: Identifiant interne complet de l'incident.
+
+    Returns:
+        Préfixe hexadécimal de 20 caractères issu du hachage SHA-256.
+    """
     return hashlib.sha256(identifiant.encode("utf-8")).hexdigest()[:20]
 
 
@@ -101,7 +108,9 @@ def _incidents_flux(
     if feed is not None:
         return list(feed.incidents)
     incidents: list[ProprietesIncident] = []
-    for feature in features[:LIMITE_CHRONOLOGIE]:
+    for feature in features:
+        if len(incidents) >= LIMITE_CHRONOLOGIE:
+            break
         proprietes = feature.get("properties")
         if not isinstance(proprietes, dict):
             continue
@@ -112,13 +121,9 @@ def _incidents_flux(
     return incidents
 
 
-def _evenements_flux(
-    feed: Flux | None, stats: Statistiques | None
-) -> list[EvenementChronologie]:
+def _evenements_flux(feed: Flux | None, stats: Statistiques | None) -> list[EvenementChronologie]:
     """Construit les cartes d'avis, de CVE KEV et d'alertes statistiques."""
-    cves_kev = (
-        {item.cve_id.upper() for item in feed.vulnerabilities} if feed is not None else set()
-    )
+    cves_kev = {item.cve_id.upper() for item in feed.vulnerabilities} if feed is not None else set()
     cves_avis = (
         {cve.upper() for avis in feed.advisories for cve in avis.cves}
         if feed is not None
@@ -183,9 +188,7 @@ def _evenements_flux(
             except ValueError:
                 continue
             cves = tuple(sorted({cve.upper() for cve in alerte.correlated_cve}))
-            recoupements = tuple(
-                cve for cve in cves if cve in cves_kev or cve in cves_avis
-            )
+            recoupements = tuple(cve for cve in cves if cve in cves_kev or cve in cves_avis)
             evenements.append(
                 EvenementChronologie(
                     kind="critical-alert",
@@ -223,6 +226,17 @@ def construire_tableau_bord(
     possède une synthèse Bloc 3; elle décrit un contexte territorial, pas une
     gravité attribuée à chaque incident. Les sources d'alertes ne fournissant
     qu'une date, ``alerts_today`` compte les publications datées du jour civil.
+
+    Args:
+        features: Liste de features GeoJSON issues de l'export des incidents.
+        stats: Statistiques agrégées éventuelles de la plateforme.
+        feed: Flux des vulnérabilités et avis de sécurité récents.
+        generated_at: Horodatage de référence utilisé pour les calculs de période.
+        limit: Nombre maximal d'événements conservés dans la chronologie.
+        incidents_filtres: Sous-ensemble optionnel d'incidents déjà filtrés.
+
+    Returns:
+        Objet ``TableauBord`` contenant les indicateurs et événements consolidés.
     """
     as_of = generated_at.date()
     debut_periode = as_of - timedelta(days=JOURS_ACTIVITE - 1)
@@ -257,9 +271,7 @@ def construire_tableau_bord(
                 critical_incidents += 1
 
     critical_share = (
-        round(critical_incidents / classified_incidents * 100, 1)
-        if classified_incidents
-        else None
+        round(critical_incidents / classified_incidents * 100, 1) if classified_incidents else None
     )
     top_sectors: tuple[SecteurTableau, ...] = ()
     if incidents_filtres is not None:
@@ -285,8 +297,7 @@ def construire_tableau_bord(
                 (
                     (label, count)
                     for label, count in stats.by_sector.items()
-                    if label.strip().casefold() not in {"", "inconnu", "unknown"}
-                    and count > 0
+                    if label.strip().casefold() not in {"", "inconnu", "unknown"} and count > 0
                 ),
                 key=lambda item: (-item[1], item[0].casefold()),
             )[:3]

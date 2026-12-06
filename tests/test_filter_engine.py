@@ -61,9 +61,7 @@ def _incident(
             ),
         ),
     )
-    return ElementIncident(
-        type="Feature", id=identifiant, geometry=None, properties=proprietes
-    )
+    return ElementIncident(type="Feature", id=identifiant, geometry=None, properties=proprietes)
 
 
 def _stats() -> Statistiques:
@@ -148,6 +146,7 @@ def _ids(incidents: tuple[ElementIncident, ...]) -> set[str]:
 
 
 def test_options_are_derived_from_validated_incidents_and_bloc3_summaries() -> None:
+    """Vérifie l'extraction des options de filtres depuis les incidents et statistiques."""
     incidents = _incidents()
 
     options = construire_options_filtres(incidents, _stats())
@@ -172,6 +171,7 @@ def test_options_are_derived_from_validated_incidents_and_bloc3_summaries() -> N
 
 
 def test_periods_use_inclusive_calendar_dates_and_all_keeps_every_incident() -> None:
+    """Vérifie l'inclusion calendaire des fenêtres temporelles de filtrage."""
     incidents = _incidents()
     options = construire_options_filtres(incidents, _stats())
 
@@ -199,17 +199,21 @@ def test_periods_use_inclusive_calendar_dates_and_all_keeps_every_incident() -> 
             DATE_REFERENCE,
         )
     ) == {"sante-recent", "education-week", "industry-month"}
-    assert len(
-        filtrer_incidents(
-            incidents,
-            valider_filtres(options, period="all"),
-            _stats(),
-            DATE_REFERENCE,
+    assert (
+        len(
+            filtrer_incidents(
+                incidents,
+                valider_filtres(options, period="all"),
+                _stats(),
+                DATE_REFERENCE,
+            )
         )
-    ) == 3
+        == 3
+    )
 
 
 def test_multi_values_are_or_within_department_sector_and_group_categories() -> None:
+    """Vérifie la logique OU intra-catégorie pour départements, secteurs et groupes."""
     incidents = _incidents()
     options = construire_options_filtres(incidents, _stats())
     filters = valider_filtres(
@@ -226,6 +230,7 @@ def test_multi_values_are_or_within_department_sector_and_group_categories() -> 
 
 
 def test_sector_normalization_uses_declared_sector_or_naf_fallback() -> None:
+    """Vérifie la normalisation de secteur avec repli sur la section NAF."""
     incidents = _incidents()
     options = construire_options_filtres(incidents, _stats())
 
@@ -247,6 +252,7 @@ def test_sector_normalization_uses_declared_sector_or_naf_fallback() -> None:
 
 
 def test_status_and_departmental_tension_are_separate_and_combine_with_and() -> None:
+    """Vérifie la combinaison ET entre statut d'incident et tension départementale."""
     incidents = _incidents()
     options = construire_options_filtres(incidents, _stats())
 
@@ -276,6 +282,7 @@ def test_status_and_departmental_tension_are_separate_and_combine_with_and() -> 
 
 
 def test_categories_are_anded_and_unknown_query_values_are_ignored() -> None:
+    """Vérifie le filtrage ET inter-catégories et l'ignorance des valeurs inconnues."""
     incidents = _incidents()
     options = construire_options_filtres(incidents, _stats())
     filters = valider_filtres(
@@ -294,17 +301,14 @@ def test_categories_are_anded_and_unknown_query_values_are_ignored() -> None:
     assert filters.groups == ()
     assert filters.statuses == ("claimed",)
     assert filters.severities == ("critical",)
-    assert _ids(filtrer_incidents(incidents, filters, _stats(), DATE_REFERENCE)) == {
-        "sante-recent"
-    }
+    assert _ids(filtrer_incidents(incidents, filters, _stats(), DATE_REFERENCE)) == {"sante-recent"}
 
 
 def test_empty_filters_return_all_incidents() -> None:
+    """Vérifie qu'aucun filtre actif ne retourne l'ensemble des incidents."""
     incidents = _incidents()
     options = construire_options_filtres(incidents, _stats())
 
     assert _ids(
-        filtrer_incidents(
-            incidents, valider_filtres(options), _stats(), DATE_REFERENCE
-        )
+        filtrer_incidents(incidents, valider_filtres(options), _stats(), DATE_REFERENCE)
     ) == {"sante-recent", "education-week", "industry-month"}

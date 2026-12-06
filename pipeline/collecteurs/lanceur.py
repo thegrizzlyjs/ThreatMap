@@ -25,6 +25,7 @@ from pipeline.collecteurs.base import Collecteur
 # Client HTTP de collecte et ses réponses
 from pipeline.collecteurs.cache import CacheHttp
 from pipeline.collecteurs.http import ClientHttpAsync, ReponseHttp
+from pipeline.conformite import ExclusionEngine, minimiser_charge_utile
 from pipeline.observabilite.metrics import METRIQUES
 
 # Fonctions de vérification du statut des sources
@@ -60,11 +61,23 @@ async def executer_collecteur(
     transport: httpx.AsyncBaseTransport | None = None,
     client_http: ClientHttpAsync | None = None,
     fetcher: ClientHttpAsync | None = None,
+    moteur_exclusion: ExclusionEngine | None = None,
 ) -> ResultatExecution:
     """Exécute un collecteur si sa source est validée ; ne lève jamais d'exception.
 
     Les éléments sont enregistrés au fur et à mesure : une erreur en cours de collecte
     n'efface pas ce qui a déjà été stocké, et la collecte suivante reprend sans doublon.
+
+    Args:
+        collecteur: Instance de collecteur à exécuter.
+        depot: Dépôt SQLite pour enregistrer exécutions, cache et éléments bruts.
+        transport: Transport asynchrone optionnel (notamment pour les tests).
+        client_http: Client HTTP asynchrone préconfiguré optionnel.
+        fetcher: Alias de compatibilité pour ``client_http``.
+        moteur_exclusion: Moteur d'exclusion/safelist optionnel à appliquer avant stockage.
+
+    Returns:
+        Résumé ``ResultatExecution`` indiquant statut, compteurs et motif éventuel.
     """
     parametres = collecteur.parametres
     source: str = collecteur.nom_source
@@ -80,13 +93,11 @@ async def executer_collecteur(
                 active, motif = False, motif_cadence
     if not active:
         debut = perf_counter()
-        id_run: int = depot.demarrer_execution_collecteur(source, status="skipped")
-        depot.terminer_execution_collecteur(id_run, status="skipped", error=motif)
-        depot.valider()
+        with depot.transaction():
+            id_run: int = depot.demarrer_execution_collecteur(source, status="skipped")
+            depot.terminer_execution_collecteur(id_run, status="skipped", error=motif)
         METRIQUES.enregistrer_run(source, "skipped", perf_counter() - debut)
-        logger.info(
-            "Source ignorée : %s", motif, extra={"collector": source, "run_id": id_run}
-        )
+        logger.info("Source ignorée : %s", motif, extra={"collector": source, "run_id": id_run})
         return ResultatExecution(source=source, status="skipped", reason=motif)
 
     client = (
@@ -101,25 +112,35 @@ async def executer_collecteur(
             cache=CacheHttp(depot),
         )
     )
+    exclusion = moteur_exclusion or ExclusionEngine(depot=depot, securite=depot.securite)
     debut = perf_counter()
-    id_run = depot.demarrer_execution_collecteur(source)
-    depot.valider()
+    with depot.transaction():
+        id_run = depot.demarrer_execution_collecteur(source)
     observes: int = 0
     nouveaux: int = 0
+    lot: list[tuple[str, str, str]] = []
+    taille_lot: int = 100
     statut: str = "success"
     erreur: str | None = None
     logger.info("Début de collecte", extra={"collector": source, "run_id": id_run})
     try:
         async with client:
             async for element in collecteur.collecter(client):
+                if exclusion.est_element_exclu(element.external_id, element.payload):
+                    logger.info(
+                        "Élément exclu avant persistance : %s",
+                        element.external_id,
+                        extra={"collector": source, "run_id": id_run},
+                    )
+                    continue
                 observes += 1
-                charge_utile: str = json.dumps(element.payload, ensure_ascii=False, sort_keys=True)
-                _, cree = depot.inserer_element_brut(
-                    source=source, external_id=element.external_id, payload=charge_utile
-                )
-                nouveaux += int(cree)
-                if observes % 100 == 0:
-                    depot.valider()
+                charge_propre = minimiser_charge_utile(element.payload)
+                charge_utile: str = json.dumps(charge_propre, ensure_ascii=False, sort_keys=True)
+                lot.append((source, element.external_id, charge_utile))
+                if len(lot) >= taille_lot:
+                    _, inseres = depot.inserer_elements_bruts(lot)
+                    nouveaux += inseres
+                    lot.clear()
     except Exception as exc:  # noqa: BLE001 - une source en échec ne bloque pas les autres
         statut = "failed"
         erreur = f"{type(exc).__name__}: {exc}"
@@ -127,16 +148,20 @@ async def executer_collecteur(
             "Échec de collecte : %s", erreur, extra={"collector": source, "run_id": id_run}
         )
     finally:
+        if lot:
+            _, inseres = depot.inserer_elements_bruts(lot)
+            nouveaux += inseres
+            lot.clear()
         _archiver_reponses(parametres.dossier_brut, source, client.responses)
-        depot.terminer_execution_collecteur(
-            id_run,
-            status=statut,
-            items_seen=observes,
-            items_new=nouveaux,
-            responses=len(client.responses),
-            error=erreur,
-        )
-        depot.valider()
+        with depot.transaction():
+            depot.terminer_execution_collecteur(
+                id_run,
+                status=statut,
+                items_seen=observes,
+                items_new=nouveaux,
+                responses=len(client.responses),
+                error=erreur,
+            )
         duree = perf_counter() - debut
         METRIQUES.enregistrer_run(source, statut, duree)
         METRIQUES.enregistrer_items(source, _type_source(source), nouveaux)
@@ -145,7 +170,10 @@ async def executer_collecteur(
         for hote, etat in client.politique.etats_circuit().items():
             METRIQUES.definir_circuit(source, hote, etat)
     logger.info(
-        "%s : %d éléments observés, %d nouveaux", statut, observes, nouveaux,
+        "%s : %d éléments observés, %d nouveaux",
+        statut,
+        observes,
+        nouveaux,
         extra={"collector": source, "run_id": id_run},
     )
     return ResultatExecution(
@@ -153,9 +181,7 @@ async def executer_collecteur(
     )
 
 
-def _archiver_reponses(
-    dossier_brut: Path, source: str, reponses: list[ReponseHttp]
-) -> None:
+def _archiver_reponses(dossier_brut: Path, source: str, reponses: list[ReponseHttp]) -> None:
     """Archive localement chaque réponse brute sous son empreinte (jamais publiée)."""
     non_archivables = {
         "ransomware-live",

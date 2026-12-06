@@ -7,49 +7,73 @@ import tldextract
 
 # Homoglyphe mapping (Cyrillic to Latin)
 HOMOGLYPHS = {
-    'а': 'a',  # Cyrillic small a
-    'е': 'e',  # Cyrillic small e
-    'о': 'o',  # Cyrillic small o
-    'р': 'p',  # Cyrillic small p
-    'с': 'c',  # Cyrillic small c
-    'у': 'y',  # Cyrillic small y
-    'х': 'x',  # Cyrillic small x
-    'і': 'i',  # Cyrillic small i
-    'А': 'A',  # Cyrillic capital A
-    'Е': 'E',  # Cyrillic capital E
-    'О': 'O',  # Cyrillic capital O
-    'Р': 'P',  # Cyrillic capital P
-    'С': 'C',  # Cyrillic capital C
-    'У': 'Y',  # Cyrillic capital Y
-    'Х': 'X',  # Cyrillic capital X
-    'І': 'I',  # Cyrillic capital I
+    "а": "a",  # Cyrillic small a
+    "е": "e",  # Cyrillic small e
+    "о": "o",  # Cyrillic small o
+    "р": "p",  # Cyrillic small p
+    "с": "c",  # Cyrillic small c
+    "у": "y",  # Cyrillic small y
+    "х": "x",  # Cyrillic small x
+    "і": "i",  # Cyrillic small i
+    "А": "A",  # Cyrillic capital A
+    "Е": "E",  # Cyrillic capital E
+    "О": "O",  # Cyrillic capital O
+    "Р": "P",  # Cyrillic capital P
+    "С": "C",  # Cyrillic capital C
+    "У": "Y",  # Cyrillic capital Y
+    "Х": "X",  # Cyrillic capital X
+    "І": "I",  # Cyrillic capital I
 }
 
 # Legal forms regex - following the spec's list and adding common ones
 LEGAL_FORMS_RE = re.compile(
     r"\b(sas|sarl|sa|eurl|sci|gmbh|inc|llc|ltd|se|sasu|sca|scs|snc|scop|gie|sem|spl|selarl|selas|plc|corp|co|cie)\b",
-    re.IGNORECASE
+    re.IGNORECASE,
 )
 
+
 def resolve_homoglyphs(text: str) -> str:
-    """Substitue les homoglyphes cyrilliques par leurs équivalents latins."""
+    """Substitue les homoglyphes cyrilliques par leurs équivalents latins.
+
+    Args:
+        text: Chaîne brute pouvant contenir des caractères cyrilliques trompeurs.
+
+    Returns:
+        Chaîne dont les homoglyphes connus ont été remplacés en alphabet latin.
+    """
     for cyrillic, latin in HOMOGLYPHS.items():
         text = text.replace(cyrillic, latin)
     return text
 
+
 def remove_diacritics(text: str) -> str:
-    """Supprime les signes diacritiques (accents) d'une chaîne de caractères."""
+    """Supprime les signes diacritiques (accents) d'une chaîne de caractères.
+
+    Args:
+        text: Chaîne Unicode à désaccentuer.
+
+    Returns:
+        Chaîne composée sans marques diacritiques combinantes.
+    """
     decomposed = unicodedata.normalize("NFKD", text)
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
+
 def normalize_entity(name: str | None) -> str:
-    """
-    Normalisation canonique des entités.
+    """Normalise une dénomination d'entité pour la comparaison canonique.
+
+    Étapes appliquées dans l'ordre :
     1. Résolution des homoglyphes.
     2. Nettoyage d'empreintes URL (via tldextract).
     3. Translittération et désaccentuation.
     4. Filtrage des formes juridiques (via regex).
     5. Suppression des résidus textuels.
+
+    Args:
+        name: Nom brut ou domaine d'une organisation à normaliser.
+
+    Returns:
+        Chaîne normalisée en minuscules sans formes juridiques ni accents.
     """
     if not name:
         return ""
@@ -79,16 +103,40 @@ def normalize_entity(name: str | None) -> str:
     # 5. Suppression des résidus textuels (espaces redondants)
     return " ".join(text.split()).strip()
 
+
 def normaliser_nom(name: str) -> str:
-    """Alias pour normalize_entity pour compatibilité."""
+    """Normalise un nom d'organisation via ``normalize_entity``.
+
+    Args:
+        name: Dénomination à normaliser.
+
+    Returns:
+        Nom normalisé en forme canonique.
+    """
     return normalize_entity(name)
 
+
 def compact(name: str) -> str:
-    """Nom normalisé sans espaces, pour comparer à un libellé de domaine."""
+    """Normalise un nom sans espaces pour comparaison avec un domaine.
+
+    Args:
+        name: Dénomination à compacter.
+
+    Returns:
+        Chaîne alphanumérique normalisée sans espaces.
+    """
     return normalize_entity(name).replace(" ", "")
 
+
 def libelle_domaine(domain: str | None) -> str | None:
-    """« www.exemple-industrie.fr » → « exempleindustrie » (dernier libellé avant le TLD)."""
+    """Extrait le libellé alphanumérique principal d'un nom de domaine.
+
+    Args:
+        domain: Nom de domaine ou URL (par exemple ``www.exemple-industrie.fr``).
+
+    Returns:
+        Libellé normalisé sans TLD ni séparateurs, ou ``None`` si absent.
+    """
     if not domain:
         return None
     extracted = tldextract.extract(domain)

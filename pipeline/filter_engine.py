@@ -118,6 +118,13 @@ def normaliser_secteur(sector: str | None, naf_section: str | None) -> str | Non
     Industrie ou Collectivités, sans distinction d'accents et de casse. Si
     aucun libellé n'est reconnu, les sections NAF B/C/D/E correspondent à
     Industrie, O à Collectivités, P à Éducation et Q à Santé.
+
+    Args:
+        sector: Secteur textuel déclaré pour l'incident ou l'organisation.
+        naf_section: Code de section NAF éventuel utilisé en repli.
+
+    Returns:
+        Identifiant canonique de secteur ou ``None`` si non classable.
     """
     secteur = _secteur_depuis_texte(sector)
     if secteur is not None:
@@ -185,9 +192,7 @@ def construire_options_filtres(
             for code in sorted(departments, key=_cle_departement)
         ),
         sectors=tuple(
-            OptionFiltre(value=code, label=SECTEURS[code])
-            for code in SECTEURS
-            if code in sectors
+            OptionFiltre(value=code, label=SECTEURS[code]) for code in SECTEURS if code in sectors
         ),
         groups=tuple(
             OptionFiltre(value=value, label=value)
@@ -237,6 +242,18 @@ def valider_filtres(
 
     Les valeurs inconnues sont exclues et une période inconnue devient `all`.
     Les choix multiples sont dédupliqués et réordonnés selon les options.
+
+    Args:
+        options: Options autorisées dérivées des exports validés.
+        period: Fenêtre temporelle demandée (``24h``, ``7d``, ``30d``, ``all``).
+        departments: Codes départementaux sélectionnés.
+        sectors: Secteurs normalisés sélectionnés.
+        groups: Groupes revendicateurs sélectionnés.
+        statuses: Statuts de vérification sélectionnés.
+        severities: Niveaux de tension départementale sélectionnés.
+
+    Returns:
+        Objet ``FiltresValides`` contenant uniquement des valeurs approuvées.
     """
     periode: Periode = period if period in PERIODES else "all"
     return FiltresValides(

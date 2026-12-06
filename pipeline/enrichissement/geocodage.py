@@ -209,15 +209,26 @@ def analyser_localisation(
     precision: LocationPrecision = PRECISION_L2,
     adresse_exacte: bool = False,
 ) -> LocalisationCommune | None:
-    """Parse une réponse GeoJSON IGN en rejetant les codes ou coordonnées incohérents."""
+    """Parse une réponse GeoJSON IGN en rejetant les codes ou coordonnées incohérents.
+
+    Args:
+        data: Réponse GeoJSON décodée renvoyée par l'API de géocodage IGN.
+        commune_code: Code INSEE de commune attendu lorsque ``adresse_exacte`` est faux.
+        commune_name: Libellé de commune utilisé en validation et en repli.
+        department_code: Code départemental attendu pour filtrer les résultats ambigus.
+        postal_code: Code postal éventuel servant de vérification territoriale.
+        precision: Niveau de précision géographique retenu (``L1`` à ``L4``).
+        adresse_exacte: Indique si la réponse provient d'une recherche d'adresse précise.
+
+    Returns:
+        Objet ``LocalisationCommune`` validé dans les bornes WGS84, ou ``None``.
+    """
     if not isinstance(data, dict) or (not adresse_exacte and commune_code is None):
         return None
     features: Any = data.get("features")
     if not isinstance(features, list):
         return None
-    expected_department = normaliser_code_departement(
-        department_code, commune_code, postal_code
-    )
+    expected_department = normaliser_code_departement(department_code, commune_code, postal_code)
     for feature in features:
         if not isinstance(feature, dict):
             continue
@@ -229,8 +240,7 @@ def analyser_localisation(
         if not isinstance(coordinates, list) or len(coordinates) != 2:
             continue
         if any(
-            not isinstance(value, int | float) or isinstance(value, bool)
-            for value in coordinates
+            not isinstance(value, int | float) or isinstance(value, bool) for value in coordinates
         ):
             continue
         try:

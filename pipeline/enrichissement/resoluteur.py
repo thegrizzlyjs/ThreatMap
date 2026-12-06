@@ -49,7 +49,11 @@ class Resolution:
 
     @property
     def resolution_confidence(self) -> float:
-        """Alias explicite du score conservé dans les enregistrements d'organisation."""
+        """Retourne le score de confiance conservé dans les enregistrements d'organisation.
+
+        Returns:
+            Score de confiance compris entre ``0.0`` et ``1.0``.
+        """
         return self.confidence
 
 
@@ -61,7 +65,18 @@ def trouver_candidat(
     region: str | None = None,
     fuzzy_threshold: float = DEFAULT_FUZZY_THRESHOLD,
 ) -> tuple[str, float] | None:
-    """Retourne la méthode et le score si un nom ou domaine correspond au candidat."""
+    """Retourne la méthode et le score si un nom ou domaine correspond au candidat.
+
+    Args:
+        victim_name: Nom déclaré de la victime à rapprocher.
+        domain: Domaine web éventuel associé à la revendication.
+        candidate: Entreprise candidate issue du répertoire légal.
+        region: Code région optionnel confirmant une correspondance homonyme.
+        fuzzy_threshold: Seuil minimal de similarité floue entre dénominations.
+
+    Returns:
+        Couple ``(methode, confiance)`` ou ``None`` si aucun signal ne correspond.
+    """
     victim = normaliser_nom(victim_name)
     candidate_name = normaliser_nom(candidate.name)
     declared_domain = _domaine_enregistre(candidate.site_internet)
@@ -72,9 +87,7 @@ def trouver_candidat(
 
     same_name = bool(victim and candidate_name and victim == candidate_name)
     region_match = bool(
-        region
-        and candidate.region
-        and normaliser_nom(region) == normaliser_nom(candidate.region)
+        region and candidate.region and normaliser_nom(region) == normaliser_nom(candidate.region)
     )
     geographic_confirmation = _tld_fr(domain) or region_match
     if same_name and geographic_confirmation:
@@ -94,7 +107,15 @@ def trouver_candidat(
 
 
 def score_similarite(left: str, right: str) -> float:
-    """Calcule un score prudent combinant Jaro-Winkler et Levenshtein pondérée."""
+    """Calcule un score prudent combinant Jaro-Winkler et Levenshtein pondérée.
+
+    Args:
+        left: Première dénomination à comparer.
+        right: Seconde dénomination à comparer.
+
+    Returns:
+        Score de similarité borné entre ``0.0`` et ``1.0``.
+    """
     normalized_left = normaliser_nom(left)
     normalized_right = normaliser_nom(right)
     if not normalized_left or not normalized_right:
@@ -115,7 +136,19 @@ def choisir(
     region: str | None = None,
     fuzzy_threshold: float = DEFAULT_FUZZY_THRESHOLD,
 ) -> tuple[CandidatEntreprise, str, float] | None:
-    """Choisit un candidat unique qui atteint le seuil de confiance automatique."""
+    """Choisit un candidat unique qui atteint le seuil de confiance automatique.
+
+    Args:
+        victim_name: Nom déclaré de la victime.
+        domain: Domaine web éventuel de la victime.
+        candidates: Liste de candidats retournés par le répertoire d'entreprises.
+        threshold: Seuil minimal de confiance requis pour valider le rattachement.
+        region: Région optionnelle confirmant le rattachement par nom exact.
+        fuzzy_threshold: Seuil minimal pour la correspondance floue provisoire.
+
+    Returns:
+        Triplet ``(candidat, methode, confiance)`` si unique, sinon ``None``.
+    """
     scored: list[tuple[CandidatEntreprise, str, float]] = []
     for candidate in candidates:
         match = trouver_candidat(
@@ -130,8 +163,11 @@ def choisir(
     if not scored:
         return None
     best = max(score for _, _, score in scored)
-    top = {candidate.siren: (candidate, method, score)
-           for candidate, method, score in scored if score == best}
+    top = {
+        candidate.siren: (candidate, method, score)
+        for candidate, method, score in scored
+        if score == best
+    }
     if len(top) != 1:
         return None
     return next(iter(top.values()))
@@ -173,7 +209,18 @@ class ResouteurOrganisations:
         siret: str | None = None,
         region: str | None = None,
     ) -> Resolution:
-        """Résout l'organisation ou retourne explicitement un statut non validé."""
+        """Résout l'organisation ou retourne explicitement un statut non validé.
+
+        Args:
+            victim_name: Nom déclaré de l'entité ciblée.
+            domain: Domaine internet éventuel de l'entité.
+            siren: Numéro SIREN explicite éventuel.
+            siret: Numéro SIRET explicite éventuel.
+            region: Code région optionnel permettant de lever les homonymies.
+
+        Returns:
+            Objet ``Resolution`` portant le statut final, le candidat et la localisation.
+        """
         candidates: dict[str, CandidatEntreprise] = {}
         non_diffusible = False
         direct: list[CandidatEntreprise] = []
@@ -279,8 +326,7 @@ class ResouteurOrganisations:
             code_naf=code_naf,
             secteur_macro=macro,
             critical_sector_match=(
-                macro in SECTEURS_CRITIQUES
-                or candidate.siren in self.siren_operateurs_regules
+                macro in SECTEURS_CRITIQUES or candidate.siren in self.siren_operateurs_regules
             ),
             tranche_effectif_salarie=candidate.tranche_effectif_salarie,
             categorie_entreprise=candidate.categorie_entreprise,
@@ -310,8 +356,11 @@ def _choisir_provisoire(
     if not provisional:
         return None
     best = max(score for _, _, score in provisional)
-    top = {candidate.siren: (candidate, method)
-           for candidate, method, score in provisional if score == best}
+    top = {
+        candidate.siren: (candidate, method)
+        for candidate, method, score in provisional
+        if score == best
+    }
     return next(iter(top.values())) if len(top) == 1 else None
 
 
@@ -365,11 +414,7 @@ def _jaro_winkler(left: str, right: str) -> float:
     left_ordered = [left[index] for index, matched in enumerate(left_matches) if matched]
     right_ordered = [right[index] for index, matched in enumerate(right_matches) if matched]
     transpositions = sum(a != b for a, b in zip(left_ordered, right_ordered, strict=True)) / 2
-    jaro = (
-        matches / len(left)
-        + matches / len(right)
-        + (matches - transpositions) / matches
-    ) / 3
+    jaro = (matches / len(left) + matches / len(right) + (matches - transpositions) / matches) / 3
     prefix = 0
     for first, second in zip(left, right, strict=False):
         if first != second or prefix == 4:

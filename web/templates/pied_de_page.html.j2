@@ -1,0 +1,19 @@
+<footer class="site-footer">
+  <div class="footer-main">
+    <p class="footer-sources">Sources : <a href="https://www.ransomware.live/">Ransomware.live</a> ·
+      <a href="https://www.cert.ssi.gouv.fr/">CERT-FR (ANSSI)</a> ·
+      <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV</a></p>
+    <nav aria-label="Informations et droits">
+      <ul>
+        <li><a href="{{ nav_prefix | default('') }}about.html">À propos</a></li>
+        <li><a href="{{ nav_prefix | default('') }}methodologie.html">Méthodologie</a></li>
+        <li><a href="{{ nav_prefix | default('') }}mentions-legales.html">Mentions légales</a></li>
+        <li><a href="{{ response_path | default((nav_prefix | default('')) ~ 'droit-de-reponse.html') }}">Droit de réponse et retrait</a></li>
+        <li><a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="footer-meta">
+    <p class="footer-compliance">Architecture souveraine · Zéro JavaScript · Zéro cookie · Données publiques uniquement.</p>
+  </div>
+</footer>

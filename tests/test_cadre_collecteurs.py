@@ -31,6 +31,7 @@ SOURCES = """# SOURCES
 
 class FakeCollector(Collecteur):
     """Fournit un collecteur factice pour les scénarios de test."""
+
     nom_source = "Fausse source"
 
     async def collecter(self, fetcher: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
@@ -42,16 +43,19 @@ class FakeCollector(Collecteur):
 
 class PendingCollector(FakeCollector):
     """Fournit un collecteur contrôlable pour mesurer la concurrence."""
+
     nom_source = "Source en attente"
 
 
 class CadenceCollector(FakeCollector):
     """Fournit un collecteur avec une cadence minimale configurable."""
+
     cadence_minimale_secondes = 1800
 
 
 class FailingCollector(FakeCollector):
     """Fournit un collecteur qui échoue après avoir émis un élément."""
+
     async def collecter(self, fetcher: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
         """Émet un élément puis déclenche l'échec attendu par le test."""
         yield ElementCollecte(external_id="a", payload={"id": "a"})
@@ -78,6 +82,7 @@ def make_settings(tmp_path: Path, **overrides: object) -> Parametres:
 
 def items_transport(calls: list[httpx.Request]) -> httpx.MockTransport:
     """Crée un transport HTTP factice qui renvoie les éléments demandés."""
+
     def handler(request: httpx.Request) -> httpx.Response:
         """Répond au transport de test sans contacter de serveur."""
         calls.append(request)
@@ -101,8 +106,7 @@ def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> Non
     )
     assert (result.status, result.items_seen, result.items_new) == ("success", 2, 2)
     assert calls[0].headers["user-agent"] == (
-        "ThreatMap-SecurityBot/2.0 (+https://threatmap.local/bot; "
-        "threat-intel-research@univ.edu)"
+        "ThreatMap-SecurityBot/2.0 (+https://threatmap.local/bot; threat-intel-research@univ.edu)"
     )
     archived = list((tmp_path / "raw").rglob("*.raw"))
     assert len(archived) == 1

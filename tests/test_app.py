@@ -3,6 +3,7 @@
 import html
 import json
 import re
+import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 from statistics import median
@@ -155,9 +156,7 @@ def _ecrire_exports(dossier: Path, *, volume: int = 2) -> CollectionIncidents:
         }
     )
     dossier.mkdir(parents=True, exist_ok=True)
-    (dossier / "incidents.geojson").write_text(
-        collection.model_dump_json(), encoding="utf-8"
-    )
+    (dossier / "incidents.geojson").write_text(collection.model_dump_json(), encoding="utf-8")
     (dossier / "stats.json").write_text(
         json.dumps(_statistiques(volume), default=str), encoding="utf-8"
     )
@@ -165,6 +164,7 @@ def _ecrire_exports(dossier: Path, *, volume: int = 2) -> CollectionIncidents:
 
 
 def test_get_filters_resources_and_validated_incident_pages(tmp_path: Path) -> None:
+    """Vérifie le filtrage GET, les ressources statiques et les fiches d'incidents."""
     collection = _ecrire_exports(tmp_path)
     client_app = create_app(
         tmp_path,
@@ -183,7 +183,11 @@ def test_get_filters_resources_and_validated_incident_pages(tmp_path: Path) -> N
             ],
         )
         assert response.status_code == 200
+        assert "script-src 'none'" in response.headers.get("content-security-policy", "")
         page = response.text
+        assert 'id="theme-override-light"' in page
+        assert 'id="app-viewport"' in page
+        assert 'href="/css/style.css"' in page
         assert "Hôpital public" in page
         assert "Industrie publique" not in page
         assert 'value="all" selected' in page
@@ -219,6 +223,10 @@ def test_get_filters_resources_and_validated_incident_pages(tmp_path: Path) -> N
         page_id = identifiant_page(collection.features[0].properties.id)
         detail = client.get(f"/incidents/{page_id}.html")
         assert detail.status_code == 200
+        assert "script-src 'none'" in detail.headers.get("content-security-policy", "")
+        assert 'id="theme-override-light"' in detail.text
+        assert 'id="app-viewport"' in detail.text
+        assert 'href="/css/style.css"' in detail.text
         assert "Hôpital public" in detail.text
         assert "claimed by Groupe A" in detail.text
         assert "[status: claimed]" in detail.text
@@ -229,6 +237,7 @@ def test_get_filters_resources_and_validated_incident_pages(tmp_path: Path) -> N
 
 
 def test_share_url_replays_state_without_cookies_or_javascript(tmp_path: Path) -> None:
+    """Vérifie que l'URL canonique rejoue l'état filtré sans cookie ni script."""
     _ecrire_exports(tmp_path)
     client_app = create_app(
         tmp_path,
@@ -254,6 +263,7 @@ def test_share_url_replays_state_without_cookies_or_javascript(tmp_path: Path) -
         assert "Hôpital public" in response.text
         assert "Industrie publique" not in response.text
         assert response.text.count('class="map-marker') == 1
+        assert 'rel="bookmark">Lien canonique direct</a>' in response.text
         assert "<script" not in response.text.lower()
 
         share_url_match = re.search(
@@ -296,6 +306,7 @@ def test_share_url_replays_state_without_cookies_or_javascript(tmp_path: Path) -
 
 
 def test_filter_and_full_response_meet_targets_for_2000_incidents(tmp_path: Path) -> None:
+    """Vérifie la tenue des objectifs de latence pour 2000 incidents."""
     collection = _ecrire_exports(tmp_path, volume=2000)
     stats = Statistiques.model_validate(_statistiques(2000))
     options = construire_options_filtres(collection.features, stats)
@@ -307,13 +318,18 @@ def test_filter_and_full_response_meet_targets_for_2000_incidents(tmp_path: Path
         statuses=("claimed",),
     )
 
-    debut_filtre = perf_counter()
-    selection = filtrer_incidents(
-        collection.features, filtres, stats, DATE_REFERENCE
+    couverture_active = sys.gettrace() is not None or (
+        hasattr(sys, "monitoring")
+        and sys.monitoring.get_tool(sys.monitoring.COVERAGE_ID) is not None
     )
+    seuil_filtre = 0.08 if couverture_active else 0.03
+    seuil_reponse = 0.15 if couverture_active else 0.04
+
+    debut_filtre = perf_counter()
+    selection = filtrer_incidents(collection.features, filtres, stats, DATE_REFERENCE)
     duree_filtre = perf_counter() - debut_filtre
     assert len(selection) == 1999
-    assert duree_filtre < 0.03
+    assert duree_filtre < seuil_filtre
 
     client_app = create_app(
         tmp_path,
@@ -334,4 +350,45 @@ def test_filter_and_full_response_meet_targets_for_2000_incidents(tmp_path: Path
             durees.append(perf_counter() - debut_requete)
             assert response.status_code == 200
             assert response.text.count('class="map-marker') == 1999
-    assert median(durees) < 0.04
+    assert median(durees) < seuil_reponse
+
+
+def test_tactical_navigation_and_live_events_route(tmp_path: Path) -> None:
+    """Vérifie la barre tactique, aria-current et la vue /evenements.html en SSR."""
+    _ecrire_exports(tmp_path)
+    client_app = create_app(
+        tmp_path,
+        date_reference=lambda: DATE_REFERENCE,
+    )
+    with TestClient(client_app) as client:
+        for map_path in ("/", "/index.html"):
+            map_resp = client.get(map_path)
+            assert map_resp.status_code == 200
+            assert map_resp.headers.get("set-cookie") is None
+            assert "script-src 'none'" in map_resp.headers.get("content-security-policy", "")
+            assert "<script" not in map_resp.text.lower()
+            assert "SYS_STATUS: <strong>NOMINAL</strong>" in map_resp.text
+            assert 'class="soc-nav-item active" aria-current="page">\n    CARTE' in map_resp.text
+            assert 'href="/evenements.html" class="soc-nav-item">' in map_resp.text
+            assert 'rel="bookmark">Lien canonique direct</a>' in map_resp.text
+
+        events_resp = client.get(
+            "/evenements.html",
+            params=[("period", "all"), ("dept", "75"), ("status", "claimed")],
+        )
+        assert events_resp.status_code == 200
+        assert events_resp.headers.get("set-cookie") is None
+        assert "script-src 'none'" in events_resp.headers.get("content-security-policy", "")
+        assert "<script" not in events_resp.text.lower()
+        assert 'href="/" class="soc-nav-item">' in events_resp.text
+        assert (
+            'href="/evenements.html" class="soc-nav-item active" aria-current="page">'
+            in events_resp.text
+        )
+        assert (
+            '<form class="filter-form" method="get" action="/evenements.html"' in events_resp.text
+        )
+        assert "Hôpital public" in events_resp.text
+        assert "Industrie publique" not in events_resp.text
+        assert "/evenements.html?period=all&amp;dept=75&amp;status=claimed" in events_resp.text
+        assert 'rel="bookmark">Lien canonique direct</a>' in events_resp.text

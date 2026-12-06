@@ -51,7 +51,14 @@ SCHEMA_DIR: Path = Path(__file__).resolve().parent.parent / "schemas"
 
 
 def construire_elements(repo: Depot) -> list[ElementIncident]:
-    """Construit la liste des entités GeoJSON à partir des incidents stockés."""
+    """Construit la liste des entités GeoJSON à partir des incidents stockés.
+
+    Args:
+        repo: Dépôt SQLite contenant les incidents, organisations et sources.
+
+    Returns:
+        Liste des entités GeoJSON ``ElementIncident`` prêtes pour l'export.
+    """
     return [_construire_element(repo, incident) for incident in repo.iterer_incidents()]
 
 
@@ -108,13 +115,19 @@ def _construire_element(
     if located and org and org.latitude is not None and org.longitude is not None:
         coordinates: tuple[float, float] = (round(org.longitude, 6), round(org.latitude, 6))
         geometry = GeometriePoint(type="Point", coordinates=coordinates)
-    return ElementIncident(
-        type="Feature", id=incident.id, geometry=geometry, properties=properties
-    )
+    return ElementIncident(type="Feature", id=incident.id, geometry=geometry, properties=properties)
 
 
 def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, str]:
-    """Génère le contenu JSON textuel des trois exports publics."""
+    """Génère le contenu JSON textuel des trois exports publics.
+
+    Args:
+        repo: Dépôt SQLite contenant les données consolidées.
+        now: Horodatage UTC de génération (horloge courante par défaut).
+
+    Returns:
+        Dictionnaire associant chaque nom de fichier d'export à son JSON validé.
+    """
     # Date et heure de génération
     now = now or datetime.now(UTC)
     # Construit la liste des features
@@ -177,7 +190,14 @@ def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, st
 
 
 def fraicheur(repo: Depot) -> list[FraicheurSource]:
-    """Calcule l'état de fraîcheur et le dernier statut de chaque collecteur."""
+    """Calcule l'état de fraîcheur et le dernier statut de chaque collecteur.
+
+    Args:
+        repo: Dépôt SQLite contenant l'historique des exécutions de collecte.
+
+    Returns:
+        Liste synthétique des états de fraîcheur par nom de source.
+    """
     # Dictionnaire des états par source
     result: dict[str, FraicheurSource] = {}
     # Parcourt les exécutions triées par date de début
@@ -335,7 +355,7 @@ def _ecrire_geojson_temporaire(
     prefixe += ',"features":['
     agregats = _AgregatsExport()
 
-    def ecrire(fichier: TextIO) -> None:
+    def _ecrire(fichier: TextIO) -> None:
         """Sérialise et valide chaque incident pendant l'écriture du GeoJSON."""
         fichier.write(prefixe)
         premiere_feature = True
@@ -363,13 +383,20 @@ def _ecrire_geojson_temporaire(
             )
         fichier.write("]}")
 
-    return _creer_fichier_temporaire(destination, ecrire), agregats
+    return _creer_fichier_temporaire(destination, _ecrire), agregats
 
 
-def ecrire_exports(
-    repo: Depot, out_dir: Path, now: datetime | None = None
-) -> list[Path]:
-    """Génère les exports en parcours paginé puis les publie atomiquement."""
+def ecrire_exports(repo: Depot, out_dir: Path, now: datetime | None = None) -> list[Path]:
+    """Génère les exports en parcours paginé puis les publie atomiquement.
+
+    Args:
+        repo: Dépôt SQLite source des incidents, vulnérabilités et avis.
+        out_dir: Répertoire de publication des fichiers exportés.
+        now: Horodatage UTC optionnel à inscrire dans les en-têtes d'export.
+
+    Returns:
+        Liste des chemins des fichiers d'export générés dans ``out_dir``.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     generated_at = now or datetime.now(UTC)
     chemins_temporaires: dict[str, Path] = {}
@@ -407,15 +434,13 @@ def ecrire_exports(
             document = json.loads(model.model_dump_json(by_alias=True))
             valider_donnees(document, schema_path)
 
-            def ecrire_modele(
+            def _ecrire_modele(
                 fichier: TextIO, contenu: str = model.model_dump_json(by_alias=True)
             ) -> None:
                 """Écrit le document JSON de modèle dans le flux fourni."""
                 fichier.write(contenu)
 
-            chemins_temporaires[name] = _creer_fichier_temporaire(
-                out_dir / name, ecrire_modele
-            )
+            chemins_temporaires[name] = _creer_fichier_temporaire(out_dir / name, _ecrire_modele)
         for name, temporaire in chemins_temporaires.items():
             os.replace(temporaire, out_dir / name)
         descripteur = os.open(out_dir, os.O_RDONLY)
@@ -433,31 +458,41 @@ def ecrire_exports(
 
 
 def valider_exports(out_dir: Path) -> None:
-    """Lève une erreur si un fichier manque ou ne respecte pas son contrat."""
+    """Lève une erreur si un fichier manque ou ne respecte pas son contrat.
+
+    Args:
+        out_dir: Répertoire contenant les fichiers d'export à contrôler.
+    """
     # Valide chaque fichier par rapport à son modèle Pydantic
     for name, model in EXPORTS.items():
         contenu = (out_dir / name).read_text(encoding="utf-8")
         model.model_validate_json(contenu)
-        valider_donnees(
-            json.loads(contenu), SCHEMA_DIR / f"{name.split('.')[0]}.schema.json"
-        )
+        valider_donnees(json.loads(contenu), SCHEMA_DIR / f"{name.split('.')[0]}.schema.json")
 
 
 def schemas_export() -> dict[str, str]:
-    """Génère les schémas JSON Schema pour chaque contrat d'export."""
+    """Génère les schémas JSON Schema pour chaque contrat d'export.
+
+    Returns:
+        Dictionnaire associant chaque nom de fichier schéma à son JSON formaté.
+    """
     # Génère les schémas JSON au format texte indenté
     schemas: dict[str, str] = {}
     for name, model in EXPORTS.items():
         schema = model.model_json_schema()
         schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-        schemas[name.split(".")[0] + ".schema.json"] = json.dumps(
-            schema, indent=2, ensure_ascii=False
-        ) + "\n"
+        schemas[name.split(".")[0] + ".schema.json"] = (
+            json.dumps(schema, indent=2, ensure_ascii=False) + "\n"
+        )
     return schemas
 
 
 def ecrire_schemas(directory: Path = SCHEMA_DIR) -> None:
-    """Écrit les schémas JSON Schema dans le dossier cible."""
+    """Écrit les schémas JSON Schema dans le dossier cible.
+
+    Args:
+        directory: Répertoire de sortie des schémas JSON Schema.
+    """
     # Crée le dossier de destination
     directory.mkdir(exist_ok=True)
     # Écrit chaque fichier de schéma

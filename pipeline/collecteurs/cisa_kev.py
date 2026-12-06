@@ -25,15 +25,12 @@ URLS_FLUX: tuple[str, ...] = (
     "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
     "https://raw.githubusercontent.com/cisagov/kev-data/principal/known_exploited_vulnerabilities.json",
 )
-FEED_URLS = URLS_FLUX
 
 # URL de la page de référence officielle du catalogue
 URL_CATALOGUE: str = "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
-CATALOG_URL = URL_CATALOGUE
 
 # Nom de la source dans SOURCES.md
 NOM_SOURCE: str = "CISA KEV"
-SOURCE_NAME = NOM_SOURCE
 
 # Liste des champs conservés depuis le flux JSON
 CHAMPS_CONSERVES: tuple[str, ...] = (
@@ -48,7 +45,6 @@ CHAMPS_CONSERVES: tuple[str, ...] = (
     "knownRansomwareCampaignUse",
     "cwes",
 )
-KEPT_FIELDS = CHAMPS_CONSERVES
 
 
 class CollecteurCisaKev(Collecteur):
@@ -56,10 +52,18 @@ class CollecteurCisaKev(Collecteur):
 
     nom_source: str = NOM_SOURCE
 
-    async def collecter(
-        self, client_http: ClientHttpAsync
-    ) -> AsyncIterator[ElementCollecte]:
-        """Télécharge le catalogue KEV et émet chaque vulnérabilité."""
+    async def collecter(self, client_http: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
+        """Télécharge le catalogue KEV et émet chaque vulnérabilité.
+
+        Args:
+            client_http: Client HTTP asynchrone utilisé pour interroger le catalogue.
+
+        Yields:
+            Éléments collectés pour chaque vulnérabilité identifiée par son CVE.
+
+        Raises:
+            ValueError: Si le document JSON ne contient pas la liste ``vulnerabilities``.
+        """
         catalogue: dict[str, Any] = await self._telecharger(client_http)
         entrees = catalogue.get("vulnerabilities")
         if not isinstance(entrees, list):
@@ -88,7 +92,14 @@ class CollecteurCisaKev(Collecteur):
 
 
 def vers_vulnerabilite(charge_utile: dict[str, Any]) -> Vulnerabilite | None:
-    """Valide et convertit un dictionnaire brut en instance de Vulnerabilite."""
+    """Valide et convertit un dictionnaire brut en instance de Vulnerabilite.
+
+    Args:
+        charge_utile: Entrée JSON filtrée provenant du catalogue CISA KEV.
+
+    Returns:
+        Modèle ``Vulnerabilite`` validé, ou ``None`` si un champ requis manque.
+    """
     try:
         return Vulnerabilite.model_validate(
             {

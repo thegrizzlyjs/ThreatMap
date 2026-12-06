@@ -40,16 +40,29 @@ class Collecteur(ABC):
     # Intervalle minimal entre deux cycles (0 désactive la régulation temporelle)
     cadence_minimale_secondes: int = 0
 
-    def __init__(self, parametres: Parametres | Parametres) -> None:
-        """Initialise le collecteur avec les paramètres de configuration."""
+    def __init__(self, parametres: Parametres) -> None:
+        """Initialise le collecteur avec les paramètres de configuration.
+
+        Args:
+            parametres: Paramètres globaux du pipeline.
+        """
         self.parametres: Parametres = parametres
 
     def verifier_configuration(self) -> str | None:
-        """Renvoie un motif si le collecteur ne peut pas s'exécuter (par exemple clé absente)."""
+        """Renvoie un motif si le collecteur ne peut pas s'exécuter (par exemple clé absente).
+
+        Returns:
+            Message expliquant le blocage de configuration, ou ``None`` si prêt.
+        """
         return None
 
     @abstractmethod
-    def collecter(
-        self, client_http: ClientHttpAsync
-    ) -> AsyncIterator[ElementCollecte]:
-        """Interroge la source de façon asynchrone et renvoie les éléments utiles."""
+    def collecter(self, client_http: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
+        """Interroge la source de façon asynchrone et renvoie les éléments utiles.
+
+        Args:
+            client_http: Client HTTP asynchrone à utiliser pour les requêtes.
+
+        Yields:
+            Éléments collectés normalisés sous forme d'``ElementCollecte``.
+        """

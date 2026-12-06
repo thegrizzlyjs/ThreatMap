@@ -43,6 +43,7 @@ def repo() -> Depot:
 
 def fake_api(calls: list[httpx.Request]) -> httpx.MockTransport:
     """Construit un transport HTTP factice pour les tests."""
+
     def handler(request: httpx.Request) -> httpx.Response:
         """Simule une réponse HTTP contrôlée par le scénario de test."""
         calls.append(request)
@@ -165,9 +166,10 @@ def test_domain_match_and_ambiguity() -> None:
 def test_sigle_alone_is_below_default_threshold() -> None:
     """Vérifie le comportement attendu par le test sigle alone is below default threshold."""
     assert choisir("EXIND", None, [candidate("1", "EXEMPLE INDUSTRIE", "EXIND")]) is None
-    assert choisir(
-        "EXIND", None, [candidate("1", "EXEMPLE INDUSTRIE", "EXIND")], threshold=0.7
-    ) is None
+    assert (
+        choisir("EXIND", None, [candidate("1", "EXEMPLE INDUSTRIE", "EXIND")], threshold=0.7)
+        is None
+    )
 
 
 def test_company_metadata_and_sector_classification() -> None:

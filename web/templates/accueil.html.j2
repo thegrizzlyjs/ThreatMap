@@ -1,49 +1,23 @@
-<!doctype html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'none'; img-src 'self' data:; connect-src 'none'">
-  <meta name="description" content="ThreatMap cartographie les incidents cyber publics et leur statut de vérification.">
-  <title>ThreatMap — centre de supervision des menaces cyber</title>
-  <link rel="stylesheet" href="css/style.css">
-</head>
-<body class="dashboard"{% if theme is defined %} data-theme="{{ theme }}"{% endif %}>
-  <a class="skip-link" href="#contenu">Aller au contenu</a>
-  <header class="site-header">
-    <a class="brand" href="index.html" aria-label="ThreatMap, accueil">Threat<span>Map</span></a>
-    <p class="header-context">Centre de supervision · France</p>
-    <nav aria-label="Navigation principale">
-      <ul>
-        <li><a href="about.html">À propos</a></li>
-        <li><a href="methodologie.html">Méthodologie</a></li>
-        <li><a href="droit-de-reponse.html">Droit de réponse</a></li>
-      </ul>
-    </nav>
-    {% if theme_urls is defined %}
-    <nav class="theme-control" aria-label="Choix du thème">
-      <span>Thème :</span>
-      <a href="{{ theme_urls.dark }}"{% if theme == "dark" %} aria-current="page"{% endif %}>Sombre</a>
-      <a href="{{ theme_urls.light }}"{% if theme == "light" %} aria-current="page"{% endif %}>Clair</a>
-    </nav>
-    {% else %}
-    <label class="theme-control" for="theme-switch">
-      <input id="theme-switch" type="checkbox">
-      <span>Thème clair</span>
-    </label>
+{% extends "base.html.j2" %}
+
+{% block title %}ThreatMap France — Plateforme de Connaissance des Menaces Cyber{% endblock %}
+{% block body_class %}dashboard{% endblock %}
+{% block main_class %}soc-viewport{% endblock %}
+
+{% block content %}
+  <div class="status-banners">
+    <p class="warning" role="note"><strong>Revendiqué n'est pas confirmé.</strong> {{ disclaimer }}</p>
+    {% if demo %}
+    <p class="demo-warning" role="alert">Données de démonstration — ne pas publier.</p>
     {% endif %}
-  </header>
-  <p class="warning" role="note"><strong>Revendiqué n'est pas confirmé.</strong> {{ disclaimer }}</p>
-  {% if demo %}
-  <p class="demo-warning" role="alert">Données de démonstration — ne pas publier.</p>
-  {% endif %}
-  <main id="contenu" class="soc-layout">
+  </div>
+  <div id="contenu" class="soc-layout">
     {% include "components/kpi_header.html.j2" %}
 
     <details class="hud-drawer incident-drawer" open>
       <summary><span>Chronologie des événements</span><span class="summary-meta">{{ tableau.events | length }} récents</span></summary>
       <div class="drawer-content">
-        <p class="freshness">Données générées : <time>{{ generated_at }}</time></p>
+        <p class="freshness">Données générées : <time datetime="{{ build_iso_date | default('1970-01-01T00:00:00Z') }}">{{ generated_at }}</time></p>
         {% include "components/timeline_feed.html.j2" %}
         <p class="timeline-caveat">Le recoupement par CVE relie des références de publication et de catalogue, pas une vulnérabilité à une victime. Les sources ne donnent pas l'heure de publication ; le compteur indique les éléments datés du jour, pas une fenêtre exacte de 24 heures.</p>
       </div>
@@ -85,7 +59,7 @@
             · {{ department.incident_count }} incident(s) public(s) recensé(s).</p>
           {% if department.trend is not none %}<p>Évolution récente : {{ "%.1f" | format(department.trend) }} %.</p>{% endif %}
           {% if department.anomaly_detected and department.anomaly_score is not none %}<p>Une anomalie statistique a été détectée (score : {{ "%.2f" | format(department.anomaly_score) }}).</p>{% endif %}
-          <a href="index.html">Fermer le détail départemental</a>
+          <a href="{{ home_href | default('/') }}">Fermer le détail départemental</a>
         </article>
         {% endfor %}
       </section>
@@ -103,18 +77,5 @@
         <p class="freshness">Aucun compte, cookie ni traceur. Les filtres sont transmis dans l'URL et appliqués côté serveur.</p>
       </div>
     </details>
-  </main>
-  <footer class="site-footer">
-    <p>Sources : <a href="https://www.ransomware.live/">Ransomware.live</a> ·
-      <a href="https://www.cert.ssi.gouv.fr/">CERT-FR (ANSSI)</a> ·
-      <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV</a></p>
-    <nav aria-label="Informations et droits">
-      <ul>
-        <li><a href="mentions-legales.html">Mentions légales</a></li>
-        <li><a href="droit-de-reponse.html">Droit de réponse et retrait</a></li>
-        <li><a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a></li>
-      </ul>
-    </nav>
-  </footer>
-</body>
-</html>
+  </div>
+{% endblock %}

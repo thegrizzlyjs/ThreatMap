@@ -1,16 +1,18 @@
 """Moteur de corrélation et calcul du score de vérification des incidents."""
 
+import ipaddress
 import re
 import unicodedata
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 from math import exp, isfinite, log
 from statistics import fmean, pstdev
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pipeline.modeles import AvisSecurite, Incident, StatutVerification, Vulnerabilite
 
@@ -176,9 +178,94 @@ _TECHNOLOGIES_PAR_SECTEUR: dict[str, tuple[str, ...]] = {
 }
 
 _MOTIF_CVE: re.Pattern[str] = re.compile(r"CVE-\d{4}-\d{4,}", re.IGNORECASE)
+_MOTIF_HACHAGE_HEX: re.Pattern[str] = re.compile(
+    r"^(?:[a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64}|[a-f0-9]{128})$",
+    re.IGNORECASE,
+)
+_MOTIF_DOMAINE: re.Pattern[str] = re.compile(
+    r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+)
+_SENTINELLES_NULLES: frozenset[str] = frozenset({"", "null", "none", "n/a", "unknown", "inconnu"})
 _MOTIF_SEVERITE_CRITIQUE: re.Pattern[str] = re.compile(
     r"\b(?:severite|severity|criticite|criticality)\b.{0,30}\b(?:critique|critical)\b"
 )
+
+
+def normaliser_indicateur(valeur: str | None) -> str | None:
+    """Normalise un indicateur technique public (CVE, hachage, IP publique, domaine).
+
+    Les valeurs nulles/sentinelles et les adresses IP non publiques (privées, loopback,
+    lien local, multicast, réservées) sont rejetées pour éviter collisions et fuites PII.
+
+    Args:
+        valeur: Chaîne brute candidate (CVE, empreinte hexadécimale, IP ou domaine/URL).
+
+    Returns:
+        Forme canonique normalisée de l'indicateur, ou ``None`` si invalide ou exclue.
+    """
+    if valeur is None:
+        return None
+    brute = valeur.strip()
+    if brute.casefold() in _SENTINELLES_NULLES:
+        return None
+
+    cve = _normaliser_cve(brute)
+    if cve is not None:
+        return cve
+
+    if _MOTIF_HACHAGE_HEX.fullmatch(brute):
+        return brute.lower()
+
+    candidat_ip = brute.split("%", 1)[0].strip("[]")
+    try:
+        adresse = ipaddress.ip_address(candidat_ip)
+    except ValueError:
+        adresse = None
+    if adresse is not None:
+        if isinstance(adresse, ipaddress.IPv6Address) and adresse.ipv4_mapped is not None:
+            adresse = adresse.ipv4_mapped
+        if not adresse.is_global:
+            return None
+        return adresse.compressed
+
+    domaine = _normaliser_domaine_indicateur(brute)
+    if domaine is not None:
+        return domaine
+    return None
+
+
+def dedupliquer_indicateurs(indicateurs: Sequence[str | None]) -> tuple[str, ...]:
+    """Normalise, filtre, déduplique et trie une séquence d'indicateurs techniques.
+
+    Args:
+        indicateurs: Séquence brute pouvant contenir doublons, casse mixte et ``None``.
+
+    Returns:
+        Tuple trié des indicateurs canoniques distincts et valides.
+    """
+    uniques: set[str] = set()
+    for indicateur in indicateurs:
+        normalise = normaliser_indicateur(indicateur)
+        if normalise is not None:
+            uniques.add(normalise)
+    return tuple(sorted(uniques))
+
+
+def _normaliser_domaine_indicateur(valeur: str) -> str | None:
+    """Extrait un nom de domaine public normalisé depuis un domaine ou une URL."""
+    texte = valeur.strip().casefold()
+    if not texte or " " in texte:
+        return None
+    if "://" in texte:
+        hote = urlsplit(texte).hostname or ""
+    else:
+        hote = texte.split("/", 1)[0].split(":", 1)[0]
+    hote = hote.rstrip(".").removeprefix("www.")
+    if not hote or hote.endswith(".onion"):
+        return None
+    if _MOTIF_DOMAINE.fullmatch(hote):
+        return hote
+    return None
 
 
 def correler_menaces_vulnerabilites(
@@ -214,6 +301,8 @@ def correler_menaces_vulnerabilites(
     if fenetre_jours < 0:
         raise ValueError("La fenêtre de corrélation ne peut pas être négative.")
 
+    incidents_uniques = _dedupliquer_incidents(incidents)
+
     kev_par_cve = {
         cve: vulnerabilite
         for vulnerabilite in vulnerabilites
@@ -230,7 +319,7 @@ def correler_menaces_vulnerabilites(
 
     liens: list[LienCorrelation] = []
     cves_explicites_par_incident: dict[str, set[str]] = defaultdict(set)
-    for incident in incidents:
+    for incident in incidents_uniques:
         cves_signalees = {
             cve
             for signal in incident.technical_signals
@@ -252,13 +341,25 @@ def correler_menaces_vulnerabilites(
             )
 
     campagnes_par_groupe: dict[str, list[CampagneCve]] = defaultdict(list)
+    campagnes_vues: set[tuple[str, str, date, date, float]] = set()
     for campagne in campagnes_cve:
+        cve_campagne = _normaliser_cve(campagne.cve_id)
+        if cve_campagne is None:
+            continue
         for groupe in campagne.groupes:
             groupe_normalise = _normaliser_groupe(groupe)
-            if groupe_normalise:
+            cle_campagne = (
+                groupe_normalise,
+                cve_campagne,
+                campagne.active_from,
+                campagne.active_until,
+                campagne.score,
+            )
+            if groupe_normalise and cle_campagne not in campagnes_vues:
+                campagnes_vues.add(cle_campagne)
                 campagnes_par_groupe[groupe_normalise].append(campagne)
 
-    for incident in incidents:
+    for incident in incidents_uniques:
         groupe = _normaliser_groupe(incident.group)
         for campagne in campagnes_par_groupe.get(groupe, []):
             cve = _normaliser_cve(campagne.cve_id)
@@ -288,22 +389,40 @@ def correler_menaces_vulnerabilites(
 
     liens.extend(
         _correlations_exposition_sectorielle(
-            incidents,
+            incidents_uniques,
             avis,
             severites_avis or {},
             fenetre_jours,
         )
     )
-    liens.sort(
+    liens_dedupliques: dict[
+        tuple[str, TypeCorrelation, RaisonCorrelation, str | None], LienCorrelation
+    ] = {}
+    for lien in liens:
+        cle = (lien.incident_id, lien.correlation_type, lien.correlation_reason, lien.cve_id)
+        existant = liens_dedupliques.get(cle)
+        if existant is None or (
+            lien.score,
+            lien.advisory_urls,
+            lien.evidence,
+        ) > (
+            existant.score,
+            existant.advisory_urls,
+            existant.evidence,
+        ):
+            liens_dedupliques[cle] = lien
+
+    resultat = sorted(
+        liens_dedupliques.values(),
         key=lambda lien: (
             lien.incident_id,
             lien.correlation_type,
             lien.correlation_reason,
             lien.cve_id or "",
             lien.advisory_urls,
-        )
+        ),
     )
-    return tuple(liens)
+    return tuple(resultat)
 
 
 @dataclass(frozen=True)
@@ -435,9 +554,44 @@ def _normaliser_cve(valeur: str | None) -> str | None:
     return cve if _MOTIF_CVE.fullmatch(cve) else None
 
 
-def _normaliser_groupe(valeur: str) -> str:
+def _normaliser_groupe(valeur: str | None) -> str:
     """Normalise un nom de groupe pour comparer les alias sans rapprochement flou."""
-    return re.sub(r"[^a-z0-9]+", " ", _normaliser_texte(valeur)).strip()
+    if valeur is None:
+        return ""
+    normalise = re.sub(r"[^a-z0-9]+", " ", _normaliser_texte(valeur)).strip()
+    if normalise in _SENTINELLES_NULLES:
+        return ""
+    return normalise
+
+
+def _dedupliquer_incidents(incidents: Sequence[Incident]) -> tuple[Incident, ...]:
+    """Déduplique les incidents d'entrée par identifiant en fusionnant leurs signaux."""
+    par_id: dict[str, Incident] = {}
+    for incident in incidents:
+        existant = par_id.get(incident.id)
+        if existant is None:
+            par_id[incident.id] = incident
+            continue
+        signaux = tuple(
+            sorted(
+                {*existant.technical_signals, *incident.technical_signals},
+                key=lambda s: (
+                    s.detected_at,
+                    s.signal_type,
+                    _normaliser_cve(s.cve_id) or "",
+                    s.source_feed or "",
+                ),
+            )
+        )
+        par_id[incident.id] = existant.model_copy(
+            update={
+                "technical_signals": signaux,
+                "first_claim_date": min(existant.first_claim_date, incident.first_claim_date),
+                "sector": existant.sector or incident.sector,
+                "group": (existant.group if _normaliser_groupe(existant.group) else incident.group),
+            }
+        )
+    return tuple(par_id.values())
 
 
 def _normaliser_menace(valeur: str) -> str:
@@ -531,8 +685,9 @@ def calculer_synthese_analytique(
     if top_n < 1:
         raise ValueError("top_n doit être strictement positif.")
     as_of = generated_at.date() if isinstance(generated_at, datetime) else generated_at
+    incidents_uniques = _dedupliquer_incidents_analytiques(incidents)
     incidents_par_departement: dict[str, list[IncidentAnalytique]] = defaultdict(list)
-    for incident in incidents:
+    for incident in incidents_uniques:
         department = _normaliser_code_departement(incident.department)
         if department is not None and incident.first_claim_date <= as_of:
             incidents_par_departement[department].append(incident)
@@ -553,7 +708,8 @@ def calculer_synthese_analytique(
         index = 0.0
         for incident in department_incidents:
             day = incident.first_claim_date
-            if incident.verification_status != "denied":
+            statut_normalise = str(incident.verification_status or "").strip().casefold()
+            if statut_normalise != "denied":
                 if current_start <= day <= as_of:
                     current_count += 1
                     current_incidents.append(incident)
@@ -566,18 +722,14 @@ def calculer_synthese_analytique(
             age_days = (as_of - day).days
             index += impact * exp(-log(2.0) * age_days / 14.0)
 
-        current_impact = _impact_fenetre(
-            daily_weighted_impact, current_start, as_of
-        )
+        current_impact = _impact_fenetre(daily_weighted_impact, current_start, as_of)
         reference_values = [
             _impact_fenetre(
                 daily_weighted_impact,
                 end - timedelta(days=6),
                 end,
             )
-            for end in _jours_inclusifs(
-                reference_start + timedelta(days=6), reference_end
-            )
+            for end in _jours_inclusifs(reference_start + timedelta(days=6), reference_end)
         ]
         moyenne_reference = fmean(reference_values) if reference_values else 0.0
         sigma_reference = max(pstdev(reference_values) if reference_values else 0.0, 0.5)
@@ -600,8 +752,7 @@ def calculer_synthese_analytique(
         )
         if anomaly_detected:
             sector_counts = Counter(
-                _normaliser_secteur(incident.sector) or "Inconnu"
-                for incident in current_incidents
+                _normaliser_secteur(incident.sector) or "Inconnu" for incident in current_incidents
             )
             sector = sorted(sector_counts, key=lambda value: (-sector_counts[value], value))[0]
             identifiant = sha256(f"{as_of.isoformat()}:{department}".encode()).hexdigest()[:10]
@@ -618,12 +769,44 @@ def calculer_synthese_analytique(
                 )
             )
 
-    top_threat_actors = _calculer_top_acteurs(incidents, as_of, top_n)
+    top_threat_actors = _calculer_top_acteurs(incidents_uniques, as_of, top_n)
     return SyntheseAnalytique(
         departments_summary=departments_summary,
         top_threat_actors=top_threat_actors,
         critical_alerts=tuple(critical_alerts),
     )
+
+
+def _dedupliquer_incidents_analytiques(
+    incidents: Sequence[IncidentAnalytique],
+) -> tuple[IncidentAnalytique, ...]:
+    """Déduplique les projections analytiques par identifiant d'incident."""
+    priorite_statut = {"claimed": 1, "corroborated": 2, "confirmed": 3, "denied": 4}
+    par_id: dict[str, IncidentAnalytique] = {}
+    for incident in incidents:
+        existant = par_id.get(incident.id)
+        if existant is None:
+            par_id[incident.id] = incident
+            continue
+        statut_existant = str(existant.verification_status or "").strip().casefold()
+        statut_nouveau = str(incident.verification_status or "").strip().casefold()
+        statut_retenu = (
+            incident.verification_status
+            if priorite_statut.get(statut_nouveau, 0) > priorite_statut.get(statut_existant, 0)
+            else existant.verification_status
+        )
+        par_id[incident.id] = replace(
+            existant,
+            department=existant.department or incident.department,
+            group=existant.group if _normaliser_groupe(existant.group) else incident.group,
+            first_claim_date=min(existant.first_claim_date, incident.first_claim_date),
+            verification_status=statut_retenu,
+            sector=existant.sector or incident.sector,
+            critical_sector_match=(
+                existant.critical_sector_match or incident.critical_sector_match
+            ),
+        )
+    return tuple(par_id.values())
 
 
 def _calculer_top_acteurs(
@@ -634,37 +817,47 @@ def _calculer_top_acteurs(
     current_30: Counter[str] = Counter()
     previous_7: Counter[str] = Counter()
     previous_30: Counter[str] = Counter()
+    libelles_par_cle: dict[str, Counter[str]] = defaultdict(Counter)
     for incident in incidents:
-        group = (incident.group or "").strip()
-        if not group or group.casefold() in {"inconnu", "unknown"}:
+        libelle = (incident.group or "").strip()
+        cle = _normaliser_groupe(libelle)
+        if not cle:
             continue
         day = incident.first_claim_date
-        if day > as_of or incident.verification_status == "denied":
+        statut_normalise = str(incident.verification_status or "").strip().casefold()
+        if day > as_of or statut_normalise == "denied":
             continue
+        libelles_par_cle[cle][libelle] += 1
         age = (as_of - day).days
         if age <= 6:
-            current_7[group] += 1
+            current_7[cle] += 1
         elif 7 <= age <= 13:
-            previous_7[group] += 1
+            previous_7[cle] += 1
         if age <= 29:
-            current_30[group] += 1
+            current_30[cle] += 1
         elif 30 <= age <= 59:
-            previous_30[group] += 1
+            previous_30[cle] += 1
 
+    nom_affiche = {
+        cle: sorted(variantes.items(), key=lambda item: (-item[1], item[0].casefold(), item[0]))[0][
+            0
+        ]
+        for cle, variantes in libelles_par_cle.items()
+    }
     rank_7 = _rangs_acteurs(current_7)
     rank_30 = _rangs_acteurs(current_30)
     old_rank_7 = _rangs_acteurs(previous_7)
     old_rank_30 = _rangs_acteurs(previous_30)
     selected = set(_top_acteurs(current_7, top_n)) | set(_top_acteurs(current_30, top_n))
     resultats: list[StatistiqueActeurMenace] = []
-    for group in sorted(
+    for cle in sorted(
         selected,
-        key=lambda value: (-current_30[value], -current_7[value], value.casefold()),
+        key=lambda value: (-current_30[value], -current_7[value], nom_affiche[value].casefold()),
     ):
-        attacks_7d = current_7[group]
-        attacks_30d = current_30[group]
-        previous_7d = previous_7[group]
-        previous_30d = previous_30[group]
+        attacks_7d = current_7[cle]
+        attacks_30d = current_30[cle]
+        previous_7d = previous_7[cle]
+        previous_30d = previous_30[cle]
         trend: TendanceMenace = (
             "increasing"
             if attacks_7d > previous_7d
@@ -674,16 +867,14 @@ def _calculer_top_acteurs(
         )
         resultats.append(
             StatistiqueActeurMenace(
-                actor=f"claimed by {group} [status: claimed]",
+                actor=f"claimed by {nom_affiche[cle]} [status: claimed]",
                 attacks_7d=attacks_7d,
                 attacks_30d=attacks_30d,
                 trend=trend,
-                rank_change_7d=_changement_rang(old_rank_7.get(group), rank_7.get(group)),
-                rank_change_30d=_changement_rang(old_rank_30.get(group), rank_30.get(group)),
+                rank_change_7d=_changement_rang(old_rank_7.get(cle), rank_7.get(cle)),
+                rank_change_30d=_changement_rang(old_rank_30.get(cle), rank_30.get(cle)),
                 volume_change_7d_percentage=_variation_pourcentage(attacks_7d, previous_7d),
-                volume_change_30d_percentage=_variation_pourcentage(
-                    attacks_30d, previous_30d
-                ),
+                volume_change_30d_percentage=_variation_pourcentage(attacks_30d, previous_30d),
             )
         )
     return tuple(resultats)
@@ -691,7 +882,7 @@ def _calculer_top_acteurs(
 
 def _poids_impact(incident: IncidentAnalytique) -> float:
     """Retourne les poids spécifiés, sans faire d'une revendication une attaque confirmée."""
-    if incident.verification_status != "confirmed":
+    if str(incident.verification_status or "").strip().casefold() != "confirmed":
         return 0.0
     menace = _normaliser_menace(incident.threat_type)
     if menace == "ransomware":
@@ -779,6 +970,12 @@ def calculer_score_corroboration(incident: Incident) -> tuple[int, str, StatutVe
     - Signaux techniques présents (DDoS, CVE, anomalies BGP, infostealers) -> +25 points
     - Couverture médiatique indépendante -> +15 points
     - Présence de SIREN / domaine vérifié -> +10 points
+
+    Args:
+        incident: Incident consolidé contenant revendications, signaux et sources.
+
+    Returns:
+        Tuple ``(score, justification, statut_verification)``.
     """
     # Score initial
     score: int = 0
@@ -806,21 +1003,37 @@ def calculer_score_corroboration(incident: Incident) -> tuple[int, str, StatutVe
         score += 20
         signals.append("Revendication attaquant enregistrée (+20)")
 
-    # Bonus si SIREN ou domaine résolu
-    if incident.siren or incident.domain:
+    # Bonus si SIREN valide (9 chiffres) ou domaine public résolu
+    siren_valide = bool(incident.siren and re.fullmatch(r"\d{9}", incident.siren.strip()))
+    domaine_valide = normaliser_indicateur(incident.domain) is not None
+    if siren_valide or domaine_valide:
         score += 10
         signals.append("Identifiant d'organisation/domaine résolu (+10)")
 
-    # Bonus pour présence de signaux techniques
-    if incident.technical_signals:
-        tech_bonus: int = min(len(incident.technical_signals) * 15, 30)
+    # Bonus pour présence de signaux techniques dédupliqués
+    signaux_uniques = {
+        (
+            signal.signal_type.strip().casefold(),
+            _normaliser_cve(signal.cve_id) or "",
+            (signal.source_feed or "").strip().casefold(),
+            signal.detected_at,
+        )
+        for signal in incident.technical_signals
+        if signal.signal_type.strip()
+    }
+    if signaux_uniques:
+        tech_bonus: int = min(len(signaux_uniques) * 15, 30)
         score += tech_bonus
         signals.append(f"Signaux techniques corrélés (+{tech_bonus})")
 
-    # Sources médias ou déclarations officielles
-    media_sources = [s for s in incident.sources if s.type in ("media", "official_authority")]
-    if media_sources:
-        media_bonus: int = min(len(media_sources) * 10, 20)
+    # Sources médias ou déclarations officielles dédupliquées par URL canonique
+    media_urls = {
+        str(source.url).strip().rstrip("/").casefold()
+        for source in incident.sources
+        if str(source.type).strip().casefold() in {"press", "media", "official_authority"}
+    }
+    if media_urls:
+        media_bonus: int = min(len(media_urls) * 10, 20)
         score += media_bonus
         signals.append(f"Sources médias/officielles recensées (+{media_bonus})")
 
@@ -835,7 +1048,7 @@ def calculer_score_corroboration(incident: Incident) -> tuple[int, str, StatutVe
     # Détermination du statut de vérification final
     if has_confirmation or score >= 80:
         status: StatutVerification = "confirmed"
-    elif score >= 50 or incident.technical_signals or media_sources:
+    elif score >= 50 or signaux_uniques or media_urls:
         status = "corroborated"
     else:
         status = "claimed"

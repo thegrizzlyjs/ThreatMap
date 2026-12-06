@@ -1,0 +1,11 @@
+{% set current_route = active_route | default(active_page | default('')) %}
+{% set target_map = map_href | default((nav_prefix | default('')) ~ 'index.html') %}
+{% set target_events = events_href | default((nav_prefix | default('')) ~ 'evenements.html') %}
+<nav class="soc-nav" aria-label="Navigation principale">
+  <a href="{{ target_map }}" class="soc-nav-item{% if current_route == 'carte' %} active{% endif %}"{% if current_route == 'carte' %} aria-current="page"{% endif %}>
+    CARTE
+  </a>
+  <a href="{{ target_events }}" class="soc-nav-item{% if current_route == 'evenements' %} active{% endif %}"{% if current_route == 'evenements' %} aria-current="page"{% endif %}>
+    ÉVÉNEMENTS EN DIRECT
+  </a>
+</nav>

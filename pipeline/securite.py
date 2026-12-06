@@ -7,17 +7,23 @@ import hmac
 # Module pour les expressions régulières
 import re
 
+# Candidats numéros de carte bancaire (15 ou 16 chiffres, séparateurs simples).
+# Un SIRET (14 chiffres, également validé par Luhn) n'est volontairement pas visé.
+MOTIF_CARTE_BANCAIRE: re.Pattern[str] = re.compile(r"(?<![\d-])(?:\d[ -]?){14,15}\d(?![\d-])")
+
 # Motifs potentiels de données personnelles ou sensibles à filtrer systématiquement
 MOTIFS_DONNEES_SENSIBLES: list[re.Pattern[str]] = [
-    # Numéros de carte bancaire (Luhn approx / 16 chiffres avec séparateurs)
-    re.compile(r"\b(?:\d[ -]*?){13,16}\b"),
     # Numéros de sécurité sociale français (NIR - 13 ou 15 chiffres)
     re.compile(r"\b[12]\s?\d{2}\s?(?:0[1-9]|1[0-2])\s?\d{2}\s?\d{3}\s?\d{3}(?:\s?\d{2})?\b"),
     # Mots de passe / hashes
     re.compile(r"(?:password|passwd|pwd)\s*[:=]\s*[^\s]+", re.IGNORECASE),
     # Données personnelles et adresses réseau
     re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
-    re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
+    # Adresses IPv4 dont chaque octet est compris entre 0 et 255, hors numéros de version
+    re.compile(
+        r"(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}"
+        r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\w.])"
+    ),
     re.compile(r"\b[a-fA-F0-9]{32}\b"),  # MD5
     re.compile(r"\b[a-fA-F0-9]{64}\b"),  # SHA256
 ]
@@ -26,7 +32,8 @@ MOTIFS_DONNEES_SENSIBLES: list[re.Pattern[str]] = [
 MOTIFS_INJECTION_PROMPT: list[re.Pattern[str]] = [
     re.compile(r"ignore\s+(?:all\s+)?previous\s+instructions", re.IGNORECASE),
     re.compile(r"you\s+are\s+now\s+a", re.IGNORECASE),
-    re.compile(r"system\s*:\s*", re.IGNORECASE),
+    # Pseudo-rôle « system: » uniquement en début de ligne, pas au milieu d'une phrase
+    re.compile(r"^[ \t]*system[ \t]*:", re.IGNORECASE | re.MULTILINE),
     re.compile(r"<\s*script[^>]*>", re.IGNORECASE),
     re.compile(r"\[SYSTEM_PROMPT\]", re.IGNORECASE),
 ]
@@ -38,6 +45,12 @@ def assainir_texte_brut(texte: str | None) -> str:
     - Élimine toute tentative d'injection de prompt
     - Élimine toute donnée sensible ou volée
     - Limite la longueur pour éviter le stockage de dumps
+
+    Args:
+        texte: Chaîne brute issue d'une source externe éventuelle.
+
+    Returns:
+        Texte assaini, tronqué si nécessaire et nettoyé des espaces superflus.
     """
     # Retourne une chaîne vide si aucun texte n'est fourni
     if not texte:
@@ -50,6 +63,9 @@ def assainir_texte_brut(texte: str | None) -> str:
     for motif in MOTIFS_INJECTION_PROMPT:
         # Remplace chaque correspondance par une balise de caviardage
         assaini = motif.sub("[REDACTED_INJECTION_ATTEMPT]", assaini)
+
+    # Masquer les numéros de carte bancaire valides selon l'algorithme de Luhn
+    assaini = MOTIF_CARTE_BANCAIRE.sub(_caviarder_si_luhn, assaini)
 
     # Masquer les données sensibles et personnelles
     for motif in MOTIFS_DONNEES_SENSIBLES:
@@ -67,13 +83,48 @@ def assainir_texte_brut(texte: str | None) -> str:
     return assaini.strip()
 
 
+def _luhn_valide(chiffres: str) -> bool:
+    """Indique si une suite de chiffres respecte la clé de contrôle de Luhn."""
+    total = 0
+    for position, caractere in enumerate(reversed(chiffres)):
+        valeur = int(caractere)
+        if position % 2 == 1:
+            valeur *= 2
+            if valeur > 9:
+                valeur -= 9
+        total += valeur
+    return total % 10 == 0
+
+
+def _caviarder_si_luhn(correspondance: re.Match[str]) -> str:
+    """Caviarde un candidat numéro de carte seulement si sa clé de Luhn est valide."""
+    chiffres = re.sub(r"\D", "", correspondance.group(0))
+    if _luhn_valide(chiffres):
+        return "[REDACTED_SENSITIVE_DATA]"
+    return correspondance.group(0)
+
+
 def sha256_texte(texte: str) -> str:
-    """Calcule l'empreinte hexadécimale SHA-256 d'une chaîne UTF-8."""
+    """Calcule l'empreinte hexadécimale SHA-256 d'une chaîne UTF-8.
+
+    Args:
+        texte: Chaîne de caractères à hacher.
+
+    Returns:
+        Empreinte hexadécimale SHA-256 en minuscules.
+    """
     return hashlib.sha256(texte.encode("utf-8")).hexdigest()
 
 
 def sha256_octets(octets: bytes) -> str:
-    """Calcule l'empreinte hexadécimale SHA-256 d'octets bruts."""
+    """Calcule l'empreinte hexadécimale SHA-256 d'octets bruts.
+
+    Args:
+        octets: Séquence d'octets à hacher.
+
+    Returns:
+        Empreinte hexadécimale SHA-256 en minuscules.
+    """
     return hashlib.sha256(octets).hexdigest()
 
 
@@ -87,11 +138,19 @@ class SecuriteDonnees:
         self._sel = bytes(sel_maitre)
 
     def pseudonymiser_identifiant(self, identifiant: str) -> str:
-        """Produit une empreinte stable et non réversible sans la clé maîtresse."""
+        """Produit une empreinte stable et non réversible sans la clé maîtresse.
+
+        Args:
+            identifiant: Chaîne identifiant l'entité à pseudonymiser.
+
+        Returns:
+            Signature HMAC-SHA256 encodée en hexadécimal.
+        """
         return hmac.new(self._sel, identifiant.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 __all__ = [
+    "MOTIF_CARTE_BANCAIRE",
     "MOTIFS_DONNEES_SENSIBLES",
     "MOTIFS_INJECTION_PROMPT",
     "SecuriteDonnees",

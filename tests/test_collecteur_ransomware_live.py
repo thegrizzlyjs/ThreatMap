@@ -103,9 +103,7 @@ def test_missing_api_key_skips_without_request() -> None:
     requests: list[httpx.Request] = []
     collector = CollecteurRansomwareLive(parametres(cle_api_ransomware_live=None))
     result = asyncio.run(
-        executer_collecteur(
-            collector, ouvrir_depot(":memory:"), transport=transport(requests)
-        )
+        executer_collecteur(collector, ouvrir_depot(":memory:"), transport=transport(requests))
     )
     assert result.status == "skipped"
     assert requests == []

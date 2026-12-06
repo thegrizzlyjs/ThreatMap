@@ -4,13 +4,15 @@ import json
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
+from jinja2 import Template
 from pydantic import ValidationError
 
 from pipeline.data_engine import identifiant_page
@@ -22,12 +24,36 @@ from pipeline.filter_engine import (
     valider_filtres,
 )
 from pipeline.modeles_export import CollectionIncidents, Flux, Statistiques
-from pipeline.rendu_web import RACINE_PROJET, _environnement, preparer_contexte_accueil
+from pipeline.rendu_web import (
+    RACINE_PROJET,
+    _environnement,
+    _horodatages_build,
+    preparer_contexte_accueil,
+)
 
 DOSSIER_WEB = RACINE_PROJET / "web"
 DOSSIER_DONNEES = DOSSIER_WEB / "data"
 CHEMIN_LIMITES = DOSSIER_WEB / "geo" / "departements.geojson"
 CHEMIN_CSS = DOSSIER_WEB / "css" / "style.css"
+FUSEAU_REFERENCE = ZoneInfo("Europe/Paris")
+CSP_HEADER = (
+    "default-src 'self'; style-src 'self'; script-src 'none'; "
+    "img-src 'self' data:; connect-src 'none'"
+)
+
+
+def _reponse_html(contenu: str, *, status_code: int = 200) -> HTMLResponse:
+    """Construit une réponse HTML assortie de l'en-tête CSP strict."""
+    return HTMLResponse(
+        content=contenu,
+        status_code=status_code,
+        headers={"Content-Security-Policy": CSP_HEADER},
+    )
+
+
+def date_du_jour_paris() -> date:
+    """Retourne la date civile courante à Paris, indépendamment du fuseau du serveur."""
+    return datetime.now(FUSEAU_REFERENCE).date()
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,11 +124,20 @@ def charger_donnees_tableau(
 
 def _page_information(nom_fichier: str) -> HTMLResponse:
     """Renvoie une page éditoriale choisie dans la liste des routes fixes."""
-    contenu = (DOSSIER_WEB / nom_fichier).read_text(encoding="utf-8")
-    return HTMLResponse(content=contenu)
+    try:
+        contenu = (DOSSIER_WEB / nom_fichier).read_text(encoding="utf-8")
+    except OSError:
+        return _reponse_html("Page introuvable.", status_code=404)
+    return _reponse_html(contenu)
 
 
-def _url_canonique(base_url: str, filtres: FiltresValides, theme: str) -> str:
+def _url_canonique(
+    base_url: str,
+    filtres: FiltresValides,
+    theme: str,
+    *,
+    route_path: str = "",
+) -> str:
     """Sérialise les critères validés dans un ordre stable et partageable."""
     parametres: list[tuple[str, str]] = [("period", filtres.period)]
     for nom, valeurs in (
@@ -114,13 +149,13 @@ def _url_canonique(base_url: str, filtres: FiltresValides, theme: str) -> str:
     ):
         parametres.extend((nom, valeur) for valeur in valeurs)
     parametres.append(("theme", theme))
-    return f"{base_url}?{urlencode(parametres)}"
+    return f"{base_url}{route_path}?{urlencode(parametres)}"
 
 
 def create_app(
     dossier_donnees: Path = DOSSIER_DONNEES,
     chemin_limites: Path = CHEMIN_LIMITES,
-    date_reference: Callable[[], date] = date.today,
+    date_reference: Callable[[], date] = date_du_jour_paris,
 ) -> FastAPI:
     """Construit l'application et valide les exports au démarrage ASGI.
 
@@ -136,6 +171,7 @@ def create_app(
     options_filtres: OptionsFiltres | None = None
     environnement = _environnement()
     template_accueil = environnement.get_template("accueil.html.j2")
+    template_evenements = environnement.get_template("evenements.html.j2")
     template_incident = environnement.get_template("incident.html.j2")
 
     @asynccontextmanager
@@ -155,16 +191,20 @@ def create_app(
         lifespan=lifespan,
     )
 
-    @app.get("/", response_class=HTMLResponse)
-    async def accueil(
+    def _render_dashboard_view(
         request: Request,
-        period: str = "all",
-        theme: str = "dark",
-        dept: Annotated[list[str] | None, Query()] = None,
-        sector: Annotated[list[str] | None, Query()] = None,
-        group: Annotated[list[str] | None, Query()] = None,
-        status: Annotated[list[str] | None, Query()] = None,
-        sev: Annotated[list[str] | None, Query()] = None,
+        *,
+        template: Template,
+        active_route: str,
+        form_action: str,
+        canonical_route: str,
+        period: str,
+        theme: str,
+        dept: list[str] | None,
+        sector: list[str] | None,
+        group: list[str] | None,
+        status: list[str] | None,
+        sev: list[str] | None,
     ) -> HTMLResponse:
         if donnees is None or options_filtres is None:
             raise RuntimeError("Les exports ne sont pas initialisés.")
@@ -197,13 +237,74 @@ def create_app(
         base_url = str(request.base_url)
         contexte["theme"] = theme_valide
         contexte["canonical_url"] = _url_canonique(
-            base_url, filtres, theme_valide
+            base_url, filtres, theme_valide, route_path=canonical_route
         )
         contexte["theme_urls"] = {
-            choix: _url_canonique(base_url, filtres, choix)
+            choix: _url_canonique(base_url, filtres, choix, route_path=canonical_route)
             for choix in ("dark", "light")
         }
-        return HTMLResponse(content=template_accueil.render(**contexte))
+        contexte["stylesheet_href"] = "/css/style.css"
+        contexte["home_href"] = "/"
+        contexte["nav_prefix"] = "/"
+        contexte["map_href"] = "/"
+        contexte["events_href"] = "/evenements.html"
+        contexte["active_route"] = active_route
+        contexte["active_page"] = active_route
+        contexte["form_action"] = form_action
+        return _reponse_html(template.render(**contexte))
+
+    @app.get("/", response_class=HTMLResponse)
+    @app.get("/index.html", response_class=HTMLResponse)
+    async def accueil(
+        request: Request,
+        period: str = "all",
+        theme: str = "dark",
+        dept: Annotated[list[str] | None, Query()] = None,
+        sector: Annotated[list[str] | None, Query()] = None,
+        group: Annotated[list[str] | None, Query()] = None,
+        status: Annotated[list[str] | None, Query()] = None,
+        sev: Annotated[list[str] | None, Query()] = None,
+    ) -> HTMLResponse:
+        return _render_dashboard_view(
+            request,
+            template=template_accueil,
+            active_route="carte",
+            form_action="/",
+            canonical_route="",
+            period=period,
+            theme=theme,
+            dept=dept,
+            sector=sector,
+            group=group,
+            status=status,
+            sev=sev,
+        )
+
+    @app.get("/evenements.html", response_class=HTMLResponse)
+    async def evenements(
+        request: Request,
+        period: str = "all",
+        theme: str = "dark",
+        dept: Annotated[list[str] | None, Query()] = None,
+        sector: Annotated[list[str] | None, Query()] = None,
+        group: Annotated[list[str] | None, Query()] = None,
+        status: Annotated[list[str] | None, Query()] = None,
+        sev: Annotated[list[str] | None, Query()] = None,
+    ) -> HTMLResponse:
+        return _render_dashboard_view(
+            request,
+            template=template_evenements,
+            active_route="evenements",
+            form_action="/evenements.html",
+            canonical_route="evenements.html",
+            period=period,
+            theme=theme,
+            dept=dept,
+            sector=sector,
+            group=group,
+            status=status,
+            sev=sev,
+        )
 
     @app.get("/css/style.css")
     async def style_css() -> FileResponse:
@@ -238,14 +339,24 @@ def create_app(
             None,
         )
         if selection is None:
-            return HTMLResponse(content="Fiche introuvable.", status_code=404)
+            return _reponse_html("Fiche introuvable.", status_code=404)
+        build_iso_date, build_short_date = _horodatages_build(donnees.collection.generated_at)
         contenu = template_incident.render(
             incident=selection.properties,
             detail_path="/",
             response_path="/droit-de-reponse.html",
             disclaimer=donnees.collection.disclaimer,
+            stylesheet_href="/css/style.css",
+            home_href="/",
+            nav_prefix="/",
+            map_href="/",
+            events_href="/evenements.html",
+            active_route="",
+            active_page="",
+            build_iso_date=build_iso_date,
+            build_short_date=build_short_date,
         )
-        return HTMLResponse(content=contenu)
+        return _reponse_html(contenu)
 
     return app
 

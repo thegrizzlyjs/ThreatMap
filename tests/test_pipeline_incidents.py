@@ -37,6 +37,7 @@ def add(repo: Depot, external_id: str, payload: str) -> None:
 
 class FakeResolver:
     """Fournit le type FakeResolver utilisé par les tests."""
+
     def resoudre(self, victim_name: str, domain: str | None) -> Resolution | None:
         """Retourne le résultat de résolution configuré pour le test."""
         if victim_name != "Exemple Industrie":
