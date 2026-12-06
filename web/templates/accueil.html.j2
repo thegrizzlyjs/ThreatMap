@@ -30,50 +30,14 @@
   <p class="demo-warning" role="alert">Données de démonstration — ne pas publier.</p>
   {% endif %}
   <main id="contenu" class="soc-layout">
-    <section class="kpi-grid" aria-label="Indicateurs des incidents publics">
-      <article class="kpi-card">
-        <p class="kpi-label">Incidents publics</p>
-        <p class="kpi-value">{{ total }}</p>
-        <p class="kpi-note">métadonnées disponibles</p>
-      </article>
-      <article class="kpi-card">
-        <p class="kpi-label">Localisés</p>
-        <p class="kpi-value">{{ localises }}</p>
-        <p class="kpi-note">au centre de la commune</p>
-      </article>
-      <article class="kpi-card">
-        <p class="kpi-label">Revendiqués</p>
-        <p class="kpi-value status-claimed">{{ compteurs.claimed }}</p>
-        <p class="kpi-note">non confirmés par défaut</p>
-      </article>
-      <article class="kpi-card">
-        <p class="kpi-label">Confirmés</p>
-        <p class="kpi-value status-confirmed">{{ compteurs.confirmed }}</p>
-        <p class="kpi-note">selon les sources publiques</p>
-      </article>
-    </section>
+    {% include "components/kpi_header.html.j2" %}
 
     <details class="hud-drawer incident-drawer" open>
-      <summary><span>Flux des incidents</span><span class="summary-meta">{{ features | length }} récents</span></summary>
+      <summary><span>Chronologie des événements</span><span class="summary-meta">{{ tableau.events | length }} récents</span></summary>
       <div class="drawer-content">
         <p class="freshness">Données générées : <time>{{ generated_at }}</time></p>
-        <ol class="incident-list">
-          {% for feature in features %}
-          {% set incident = feature.properties %}
-          <li class="incident-item" data-status="{{ incident.status }}">
-            <a class="incident-title" href="incidents/{{ incident.id | hash_id }}.html">
-              {{ incident.organization }}
-            </a>
-            <span class="badge badge-{{ incident.status }}">{{ incident.status_label }}</span>
-            <p class="incident-meta">claimed by {{ incident.claimed_by or "unknown" }}
-              [status: {{ incident.status }}] ·
-              <time datetime="{{ incident.first_claim_date }}">{{ incident.first_claim_date }}</time>
-            </p>
-          </li>
-          {% else %}
-          <li>Aucun incident publié.</li>
-          {% endfor %}
-        </ol>
+        {% include "components/timeline_feed.html.j2" %}
+        <p class="timeline-caveat">Le recoupement par CVE relie des références de publication et de catalogue, pas une vulnérabilité à une victime. Les sources ne donnent pas l'heure de publication ; le compteur indique les éléments datés du jour, pas une fenêtre exacte de 24 heures.</p>
       </div>
     </details>
 
@@ -81,40 +45,53 @@
       <div class="map-heading-row">
         <div>
           <p class="kicker">Vue territoriale</p>
-          <h1 id="map-heading">Incidents cyber en France</h1>
+          <h1 id="map-heading">Incidents cyber en France et outre-mer</h1>
         </div>
         <p class="map-count">{{ localises }} localisés</p>
       </div>
-      <div class="map-legend" aria-label="Légende des statuts">
-        {% for status, label in {"claimed": "Revendiqué", "corroborated": "Corroboré", "confirmed": "Confirmé", "denied": "Démenti"}.items() %}
-        <span><i class="legend-dot status-{{ status }}" aria-hidden="true"></i>{{ label }}</span>
-        {% endfor %}
+      <div class="map-legend" aria-label="Légendes de la carte">
+        <div class="map-legend-group" aria-label="Statut de vérification des incidents">
+          <span class="legend-heading">Incidents</span>
+          {% for status, label in {"claimed": "Revendiqué", "corroborated": "Corroboré", "confirmed": "Confirmé", "denied": "Démenti"}.items() %}
+          <span><i class="legend-dot status-{{ status }}" aria-hidden="true"></i>{{ label }}</span>
+          {% endfor %}
+        </div>
+        <div class="map-legend-group" aria-label="Niveau de tension départementale, indicateur Bloc 3">
+          <span class="legend-heading">Tension Bloc 3</span>
+          <span><i class="department-swatch severity-critical" aria-hidden="true"></i>Critique</span>
+          <span><i class="department-swatch severity-warning" aria-hidden="true"></i>En hausse</span>
+          <span><i class="department-swatch severity-normal" aria-hidden="true"></i>Niveau usuel</span>
+          <span><i class="department-swatch severity-unknown" aria-hidden="true"></i>Non calculé</span>
+        </div>
       </div>
       <div class="map-frame">{{ map_svg | safe }}</div>
-      <p class="map-caption">Les points indiquent le centre de la commune, jamais une adresse précise. Contours : Etalab, © contributeurs OpenStreetMap (ODbL).</p>
+      <p class="map-caption">Les contours métropolitains et ultramarins sont interactifs. Leur couleur reprend le statut de tension du Bloc 3, pas une mesure de risque absolue. Les points indiquent le centre de la commune, jamais une adresse précise. Contours : Etalab, © contributeurs OpenStreetMap (ODbL).</p>
+      <section class="department-index" aria-label="Détails départementaux">
+        {% for department in departements %}
+        <article class="department-summary" id="department-{{ department.code }}" tabindex="-1">
+          <h2>{{ department.nom }} ({{ department.code }})</h2>
+          <p><strong>{{ department.status_label }}</strong>
+            {% if department.index is not none %} · indice de tension Bloc 3 : {{ "%.2f" | format(department.index) }}{% endif %}
+            {% if department.active_count is not none %} · {{ department.active_count }} incident(s) actif(s){% endif %}
+            · {{ department.incident_count }} incident(s) public(s) recensé(s).</p>
+          {% if department.trend is not none %}<p>Évolution récente : {{ "%.1f" | format(department.trend) }} %.</p>{% endif %}
+          {% if department.anomaly_detected and department.anomaly_score is not none %}<p>Une anomalie statistique a été détectée (score : {{ "%.2f" | format(department.anomaly_score) }}).</p>{% endif %}
+          <a href="index.html">Fermer le détail départemental</a>
+        </article>
+        {% endfor %}
+      </section>
     </section>
 
     <details class="hud-drawer filter-drawer" open>
       <summary><span>Filtres et repères</span><span class="summary-meta">CSS natif</span></summary>
       <div class="drawer-content">
-        <fieldset class="status-filters">
-          <legend>Afficher les statuts</legend>
-          <label for="filter-claimed"><input id="filter-claimed" type="checkbox" checked>
-            <span class="badge badge-claimed">Revendiqué</span></label>
-          <label for="filter-corroborated"><input id="filter-corroborated" type="checkbox" checked>
-            <span class="badge badge-corroborated">Corroboré</span></label>
-          <label for="filter-confirmed"><input id="filter-confirmed" type="checkbox" checked>
-            <span class="badge badge-confirmed">Confirmé</span></label>
-          <label for="filter-denied"><input id="filter-denied" type="checkbox" checked>
-            <span class="badge badge-denied">Démenti</span></label>
-        </fieldset>
-        <a class="reset-link" href="index.html">Réinitialiser les filtres</a>
+        {% include "components/filters_form.html.j2" %}
         <section class="verification-note" aria-labelledby="verification-heading">
           <h2 id="verification-heading">Lecture des statuts</h2>
           <p><strong>claimed by</strong> attribue explicitement chaque revendication à sa source ; une revendication n'est pas un fait établi.</p>
           <p>Les statuts corroboré et confirmé reposent sur des sources publiques distinctes. Consultez la fiche pour les références.</p>
         </section>
-        <p class="freshness">Aucun compte, cookie ni traceur. Les filtres sont appliqués localement par CSS.</p>
+        <p class="freshness">Aucun compte, cookie ni traceur. Les filtres sont transmis dans l'URL et appliqués côté serveur.</p>
       </div>
     </details>
   </main>

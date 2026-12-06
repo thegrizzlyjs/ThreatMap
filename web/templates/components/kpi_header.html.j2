@@ -1,0 +1,34 @@
+<header class="hud-kpi kpi-grid" aria-label="Indicateurs opérationnels">
+  <article class="kpi-card">
+    <p class="kpi-label">Signalements actifs · 7 jours</p>
+    <output class="kpi-value">{{ tableau.active_incidents }}</output>
+    <p class="kpi-note">non démentis, d'après la date de première revendication</p>
+  </article>
+  <article class="kpi-card">
+    <p class="kpi-label">En départements à tension critique</p>
+    <output class="kpi-value">
+      {% if tableau.critical_share is not none %}{{ "%.1f" | format(tableau.critical_share) }} %{% else %}—{% endif %}
+    </output>
+    <p class="kpi-note">
+      {% if tableau.classified_incidents %}{{ tableau.critical_incidents }} sur {{ tableau.classified_incidents }} signalements actifs classés{% else %}synthèse départementale indisponible{% endif %}
+    </p>
+  </article>
+  <article class="kpi-card kpi-card-sector">
+    <p class="kpi-label">Secteurs NAF les plus ciblés</p>
+    {% if tableau.top_sectors %}
+    <ol class="kpi-sector-list">
+      {% for sector in tableau.top_sectors %}
+      <li><span>{{ sector.label }}</span><data value="{{ sector.count }}">{{ sector.count }}</data></li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="kpi-note">Aucun agrégat sectoriel disponible.</p>
+    {% endif %}
+    <p class="kpi-note">Cumul des incidents exportés.</p>
+  </article>
+  <article class="kpi-card">
+    <p class="kpi-label">Avis CERT-FR et nouvelles entrées KEV</p>
+    <output class="kpi-value">{% if tableau.alerts_today is not none %}{{ tableau.alerts_today }}{% else %}—{% endif %}</output>
+    <p class="kpi-note">publications datées du {{ tableau.as_of.isoformat() }} ; heures non fournies par les sources</p>
+  </article>
+</header>

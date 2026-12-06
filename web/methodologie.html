@@ -48,6 +48,17 @@
       <li>Domaine correspondant au nom : 0,8</li>
       <li>Sigle exact : 0,7, sous le seuil de publication (0,8), donc non rattaché</li>
     </ul>
+    <h2>Indicateurs du tableau de bord</h2>
+    <ul>
+      <li>Les signalements « actifs » du bandeau sont les revendications non démenties dont la
+        date de première revendication se situe dans les sept derniers jours calendaires.</li>
+      <li>La part en tension critique est calculée parmi ces signalements pour lesquels le Bloc 3
+        possède une synthèse départementale critique ; elle ne constitue pas une gravité individuelle.</li>
+      <li>Les rapprochements CERT-FR / CISA KEV sont fondés sur des CVE communes et ne prouvent
+        pas l'exploitation d'une vulnérabilité chez une organisation. Les exports source ne
+        fournissent que des dates sans heure ; le compteur affiche donc les publications datées du
+        jour, pas une fenêtre exacte de 24 heures.</li>
+    </ul>
     <h2>Limites</h2>
     <ul>
       <li>Les groupes criminels mentent, exagèrent ou recyclent d'anciennes fuites : une
@@ -57,8 +68,19 @@
       <li>Le siège social n'est pas forcément le site touché.</li>
       <li>Le rattachement automatique peut se tromper malgré les précautions. Signalez toute
         erreur via la <a href="droit-de-reponse.html">procédure de rectification</a>.</li>
-      <li>La carte affiche les contours administratifs et localise les incidents au centre de leur
-        commune ; elle ne représente ni une adresse précise ni une mesure de risque départementale.</li>
+      <li>Sur le tableau de bord, les signalements actifs couvrent le jour de génération et les six
+        jours civils précédents, en excluant les démentis. La part en départements à tension critique
+        décrit le contexte territorial des signalements classés, pas la gravité individuelle d'un
+        incident. Le podium NAF agrège les incidents exportés.</li>
+      <li>Le compteur CERT-FR/KEV utilise les dates de publication du jour civil : les sources
+        n'exposent pas toujours l'heure, aussi ce compteur ne prétend pas mesurer une fenêtre
+        glissante exacte de 24 heures.</li>
+      <li>La carte inclut les départements métropolitains et ultramarins. Les couleurs reprennent
+        l'indice de tension Bloc 3 (normal sous 2, en hausse à partir de 2, critique à partir de 5) ;
+        cet indicateur de signalements publics n'est pas une probabilité ni une mesure de risque
+        absolue. Les territoires ultramarins sont représentés dans des encarts à échelle propre.</li>
+      <li>Les incidents localisés sont placés au centre de leur commune, jamais à une adresse
+        précise. Les encarts ultramarins ne partagent pas l'échelle de la métropole.</li>
     </ul>
     <h2>Attributions</h2>
     <p>Source : Ransomware.live · Source : CERT-FR (ANSSI), Licence Ouverte 2.0 · CISA Known

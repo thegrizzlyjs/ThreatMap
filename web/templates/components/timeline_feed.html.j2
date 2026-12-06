@@ -1,0 +1,28 @@
+<ol class="timeline-feed">
+  {% for event in tableau.events %}
+  <li>
+    <article class="event-card event-{{ event.kind }}">
+      <header class="event-heading">
+        <span class="event-kind">{{ event.kind_label }}</span>
+        <time datetime="{{ event.event_date.isoformat() }}">{{ event.event_date.isoformat() }}</time>
+      </header>
+      <h3>
+        {% if event.href %}<a href="{{ event.href }}" rel="noopener noreferrer nofollow">{{ event.title }}</a>
+        {% else %}{{ event.title }}{% endif %}
+      </h3>
+      {% if event.status %}<p><span class="badge badge-{{ event.status }}">{{ event.status_label }}</span></p>{% endif %}
+      {% if event.claimed_by %}<p class="event-attribution"><strong>claimed by {{ event.claimed_by }} [status: {{ event.status }}]</strong></p>{% endif %}
+      <p class="event-summary">{{ event.summary }}</p>
+      <p class="event-source">Source : {{ event.source }}</p>
+      {% if event.cves %}
+      <p class="event-cves">CVE :
+        {% for cve in event.cves %}<span>{{ cve }}</span>{% if not loop.last %}, {% endif %}{% endfor %}
+      </p>
+      {% endif %}
+      {% if event.correlation_note %}<p class="event-correlation">{{ event.correlation_note }}</p>{% endif %}
+    </article>
+  </li>
+  {% else %}
+  <li class="empty-timeline">Aucun événement public dans les exports disponibles.</li>
+  {% endfor %}
+</ol>

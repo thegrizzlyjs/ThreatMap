@@ -1,0 +1,49 @@
+<form class="filter-form" method="get" action="/" aria-describedby="filter-help">
+  <p id="filter-help" class="filter-help">Les catégories se combinent entre elles ; plusieurs choix d'une même catégorie sont réunis.</p>
+  <div class="filter-control">
+    <label for="filter-period">Période des signalements</label>
+    <select id="filter-period" name="period">
+      {% for value, label in period_options.items() %}
+      <option value="{{ value }}"{% if filters.period == value %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="filter-control">
+    <label for="filter-department">Département(s)</label>
+    <select id="filter-department" name="dept" multiple size="5">
+      {% for option in filter_options.departments %}
+      <option value="{{ option.value }}"{% if option.value in filters.departments %} selected{% endif %}>{{ option.label }} ({{ option.value }})</option>
+      {% endfor %}
+    </select>
+  </div>
+  <fieldset class="filter-set">
+    <legend>Secteur d'activité</legend>
+    {% for option in filter_options.sectors %}
+    <label><input type="checkbox" name="sector" value="{{ option.value }}"{% if option.value in filters.sectors %} checked{% endif %}> {{ option.label }}</label>
+    {% endfor %}
+  </fieldset>
+  <div class="filter-control">
+    <label for="filter-group">Groupe revendiqué</label>
+    <select id="filter-group" name="group" multiple size="5">
+      {% for option in filter_options.groups %}
+      <option value="{{ option.value }}"{% if option.value in filters.groups %} selected{% endif %}>{{ option.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <fieldset class="filter-set">
+    <legend>Statut de vérification</legend>
+    {% for option in filter_options.statuses %}
+    <label><input type="checkbox" name="status" value="{{ option.value }}"{% if option.value in filters.statuses %} checked{% endif %}> {{ option.label }}</label>
+    {% endfor %}
+  </fieldset>
+  <fieldset class="filter-set">
+    <legend>Tension départementale · Bloc 3</legend>
+    {% for option in filter_options.severities %}
+    <label><input type="checkbox" name="sev" value="{{ option.value }}"{% if option.value in filters.severities %} checked{% endif %}> {{ option.label }}</label>
+    {% endfor %}
+  </fieldset>
+  <div class="filter-actions">
+    <button class="filter-submit" type="submit">Appliquer les filtres</button>
+    <a class="reset-link" href="/">Réinitialiser</a>
+  </div>
+</form>
