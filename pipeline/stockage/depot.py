@@ -630,7 +630,6 @@ _COLONNES_ORG: str = (
     "code_naf, secteur_macro, resolution_confidence, tranche_effectif_salarie, "
     "categorie_entreprise, naf_version, critical_sector_match, location_precision"
 )
-_ORG_COLUMNS: str = _COLONNES_ORG
 
 # Colonnes de sélection de la table raw_items
 _COLONNES_BRUTES: str = (
