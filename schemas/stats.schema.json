@@ -95,9 +95,6 @@
         },
         "severity": {
           "const": "CRITICAL",
-          "enum": [
-            "CRITICAL"
-          ],
           "title": "Severity",
           "type": "string"
         },
@@ -177,7 +174,7 @@
       "description": "Indice de tension et score d'anomalie d'un département français.",
       "properties": {
         "index": {
-          "minimum": 0.0,
+          "minimum": 0,
           "title": "Index",
           "type": "number"
         },

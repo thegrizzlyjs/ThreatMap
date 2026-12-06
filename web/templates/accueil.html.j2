@@ -8,7 +8,7 @@
   <title>ThreatMap — centre de supervision des menaces cyber</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="dashboard">
+<body class="dashboard"{% if theme is defined %} data-theme="{{ theme }}"{% endif %}>
   <a class="skip-link" href="#contenu">Aller au contenu</a>
   <header class="site-header">
     <a class="brand" href="index.html" aria-label="ThreatMap, accueil">Threat<span>Map</span></a>
@@ -20,10 +20,18 @@
         <li><a href="droit-de-reponse.html">Droit de réponse</a></li>
       </ul>
     </nav>
+    {% if theme_urls is defined %}
+    <nav class="theme-control" aria-label="Choix du thème">
+      <span>Thème :</span>
+      <a href="{{ theme_urls.dark }}"{% if theme == "dark" %} aria-current="page"{% endif %}>Sombre</a>
+      <a href="{{ theme_urls.light }}"{% if theme == "light" %} aria-current="page"{% endif %}>Clair</a>
+    </nav>
+    {% else %}
     <label class="theme-control" for="theme-switch">
       <input id="theme-switch" type="checkbox">
       <span>Thème clair</span>
     </label>
+    {% endif %}
   </header>
   <p class="warning" role="note"><strong>Revendiqué n'est pas confirmé.</strong> {{ disclaimer }}</p>
   {% if demo %}
@@ -41,7 +49,7 @@
       </div>
     </details>
 
-    <section class="map-panel" aria-labelledby="map-heading">
+    <section id="rapport" class="map-panel" aria-labelledby="map-heading">
       <div class="map-heading-row">
         <div>
           <p class="kicker">Vue territoriale</p>
@@ -66,6 +74,7 @@
       </div>
       <div class="map-frame">{{ map_svg | safe }}</div>
       <p class="map-caption">Les contours métropolitains et ultramarins sont interactifs. Leur couleur reprend le statut de tension du Bloc 3, pas une mesure de risque absolue. Les points indiquent le centre de la commune, jamais une adresse précise. Contours : Etalab, © contributeurs OpenStreetMap (ODbL).</p>
+      {% include "components/share_link.html.j2" %}
       <section class="department-index" aria-label="Détails départementaux">
         {% for department in departements %}
         <article class="department-summary" id="department-{{ department.code }}" tabindex="-1">

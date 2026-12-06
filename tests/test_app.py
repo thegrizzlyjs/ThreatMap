@@ -1,10 +1,13 @@
 """Tests d'intégration ASGI pour le tableau de bord filtré."""
 
+import html
 import json
+import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 from statistics import median
 from time import perf_counter
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
 
@@ -223,6 +226,73 @@ def test_get_filters_resources_and_validated_incident_pages(tmp_path: Path) -> N
         assert client.get("/data/incidents.geojson").status_code == 404
         assert client.get("/geo/departements.geojson").status_code == 404
         assert client.get("/docs").status_code == 404
+
+
+def test_share_url_replays_state_without_cookies_or_javascript(tmp_path: Path) -> None:
+    _ecrire_exports(tmp_path)
+    client_app = create_app(
+        tmp_path,
+        date_reference=lambda: DATE_REFERENCE,
+    )
+    with TestClient(client_app) as client:
+        response = client.get(
+            "/",
+            params=[
+                ("period", "7d"),
+                ("dept", "75"),
+                ("sector", "sante"),
+                ("group", "Groupe A"),
+                ("status", "claimed"),
+                ("sev", "critical"),
+                ("theme", "light"),
+            ],
+        )
+        assert response.status_code == 200
+        assert response.headers.get("set-cookie") is None
+        assert 'data-theme="light"' in response.text
+        assert 'aria-current="page">Clair</a>' in response.text
+        assert "Hôpital public" in response.text
+        assert "Industrie publique" not in response.text
+        assert response.text.count('class="map-marker') == 1
+        assert "<script" not in response.text.lower()
+
+        share_url_match = re.search(
+            r'<input class="share-url" type="text" id="share-url" '
+            r'readonly value="([^"]+)"',
+            response.text,
+        )
+        assert share_url_match is not None
+        share_url = html.unescape(share_url_match.group(1))
+        parsed_url = urlsplit(share_url)
+        assert parsed_url.scheme == "http"
+        assert parse_qs(parsed_url.query) == {
+            "period": ["7d"],
+            "dept": ["75"],
+            "sector": ["sante"],
+            "group": ["Groupe A"],
+            "status": ["claimed"],
+            "sev": ["critical"],
+            "theme": ["light"],
+        }
+
+        replay = client.get(f"{parsed_url.path}?{parsed_url.query}")
+        assert replay.status_code == 200
+        assert replay.headers.get("set-cookie") is None
+        assert 'data-theme="light"' in replay.text
+        assert 'name="sector" value="sante" checked' in replay.text
+        assert 'name="sev" value="critical" checked' in replay.text
+        assert replay.text.count('class="map-marker') == 1
+
+        dark_url_match = re.search(r'<a href="([^"]+)"[^>]*>Sombre</a>', response.text)
+        assert dark_url_match is not None
+        dark_query = parse_qs(urlsplit(html.unescape(dark_url_match.group(1))).query)
+        assert dark_query == {**parse_qs(parsed_url.query), "theme": ["dark"]}
+
+        css = client.get("/css/style.css")
+        assert css.status_code == 200
+        assert css.headers.get("set-cookie") is None
+        assert "@page { size: A4 portrait;" in css.text
+        assert "@media print" in css.text
 
 
 def test_filter_and_full_response_meet_targets_for_2000_incidents(tmp_path: Path) -> None:

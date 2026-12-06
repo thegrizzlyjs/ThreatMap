@@ -1,4 +1,5 @@
 <form class="filter-form" method="get" action="/" aria-describedby="filter-help">
+  <input type="hidden" name="theme" value="{{ theme|default('dark') }}">
   <p id="filter-help" class="filter-help">Les catégories se combinent entre elles ; plusieurs choix d'une même catégorie sont réunis.</p>
   <div class="filter-control">
     <label for="filter-period">Période des signalements</label>

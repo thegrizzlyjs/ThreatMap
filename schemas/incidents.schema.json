@@ -6,9 +6,6 @@
       "properties": {
         "type": {
           "const": "Feature",
-          "enum": [
-            "Feature"
-          ],
           "title": "Type",
           "type": "string"
         },
@@ -45,9 +42,6 @@
       "properties": {
         "type": {
           "const": "Point",
-          "enum": [
-            "Point"
-          ],
           "title": "Type",
           "type": "string"
         },
@@ -264,9 +258,6 @@
   "properties": {
     "type": {
       "const": "FeatureCollection",
-      "enum": [
-        "FeatureCollection"
-      ],
       "title": "Type",
       "type": "string"
     },

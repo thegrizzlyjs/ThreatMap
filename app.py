@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import ValidationError
 
@@ -101,6 +102,21 @@ def _page_information(nom_fichier: str) -> HTMLResponse:
     return HTMLResponse(content=contenu)
 
 
+def _url_canonique(base_url: str, filtres: FiltresValides, theme: str) -> str:
+    """Sérialise les critères validés dans un ordre stable et partageable."""
+    parametres: list[tuple[str, str]] = [("period", filtres.period)]
+    for nom, valeurs in (
+        ("dept", filtres.departments),
+        ("sector", filtres.sectors),
+        ("group", filtres.groups),
+        ("status", filtres.statuses),
+        ("sev", filtres.severities),
+    ):
+        parametres.extend((nom, valeur) for valeur in valeurs)
+    parametres.append(("theme", theme))
+    return f"{base_url}?{urlencode(parametres)}"
+
+
 def create_app(
     dossier_donnees: Path = DOSSIER_DONNEES,
     chemin_limites: Path = CHEMIN_LIMITES,
@@ -141,7 +157,9 @@ def create_app(
 
     @app.get("/", response_class=HTMLResponse)
     async def accueil(
+        request: Request,
         period: str = "all",
+        theme: str = "dark",
         dept: Annotated[list[str] | None, Query()] = None,
         sector: Annotated[list[str] | None, Query()] = None,
         group: Annotated[list[str] | None, Query()] = None,
@@ -159,6 +177,7 @@ def create_app(
             statuses=status,
             severities=sev,
         )
+        theme_valide = theme if theme in {"dark", "light"} else "dark"
         incidents_selectionnes = filtrer_incidents(
             donnees.collection.features,
             filtres,
@@ -175,6 +194,15 @@ def create_app(
             options_filtres=options_filtres,
             demo=donnees.demonstration,
         )
+        base_url = str(request.base_url)
+        contexte["theme"] = theme_valide
+        contexte["canonical_url"] = _url_canonique(
+            base_url, filtres, theme_valide
+        )
+        contexte["theme_urls"] = {
+            choix: _url_canonique(base_url, filtres, choix)
+            for choix in ("dark", "light")
+        }
         return HTMLResponse(content=template_accueil.render(**contexte))
 
     @app.get("/css/style.css")
