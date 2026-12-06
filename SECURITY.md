@@ -1,43 +1,48 @@
-# Politique de sécurité
+# Security Policy
 
-## Signaler une vulnérabilité
+## Reporting a Vulnerability
 
-Merci de **ne pas ouvrir de ticket public** pour une vulnérabilité.
+We take the security of **ThreatMap** seriously. If you discover a security vulnerability, please **do not open a public issue, pull request, or discussion**.
 
-Utilisez le signalement privé de GitHub :
-onglet **Security** du dépôt → **Report a vulnerability**
-(« Private vulnerability reporting »).
+Instead, please report it privately using GitHub's built-in **Private Vulnerability Reporting** feature:
+1. Navigate to the **Security** tab of this repository.
+2. Click **Advisories** → **Report a vulnerability**.
 
-Indiquez si possible :
+To help us triage and resolve the issue efficiently, please include as much of the following information as possible:
+- **Affected component:** The specific area impacted (e.g., OSINT collector, data pipeline, static web interface, or CI/CD workflow).
+- **Steps to reproduce:** Clear, detailed instructions or a minimal proof of concept (PoC) to replicate the issue.
+- **Estimated impact:** A brief assessment of the potential risk or exploitation scenario.
+- **Suggested remediation:** Any proposed patch or mitigation, if you have one.
 
-- la partie concernée (collecteur, pipeline, site web, workflow CI) ;
-- les étapes pour reproduire ;
-- l'impact estimé ;
-- une proposition de correctif si vous en avez une.
+---
 
-## Délais indicatifs
+## Response Timeline
 
-- Accusé de réception : sous 7 jours.
-- Première analyse : sous 14 jours.
-- Correctif ou mesure d'atténuation : selon la gravité, en coordination avec vous.
+As ThreatMap is an open-source project maintained on a volunteer basis, the following timelines are target objectives rather than contractual SLAs:
+- **Acknowledgment of receipt:** Within 7 days.
+- **Initial triage and assessment:** Within 14 days.
+- **Fix or mitigation:** Prioritized based on severity and coordinated directly with the reporter prior to public disclosure.
 
-Ce projet est maintenu bénévolement : ces délais sont des objectifs, pas des engagements contractuels.
+We kindly ask that you follow coordinated vulnerability disclosure practices and allow us reasonable time to address the issue before sharing details publicly.
 
-## Périmètre
+---
 
-Dans le périmètre :
+## Scope
 
-- le code de ce dépôt (collecteurs, pipeline, export, site statique) ;
-- les workflows GitHub Actions et leurs permissions ;
-- toute fuite de secret ou de donnée personnelle dans le dépôt ou les exports publiés.
+### In Scope
+- Source code within this repository (collectors, enrichment and correlation pipeline, export engine, and web templates/assets).
+- GitHub Actions workflows, CI/CD configurations, and associated repository permissions.
+- Any accidental exposure of secrets, API keys, or personal data within the repository history or published static exports.
 
-Hors périmètre :
+### Out of Scope
+- **Third-party data sources** (e.g., Ransomware.live, CERT-FR, CISA, ENISA/EUVD, MISP feeds): Vulnerabilities in upstream services must be reported directly to their respective maintainers.
+- **Accuracy or disputes regarding published claims:** Requests to contest, rectify, or remove a listed incident or extortion claim must be submitted through our dedicated Right of Reply and Takedown procedure rather than as a security vulnerability.
 
-- les sources de données tierces (ransomware.live, CERT-FR, CISA…) : signalez-leur directement ;
-- l'exactitude d'une revendication publiée : utilisez la procédure de droit de réponse et de retrait.
+---
 
-## Données sensibles
+## Sensitive and Personal Data Policy
 
-Le projet ne doit stocker **aucune donnée volée ni donnée personnelle**.
-Si vous en trouvez dans le dépôt ou dans les données publiées, signalez-le en privé par le même canal :
-c'est traité comme une vulnérabilité.
+ThreatMap is strictly designed to process public metadata regarding legal entities only. **No stolen data, leaked files, or personally identifiable information (PII) should ever be stored in this repository or published in its outputs.**
+
+If you identify any leaked credentials, stolen data, or personal information anywhere in the repository or its generated artifacts, please report it immediately via the private reporting channel above. Such incidents are treated with the same priority as a critical security vulnerability.
+
