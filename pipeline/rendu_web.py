@@ -145,7 +145,7 @@ def _generer_carte_svg(
         '<svg class="map-svg" viewBox="0 0 900 700" role="img" '
         'aria-labelledby="map-title map-description">',
         '<title id="map-title">Carte des incidents publics en France métropolitaine</title>',
-        '<desc id="map-description">Contours des départements et incidents localisés au '
+        '<desc id="map-description">Contours des départements et incidents localisés au ' +
         'centre de leur commune. Chaque point mène à une fiche détaillée.</desc>',
     ]
     for departement in limites.get("features", []):
