@@ -5,6 +5,7 @@ on:
       - main
   pull_request:
     types: [opened, synchronize, reopened]
+
 jobs:
   build:
     name: Build and analyze
@@ -12,6 +13,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      issues: write
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -33,3 +35,46 @@ jobs:
           args: >
             -Dsonar.organization=thegrizzlyjs
             -Dsonar.projectKey=thegrizzlyjs_ThreatMap
+
+      - name: Créer les issues GitHub depuis SonarQube Cloud
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PROJECT_KEY: "thegrizzlyjs_ThreatMap"
+        run: |
+          # Laisse à SonarQube Cloud le temps de finir le traitement du rapport
+          sleep 15
+
+          # Crée le label "sonar" s'il n'existe pas encore
+          gh label create "sonar" --color "4E9BCD" --description "Détecté par SonarQube Cloud" 2>/dev/null || true
+
+          # Liste les clés déjà créées (issues ouvertes ou fermées) pour éviter les doublons
+          EXISTING_BODIES=$(gh issue list --label "sonar" --state all --limit 500 --json body -q '.[].body')
+
+          # Récupère jusqu'à 15 alertes non résolues de sévérité BLOCKER ou HIGH
+          ISSUES=$(curl -sS -f \
+            "https://sonarcloud.io/api/issues/search?componentKeys=${PROJECT_KEY}&resolved=false&impactSeverities=BLOCKER,HIGH&ps=15")
+
+          echo "$ISSUES" | jq -c '.issues[]?' | while read -r issue; do
+            KEY=$(echo "$issue" | jq -r '.key')
+
+            if echo "$EXISTING_BODIES" | grep -q "sonar-key:${KEY}"; then
+              continue
+            fi
+
+            MSG=$(echo "$issue" | jq -r '.message')
+            FILE=$(echo "$issue" | jq -r '.component' | cut -d':' -f2-)
+            LINE=$(echo "$issue" | jq -r '.line // "N/A"')
+            RULE=$(echo "$issue" | jq -r '.rule')
+            LINK="https://sonarcloud.io/project/issues?open=${KEY}&id=${PROJECT_KEY}"
+
+            TITLE="[Sonar] ${MSG}"
+            BODY="**Fichier :** \`${FILE}\` (ligne ${LINE})
+          **Règle :** \`${RULE}\`
+          **Lien SonarQube :** ${LINK}
+
+          <!-- sonar-key:${KEY} -->"
+
+            gh issue create --title "$TITLE" --body "$BODY" --label "sonar"
+          done
+
