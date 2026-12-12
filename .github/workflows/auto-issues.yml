@@ -1,0 +1,45 @@
+name: Audit continu et création d'issues
+on:
+  schedule:
+    - cron: '0 8 * * 1' # Tous les lundis à 8h
+  workflow_dispatch: # Permet aussi de le lancer manuellement
+
+permissions:
+  contents: read
+  issues: write
+  models: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer l'extension GitHub Models
+        run: gh extension install https://github.com/github/gh-models
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Analyser le code et ouvrir les issues
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          EXISTING=$(gh issue list --state all --json title -q '.[].title')
+          CONTEXT=$(git ls-files | head -n 60 | xargs head -n 120)
+
+          PROMPT="Tu es un auditeur technique senior. Voici les issues déjà existantes (ne crée pas de doublon) :
+          $EXISTING
+
+          Analyse ces extraits du dépôt et identifie au maximum 3 vrais problèmes (bugs, sécurité, dette critique).
+          Réponds uniquement en JSON valide : [{\"title\": \"...\", \"body\": \"...\"}]
+
+          Code :
+          $CONTEXT"
+
+          echo "$PROMPT" | gh models run openai/gpt-4o > issues.json
+
+          jq -c '.[]' issues.json | while read -r issue; do
+            TITLE=$(echo "$issue" | jq -r '.title')
+            BODY=$(echo "$issue" | jq -r '.body')
+            gh issue create --title "$TITLE" --body "$BODY" --label "automated-audit"
+          done
