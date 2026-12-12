@@ -1,25 +1,3 @@
-name: Audit continu et création d'issues
-on:
-  schedule:
-    - cron: '0 8 * * 1' # Tous les lundis à 8h
-  workflow_dispatch: # Permet aussi de le lancer manuellement
-
-permissions:
-  contents: read
-  issues: write
-  models: read
-
-jobs:
-  audit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Installer l'extension GitHub Models
-        run: gh extension install https://github.com/github/gh-models
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Analyser le code et ouvrir les issues
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -31,15 +9,20 @@ jobs:
           $EXISTING
 
           Analyse ces extraits du dépôt et identifie au maximum 3 vrais problèmes (bugs, sécurité, dette critique).
-          Réponds uniquement en JSON valide : [{\"title\": \"...\", \"body\": \"...\"}]
+          Réponds uniquement en JSON valide brut, sans balises markdown : [{\"title\": \"...\", \"body\": \"...\"}]
 
           Code :
           $CONTEXT"
 
-          echo "$PROMPT" | gh models run openai/gpt-4o > issues.json
+          RAW_OUTPUT=$(gh models run openai/gpt-4o "$PROMPT")
+          echo "$RAW_OUTPUT" | sed -e 's/^```json//' -e 's/^```//' -e 's/```$//' > issues.json
 
           jq -c '.[]' issues.json | while read -r issue; do
             TITLE=$(echo "$issue" | jq -r '.title')
+            BODY=$(echo "$issue" | jq -r '.body')
+            gh issue create --title "$TITLE" --body "$BODY" --label "automated-audit"
+          done
+
             BODY=$(echo "$issue" | jq -r '.body')
             gh issue create --title "$TITLE" --body "$BODY" --label "automated-audit"
           done
