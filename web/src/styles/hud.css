@@ -80,8 +80,8 @@
   justify-content: center;
   padding: 1rem;
   background: rgb(5 7 11 / 62%);
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 :root.theme-light .soc-hud-backdrop {
@@ -96,8 +96,8 @@
   border: 1px solid var(--soc-border-accent);
   border-radius: var(--soc-radius-lg);
   background: var(--soc-surface-glass);
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   color: var(--soc-text-primary);
   box-shadow: var(--soc-shadow-panel);
   overflow: hidden;

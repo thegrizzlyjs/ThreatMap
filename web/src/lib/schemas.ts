@@ -1,18 +1,29 @@
 import { z } from 'zod';
+import {
+  formatClaimAttribution,
+  getVerificationMeta,
+  type VerificationMeta,
+  type VerificationStatus,
+} from './verification';
+
+export {
+  formatClaimAttribution,
+  getVerificationMeta,
+  type VerificationMeta,
+  type VerificationStatus,
+};
 
 /**
  * Schémas Zod stricts alignés sur ``schemas/*.schema.json`` et ``web/geo/departements.geojson``.
  * Garantit l'étanchéité de typage et de conformité entre le pipeline Python et Astro.
  */
 
-export const VerificationStatusSchema = z.enum([
+export const VerificationStatusSchema: z.ZodType<VerificationStatus> = z.enum([
   'claimed',
   'corroborated',
   'confirmed',
   'denied',
 ]);
-
-export type VerificationStatus = z.infer<typeof VerificationStatusSchema>;
 
 export const LocationPrecisionSchema = z.enum(['L1', 'L2', 'L3', 'L4']);
 
@@ -22,7 +33,7 @@ export const SourceExportSchema = z
   .object({
     name: z.string(),
     type: z.string(),
-    url: z.string().min(1).max(2083).url(),
+    url: z.url().min(1).max(2083),
     published_at: z.string(),
   })
   .strict();
@@ -168,7 +179,7 @@ export const VulnerabilitySchema = z
     known_ransomware_use: z.boolean(),
     cwes: z.array(z.string()).default([]),
     source_name: z.string(),
-    source_url: z.string().min(1).max(2083).url(),
+    source_url: z.url().min(1).max(2083),
   })
   .strict();
 
@@ -179,7 +190,7 @@ export const SecurityAdvisorySchema = z
     source_name: z.string(),
     kind: z.string(),
     title: z.string().max(300),
-    url: z.string().min(1).max(2083).url(),
+    url: z.url().min(1).max(2083),
     published_at: z.string(),
     excerpt: z.string().max(300),
     cves: z.array(z.string()).default([]),
@@ -241,63 +252,3 @@ export const DepartmentsGeoJsonSchema = z
   .strict();
 
 export type DepartmentsGeoJson = z.infer<typeof DepartmentsGeoJsonSchema>;
-
-export interface VerificationMeta {
-  readonly code: VerificationStatus;
-  readonly label: string;
-  readonly institutionalBadge: string;
-  readonly cssModifier: 'claimed' | 'corroborated' | 'confirmed' | 'denied';
-}
-
-const VERIFICATION_META_MAP: Record<VerificationStatus, VerificationMeta> = {
-  claimed: {
-    code: 'claimed',
-    label: 'Revendiqué (non confirmé)',
-    institutionalBadge: 'Allégation non vérifiée ANSSI / CERT',
-    cssModifier: 'claimed',
-  },
-  corroborated: {
-    code: 'corroborated',
-    label: 'Corroboré par sources tierces',
-    institutionalBadge: 'Recoupement presse / OSINT (non confirmé ANSSI)',
-    cssModifier: 'corroborated',
-  },
-  confirmed: {
-    code: 'confirmed',
-    label: 'Confirmé publiquement',
-    institutionalBadge: 'Confirmation officielle (ANSSI / CERT / Organisation)',
-    cssModifier: 'confirmed',
-  },
-  denied: {
-    code: 'denied',
-    label: 'Démenti publiquement',
-    institutionalBadge: 'Démenti officiel enregistré',
-    cssModifier: 'denied',
-  },
-};
-
-/**
- * Retourne les métadonnées éthiques et institutionnelles pour un statut de vérification.
- */
-export function getVerificationMeta(status: VerificationStatus): VerificationMeta {
-  return VERIFICATION_META_MAP[status];
-}
-
-/**
- * Formate obligatoirement l'attribution d'un incident avec la mention explicite ``claimed by ``.
- */
-export function formatClaimAttribution(
-  incident: Pick<IncidentProperties, 'claimed_by' | 'status'>,
-): string {
-  const actor = incident.claimed_by?.trim() || 'source non attribuée';
-  if (incident.status === 'confirmed') {
-    return `claimed by ${actor} · confirmé publiquement`;
-  }
-  if (incident.status === 'corroborated') {
-    return `claimed by ${actor} · corroboré`;
-  }
-  if (incident.status === 'denied') {
-    return `claimed by ${actor} · démenti`;
-  }
-  return `claimed by ${actor} · non confirmé`;
-}

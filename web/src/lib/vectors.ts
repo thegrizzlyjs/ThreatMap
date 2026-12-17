@@ -1,11 +1,7 @@
-import {
-  type Feed,
-  getVerificationMeta,
-  type IncidentFeature,
-  type Stats,
-} from './schemas';
+import type { Feed, IncidentFeature, Stats } from './schemas';
 import { computeIncidentSeverity, SECTOR_TO_NAF } from './soc-filters';
 import type { GovernedSource } from './sources';
+import { getVerificationMeta } from './verification';
 
 export type VectorId = 'ransomware' | 'cve_kev' | 'cert_fr' | 'euvd' | 'misp' | 'oiv_sectors';
 

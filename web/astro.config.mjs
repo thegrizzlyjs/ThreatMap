@@ -7,7 +7,7 @@ export default defineConfig({
   compressHTML: true,
   scopedStyleStrategy: 'where',
   integrations: [preact(), cspHeadersIntegration()],
-  experimental: {
+  security: {
     csp: {
       algorithm: 'SHA-256',
       directives: [

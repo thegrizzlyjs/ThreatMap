@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveWebRoot } from './pipeline-data';
 
 export type SourceGovernanceStatus = 'validated' | 'to verify' | 'rejected';
 
@@ -29,7 +30,7 @@ export interface GovernedSourcesBundle {
 }
 
 const LIB_DIR = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_SOURCES_MD = path.resolve(LIB_DIR, '../../../SOURCES.md');
+const DEFAULT_SOURCES_MD = path.resolve(resolveWebRoot(LIB_DIR), '../SOURCES.md');
 
 function splitMarkdownRow(line: string): string[] {
   const trimmed = line.trim();

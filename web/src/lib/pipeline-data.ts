@@ -14,8 +14,28 @@ import {
 } from './schemas';
 
 const LIB_DIR = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_DATA_DIR = path.resolve(LIB_DIR, '../../data');
-const DEFAULT_GEO_DIR = path.resolve(LIB_DIR, '../../geo');
+
+/**
+ * Localise la racine du projet Astro ``web/`` indépendamment de l'imbrication du chunk compilé.
+ */
+export function resolveWebRoot(startDir: string = LIB_DIR): string {
+  let dir = startDir;
+  for (let i = 0; i < 8; i++) {
+    if (existsSync(path.join(dir, 'astro.config.mjs'))) {
+      return dir;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+  return path.resolve(startDir, '../..');
+}
+
+const WEB_ROOT = resolveWebRoot();
+const DEFAULT_DATA_DIR = path.join(WEB_ROOT, 'data');
+const DEFAULT_GEO_DIR = path.join(WEB_ROOT, 'geo');
 
 export function resolveDataDir(overrideDir?: string): string {
   return overrideDir ?? process.env['THREATMAP_DATA_DIR'] ?? DEFAULT_DATA_DIR;
@@ -25,7 +45,7 @@ export function resolveGeoDir(overrideDir?: string): string {
   return overrideDir ?? process.env['THREATMAP_GEO_DIR'] ?? DEFAULT_GEO_DIR;
 }
 
-function loadAndValidateJson<S extends z.ZodTypeAny>(
+function loadAndValidateJson<S extends z.ZodType>(
   filePath: string,
   schema: S,
   label: string,
