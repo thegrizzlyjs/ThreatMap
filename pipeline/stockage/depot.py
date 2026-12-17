@@ -497,11 +497,9 @@ class Depot:
         """
         if taille_page < 1:
             raise ValueError("La taille de page doit être positive.")
-        empreintes_exclues: set[str] = set()
-        if self.securite is not None:
-            from pipeline.stockage.exclusions import GestionExclusions
-
-            empreintes_exclues = GestionExclusions(self, self.securite).empreintes_actives()
+        empreintes_exclues: set[str] = (
+            self.empreintes_exclusions_actives() if self.securite is not None else set()
+        )
         curseur = self.conn.execute(
             f"SELECT {_COLONNES_INCIDENTS} FROM incidents ORDER BY first_claim_date DESC, id"
         )
@@ -514,6 +512,19 @@ class Depot:
                 ):
                     continue
                 yield incident
+
+    def empreintes_exclusions_actives(self) -> set[str]:
+        """Retourne les empreintes des exclusions actives et non expirées.
+
+        Returns:
+            Ensemble des empreintes HMAC actuellement opposables à l'export.
+        """
+        lignes = self.conn.execute(
+            "SELECT empreinte_cible FROM exclusions_droit_reponse "
+            "WHERE statut = 'ACTIF' AND (date_expiration IS NULL OR date_expiration > ?)",
+            (maintenant_utc(),),
+        ).fetchall()
+        return {str(ligne[0]) for ligne in lignes}
 
     def rechercher_incidents(
         self, *, normalized_name: str | None = None, domain: str | None = None

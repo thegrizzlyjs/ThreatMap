@@ -79,12 +79,17 @@ def test_end_to_end_collect_correlate_export_and_serve_without_network(
 
     def handler(request: httpx.Request) -> httpx.Response:
         """Retourne les charges utiles statiques simulées pour chaque source."""
-        hote = request.url.host or ""
-        if "ransomware.live" in hote:
+        hote = (request.url.host or "").casefold()
+        if hote in {"api-pro.ransomware.live", "api.ransomware.live", "www.ransomware.live"}:
             return httpx.Response(200, json=flux_demo_statiques["ransomware_live"])
-        if "cisa.gov" in hote or "githubusercontent.com" in hote:
+        if hote in {"www.cisa.gov", "raw.githubusercontent.com"}:
             return httpx.Response(200, json=flux_demo_statiques["cisa_kev"])
-        if "cert.ssi.gouv.fr" in hote:
+        if hote in {
+            "www.cert.ssi.gouv.fr",
+            "cert.ssi.gouv.fr",
+            "www.cert.cyber.gouv.fr",
+            "cert.cyber.gouv.fr",
+        }:
             return httpx.Response(200, content=flux_demo_statiques["cert_fr"])
         raise AssertionError(f"Hôte inattendu dans le test hermétique : {request.url}")
 

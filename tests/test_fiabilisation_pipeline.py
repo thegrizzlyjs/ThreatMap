@@ -128,13 +128,18 @@ def test_sqlite_concurrent_wal_batch_inserts_without_lock_errors(tmp_path: Path)
         verification.close()
 
 
+def _echouer(message: str) -> None:
+    """Déclenche une erreur simulée pour tester le rollback transactionnel."""
+    raise RuntimeError(message)
+
+
 def test_sqlite_transaction_rollback_and_lock_retry_helper() -> None:
     """Vérifie l'atomicité des rollbacks et le backoff sur OperationalError verrouillée."""
     depot = ouvrir_depot(":memory:")
     with pytest.raises(RuntimeError, match="panne simulée"):
         with depot.transaction():
             depot.inserer_element_brut(source="src", external_id="tx-1", payload='{"ok": true}')
-            raise RuntimeError("panne simulée")
+            _echouer("panne simulée")
 
     assert depot.lister_elements_bruts_non_traites("src") == []
 

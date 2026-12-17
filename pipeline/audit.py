@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import Protocol
 
-if TYPE_CHECKING:
-    from pipeline.stockage.depot import Depot
+
+class _DepotAudit(Protocol):
+    """Contrat minimal d'écriture dans le journal d'audit relationnel."""
+
+    def ajouter_evenement_audit(
+        self,
+        *,
+        identifiant_operateur: str,
+        type_operation: str,
+        empreinte_enregistrement: str,
+    ) -> int:
+        """Insère un événement dans le journal d'audit."""
 
 
 class JournalAudit:
     """Enregistre les opérations sensibles sans conserver leur identifiant source."""
 
-    def __init__(self, depot: Depot) -> None:
+    def __init__(self, depot: _DepotAudit) -> None:
         """Relie le journal d'audit au dépôt persistant."""
         self._depot = depot
 

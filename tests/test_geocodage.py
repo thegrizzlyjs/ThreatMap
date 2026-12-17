@@ -3,11 +3,12 @@ import json
 import httpx
 import pytest
 
-import pipeline.enrichissement.geocodage as geocodage
 from pipeline.collecteurs.http import ClientHttp
 from pipeline.enrichissement.geocodage import (
+    CENTROIDE_METROPOLITAIN,
     GeocodeurCommunes,
     LocalisationCommune,
+    analyser_localisation,
     normaliser_code_departement,
 )
 from pipeline.stockage import Depot, ouvrir_depot
@@ -50,7 +51,7 @@ def test_geocode_adresse_en_l1_sans_persister_ladresse(
     repo: Depot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Vérifie le comportement attendu par le test geocode adresse en l1 sans persister ladresse."""
-    monkeypatch.setattr(geocodage, "est_source_validee", lambda _: True)
+    monkeypatch.setattr("pipeline.enrichissement.geocodage.est_source_validee", lambda _: True)
     adresse = "1 RUE FICTIVE 69001 LYON"
     calls: list[httpx.Request] = []
 
@@ -106,7 +107,7 @@ def test_un_resultat_non_adresse_retombe_au_niveau_commune(
     repo: Depot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Vérifie le comportement attendu par le scénario."""
-    monkeypatch.setattr(geocodage, "est_source_validee", lambda _: True)
+    monkeypatch.setattr("pipeline.enrichissement.geocodage.est_source_validee", lambda _: True)
     requetes: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -151,7 +152,7 @@ def test_un_resultat_non_adresse_retombe_au_niveau_commune(
 
 def test_fallback_departemental_et_national(repo: Depot, monkeypatch: pytest.MonkeyPatch) -> None:
     """Vérifie le comportement attendu par le test fallback departemental et national."""
-    monkeypatch.setattr(geocodage, "est_source_validee", lambda _: False)
+    monkeypatch.setattr("pipeline.enrichissement.geocodage.est_source_validee", lambda _: False)
     fetcher = ClientHttp(
         agent_utilisateur="test",
         transport=httpx.MockTransport(
@@ -167,7 +168,7 @@ def test_fallback_departemental_et_national(repo: Depot, monkeypatch: pytest.Mon
     assert departement.department_code == "75"
     assert departement.latitude is None and departement.longitude is None
     assert national is not None and national.precision == "L4"
-    assert (national.latitude, national.longitude) == geocodage.CENTROIDE_METROPOLITAIN
+    assert (national.latitude, national.longitude) == CENTROIDE_METROPOLITAIN
 
 
 @pytest.mark.parametrize(
@@ -191,4 +192,4 @@ def test_coordonnees_hors_wgs84_ou_invalides_sont_rejetees(coordinates: list[flo
             }
         ]
     }
-    assert geocodage.analyser_localisation(data, "69123") is None
+    assert analyser_localisation(data, "69123") is None

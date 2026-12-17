@@ -127,13 +127,7 @@ class GestionExclusions:
         Returns:
             Ensemble des empreintes HMAC actuellement opposables à l'export.
         """
-        maintenant = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        lignes = self._repo.conn.execute(
-            "SELECT empreinte_cible FROM exclusions_droit_reponse "
-            "WHERE statut = 'ACTIF' AND (date_expiration IS NULL OR date_expiration > ?)",
-            (maintenant,),
-        ).fetchall()
-        return {str(ligne[0]) for ligne in lignes}
+        return self._repo.empreintes_exclusions_actives()
 
 
 def _formater_date(valeur: datetime | None) -> str | None:

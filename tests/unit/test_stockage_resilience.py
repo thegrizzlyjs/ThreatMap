@@ -75,6 +75,11 @@ def test_migration_engine_guards_and_sql_rollback(tmp_path: Path) -> None:
         conn_ok.close()
 
 
+def _echouer(message: str) -> None:
+    """Lève une erreur simulée pour vérifier le rollback des savepoints."""
+    raise RuntimeError(message)
+
+
 def test_depot_nested_savepoints_cache_ttl_and_lock_retry_errors(depot_isole: Depot) -> None:
     """Vérifie savepoints imbriqués, expiration TTL cache et validation d'arguments."""
     with depot_isole.transaction():
@@ -82,7 +87,7 @@ def test_depot_nested_savepoints_cache_ttl_and_lock_retry_errors(depot_isole: De
         with pytest.raises(RuntimeError, match="rollback interne"):
             with depot_isole.transaction():
                 depot_isole.inserer_element_brut(source="s", external_id="inner", payload="{}")
-                raise RuntimeError("rollback interne")
+                _echouer("rollback interne")
         with depot_isole.transaction():
             depot_isole.inserer_element_brut(source="s", external_id="inner-ok", payload="{}")
 

@@ -12,27 +12,12 @@ import sys
 
 # Fonction de construction des avis de sécurité
 from pipeline.avis import construire_avis
-from pipeline.collecteurs.anssi_enisa import CollecteurCertEu, CollecteurEuvd
-
-# Classe de base abstraite pour les collecteurs
-from pipeline.collecteurs.base import Collecteur
-
-# Collecteur pour le flux CERT-FR
-from pipeline.collecteurs.cert_fr import CollecteurCertFr
-
-# Collecteur pour le flux CISA KEV
-from pipeline.collecteurs.cisa_kev import CollecteurCisaKev
 
 # Client HTTP robuste avec gestion du cache et des retries
 from pipeline.collecteurs.http import ClientHttp
 
 # Résultat des exécutions concurrentes
 from pipeline.collecteurs.lanceur import ResultatExecution
-from pipeline.collecteurs.misp_feed import CollecteurMispCertFr, CollecteurMispCircl
-from pipeline.collecteurs.nvd_cve import CollecteurNvdCve
-
-# Collecteur pour l'API Ransomware.live
-from pipeline.collecteurs.ransomware_live import CollecteurRansomwareLive
 
 # Modèle de configuration par variables d'environnement
 from pipeline.configuration import Parametres
@@ -54,67 +39,18 @@ from pipeline.exportation import ecrire_exports, ecrire_schemas, valider_exports
 
 # Fonction de consolidation des incidents depuis les données brutes
 from pipeline.incidents import construire_incidents
-from pipeline.lanceur import executer_collecteurs
+from pipeline.lanceur import construire_collecteurs, executer_collecteurs, ouvrir_depot
 from pipeline.observabilite.logger import configurer_journalisation
 from pipeline.observabilite.metrics import METRIQUES, servir_metrics
-from pipeline.securite import SecuriteDonnees
 from pipeline.sources import est_source_validee
 
 # Accès à la base de données et gestionnaire de migrations
-from pipeline.stockage import Depot, connecter, migrer
+from pipeline.stockage import connecter, migrer
 
 # Fonction de mise à jour du catalogue de vulnérabilités
 from pipeline.vulnerabilites import construire_vulnerabilites
 
 logger = logging.getLogger(__name__)
-
-
-def construire_collecteurs(parametres: Parametres) -> list[Collecteur]:
-    """Construit la liste de tous les collecteurs configurés.
-
-    Args:
-        parametres: Configuration globale injectée dans chaque collecteur.
-
-    Returns:
-        Liste ordonnée des collecteurs prêts à être filtrés et exécutés.
-    """
-    # Instancie et retourne les collecteurs disponibles
-    return [
-        # Collecteur des revendications de rançongiciels
-        CollecteurRansomwareLive(parametres),
-        # Collecteur des vulnérabilités CISA KEV
-        CollecteurCisaKev(parametres),
-        # Collecteur des avis et alertes du CERT-FR
-        CollecteurCertFr(parametres),
-        # Connecteurs additionnels, conservés inactifs jusqu'à validation des sources
-        CollecteurNvdCve(parametres),
-        CollecteurMispCircl(parametres),
-        CollecteurMispCertFr(parametres),
-        CollecteurEuvd(parametres),
-        CollecteurCertEu(parametres),
-    ]
-
-
-def ouvrir_depot(parametres: Parametres) -> Depot:
-    """Ouvre la base SQLite, applique les migrations et retourne le dépôt.
-
-    Args:
-        parametres: Paramètres fournissant le chemin de base et la clé HMAC.
-
-    Returns:
-        Instance de dépôt initialisée sur la base migrée.
-    """
-    # Ouvre ou initialise la connexion SQLite
-    conn = connecter(parametres.chemin_bd)
-    # Exécute les migrations de schéma manquantes
-    migrer(conn)
-    # Retourne l'instance du repository
-    securite = (
-        SecuriteDonnees(parametres.cle_hmac.encode("utf-8"))
-        if parametres.cle_hmac is not None
-        else None
-    )
-    return Depot(conn, securite)
 
 
 def principal(argv: list[str] | None = None) -> int:
@@ -290,3 +226,5 @@ def principal(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     # Exécute principal et quitte avec le code de retour approprié
     sys.exit(principal())
+
+__all__ = ["construire_collecteurs", "ouvrir_depot", "principal"]

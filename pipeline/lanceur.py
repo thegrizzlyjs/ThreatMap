@@ -11,15 +11,63 @@ import sys
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 
+from pipeline.collecteurs.anssi_enisa import CollecteurCertEu, CollecteurEuvd
 from pipeline.collecteurs.base import Collecteur
+from pipeline.collecteurs.cert_fr import CollecteurCertFr
+from pipeline.collecteurs.cisa_kev import CollecteurCisaKev
 from pipeline.collecteurs.lanceur import ResultatExecution, executer_collecteur
+from pipeline.collecteurs.misp_feed import CollecteurMispCertFr, CollecteurMispCircl
+from pipeline.collecteurs.nvd_cve import CollecteurNvdCve
+from pipeline.collecteurs.ransomware_live import CollecteurRansomwareLive
+from pipeline.configuration import Parametres
 from pipeline.observabilite.logger import configurer_journalisation
 from pipeline.observabilite.metrics import METRIQUES, servir_metrics
-from pipeline.stockage import Depot
+from pipeline.securite import SecuriteDonnees
+from pipeline.stockage import Depot, connecter, migrer
 from pipeline.stockage import ouvrir_depot as ouvrir_depot_sqlite
 
 ExecuteurCollecteur = Callable[[Collecteur, Depot], Awaitable[ResultatExecution]]
 logger = logging.getLogger(__name__)
+
+
+def construire_collecteurs(parametres: Parametres) -> list[Collecteur]:
+    """Construit la liste de tous les collecteurs configurés.
+
+    Args:
+        parametres: Configuration globale injectée dans chaque collecteur.
+
+    Returns:
+        Liste ordonnée des collecteurs prêts à être filtrés et exécutés.
+    """
+    return [
+        CollecteurRansomwareLive(parametres),
+        CollecteurCisaKev(parametres),
+        CollecteurCertFr(parametres),
+        CollecteurNvdCve(parametres),
+        CollecteurMispCircl(parametres),
+        CollecteurMispCertFr(parametres),
+        CollecteurEuvd(parametres),
+        CollecteurCertEu(parametres),
+    ]
+
+
+def ouvrir_depot(parametres: Parametres) -> Depot:
+    """Ouvre la base SQLite, applique les migrations et retourne le dépôt.
+
+    Args:
+        parametres: Paramètres fournissant le chemin de base et la clé HMAC.
+
+    Returns:
+        Instance de dépôt initialisée sur la base migrée.
+    """
+    conn = connecter(parametres.chemin_bd)
+    migrer(conn)
+    securite = (
+        SecuriteDonnees(parametres.cle_hmac.encode("utf-8"))
+        if parametres.cle_hmac is not None
+        else None
+    )
+    return Depot(conn, securite)
 
 
 async def executer_collecteurs(
@@ -104,8 +152,6 @@ def principal(argv: list[str] | None = None) -> int:
             encoding="utf-8",
         )
         return 0
-
-    from pipeline.__main__ import construire_collecteurs, ouvrir_depot
 
     depot = ouvrir_depot(parametres)
     sources_voulues = {source.lower() for source in args.sources}

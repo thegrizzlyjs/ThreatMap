@@ -96,6 +96,7 @@ def _entetes_manifest(client: ClientHttpAsync, url: str) -> dict[str, str]:
                 date_modification - timedelta(days=1), usegmt=True
             )
         except (TypeError, ValueError, OverflowError):
+            # Ignore une date Last-Modified invalide pour relancer un téléchargement complet.
             pass
     return headers
 
