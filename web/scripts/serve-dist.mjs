@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(SCRIPTS_DIR, '../dist');
 const PORT = Number.parseInt(process.env['PORT'] ?? '4322', 10);
-const HOST = process.env['HOST'] ?? '127.0.0.1';
+const HOST = process.env['HOST'] ?? (process.env['DYNO'] ? '0.0.0.0' : '127.0.0.1');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
