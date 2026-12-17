@@ -31,6 +31,21 @@ LEGAL_FORMS_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Extracteur TLD strictement hors ligne basé sur l'instantané PSL embarqué (aucun appel réseau)
+_TLD_EXTRACTOR = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
+
+
+def extraire_tld(text: str) -> tldextract.ExtractResult:
+    """Extrait les composantes TLD hors ligne depuis l'instantané PSL embarqué.
+
+    Args:
+        text: Nom de domaine ou URL à analyser.
+
+    Returns:
+        Résultat structuré ``ExtractResult`` sans accès réseau ni cache disque.
+    """
+    return _TLD_EXTRACTOR(text)
+
 
 def resolve_homoglyphs(text: str) -> str:
     """Substitue les homoglyphes cyrilliques par leurs équivalents latins.
@@ -87,7 +102,7 @@ def normalize_entity(name: str | None) -> str:
         r"(?:[a-z0-9-]+\.)+[a-z]{2,63}(?:/.*)?", text.strip(), re.IGNORECASE
     )
     if is_domain:
-        extracted = tldextract.extract(text)
+        extracted = extraire_tld(text)
         if extracted.domain:
             text = extracted.domain
 
@@ -139,7 +154,7 @@ def libelle_domaine(domain: str | None) -> str | None:
     """
     if not domain:
         return None
-    extracted = tldextract.extract(domain)
+    extracted = extraire_tld(domain)
     label = extracted.domain
     if not label:
         return None

@@ -4,8 +4,6 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-import tldextract
-
 from pipeline.enrichissement.entreprises import (
     NAF_ACTIVE_VERSION,
     SECTEURS_CRITIQUES,
@@ -18,7 +16,7 @@ from pipeline.enrichissement.geocodage import (
     LocalisationCommune,
     normaliser_code_departement,
 )
-from pipeline.enrichissement.normalisation import libelle_domaine, normaliser_nom
+from pipeline.enrichissement.normalisation import extraire_tld, libelle_domaine, normaliser_nom
 
 DEFAULT_THRESHOLD: float = 0.8
 DEFAULT_FUZZY_THRESHOLD: float = 0.85
@@ -455,7 +453,7 @@ def _domaine_enregistre(domain: str | None) -> str | None:
         return None
     parsed = urlsplit(domain if "://" in domain else f"//{domain}")
     host = parsed.hostname or domain.split("/")[0].split(":")[0]
-    extracted = tldextract.extract(host)
+    extracted = extraire_tld(host)
     if not extracted.domain or not extracted.suffix:
         return None
     return f"{extracted.domain}.{extracted.suffix}".casefold()
@@ -467,7 +465,7 @@ def _tld_fr(domain: str | None) -> bool:
         return False
     parsed = urlsplit(domain if "://" in domain else f"//{domain}")
     host = parsed.hostname or domain.split("/")[0].split(":")[0]
-    suffix = tldextract.extract(host).suffix
+    suffix = extraire_tld(host).suffix
     return bool(suffix and suffix.casefold().split(".")[-1] == "fr")
 
 
