@@ -1,0 +1,168 @@
+---
+import '@styles/tokens.css';
+import '@styles/global.css';
+import ThemeToggleButton from '@components/ThemeToggleButton.astro';
+import { formatUtcShort } from '@lib/pipeline-data';
+
+export type SocRoute = 'carte' | 'evenements' | 'incidents' | 'sources' | 'methodologie' | 'a-propos' | 'mentions-legales' | 'droit-de-reponse';
+
+export interface Props {
+  title: string;
+  description?: string;
+  activeRoute: SocRoute;
+  layoutMode?: 'console' | 'document';
+  interactiveTheme?: boolean;
+  generatedAt?: string;
+  disclaimer?: string;
+  isDemo?: boolean;
+}
+
+const {
+  title,
+  description = "ThreatMap France cartographie les incidents cyber publics et leur statut de vérification sans compte ni traceur.",
+  activeRoute,
+  layoutMode = 'console',
+  interactiveTheme = false,
+  generatedAt,
+  disclaimer = "Une revendication publiée par un groupe criminel n'est pas une preuve d'attaque. Sauf statut « Confirmé », l'incident n'est pas établi.",
+  isDemo = false,
+} = Astro.props;
+
+const syncLabel = generatedAt ? formatUtcShort(generatedAt) : 'STATIC SSG';
+const bodyClass =
+  layoutMode === 'document' ? 'soc-shell soc-shell--document' : 'soc-shell';
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+  </head>
+  <body class={bodyClass}>
+    {
+      !interactiveTheme && (
+        <input
+          type="checkbox"
+          id="soc-theme-checkbox"
+          class="sr-only"
+          aria-label="Basculer entre le thème sombre et le thème clair"
+        />
+      )
+    }
+
+    <a class="skip-link" href="#soc-viewport">Aller au contenu principal</a>
+
+    <header class="soc-header" role="banner">
+      <div class="soc-brand">
+        <a class="soc-brand-link" href="/">
+          <span class="soc-logo-glyph" aria-hidden="true">◈</span>
+          <span>THREATMAP<span class="soc-tld">.FR</span><span class="sr-only"> — Accueil</span></span>
+        </a>
+        <span class="soc-env-tag">SOC READ-ONLY</span>
+      </div>
+
+      <nav class="soc-nav" aria-label="Navigation principale">
+        <a
+          class:list={['soc-nav-item', { active: activeRoute === 'carte' }]}
+          href="/"
+          aria-current={activeRoute === 'carte' ? 'page' : undefined}
+        >
+          Carte SOC
+        </a>
+        <a
+          class:list={['soc-nav-item', { active: activeRoute === 'evenements' }]}
+          href="/evenements/"
+          aria-current={activeRoute === 'evenements' ? 'page' : undefined}
+        >
+          Événements
+        </a>
+        <a
+          class:list={['soc-nav-item', { active: activeRoute === 'sources' }]}
+          href="/sources/"
+          aria-current={activeRoute === 'sources' ? 'page' : undefined}
+        >
+          Sources
+        </a>
+        <a
+          class:list={['soc-nav-item', { active: activeRoute === 'methodologie' }]}
+          href="/methodologie/"
+          aria-current={activeRoute === 'methodologie' ? 'page' : undefined}
+        >
+          Méthodologie
+        </a>
+        <a
+          class:list={['soc-nav-item', { active: activeRoute === 'a-propos' }]}
+          href="/a-propos/"
+          aria-current={activeRoute === 'a-propos' ? 'page' : undefined}
+        >
+          À propos
+        </a>
+      </nav>
+
+      <div class="soc-system-status">
+        <span class="status-indicator" aria-hidden="true"></span>
+        <span class="status-label">SYS_STATUS: <strong>NOMINAL</strong></span>
+        <time class="status-timestamp" datetime={generatedAt ?? undefined}>
+          SYNC: {syncLabel}
+        </time>
+        {
+          interactiveTheme ? (
+            <ThemeToggleButton />
+          ) : (
+            <label
+              for="soc-theme-checkbox"
+              class="soc-theme-toggle"
+              title="Basculer le thème clair / sombre"
+            >
+              <span aria-hidden="true">◐</span>
+              <span>Contraste</span>
+            </label>
+          )
+        }
+      </div>
+    </header>
+
+    <main id="soc-viewport" class="soc-viewport">
+      <div class="soc-banners">
+        <p class="soc-banner soc-banner--ethical" role="note">
+          <strong>Revendiqué n'est pas confirmé.</strong> {disclaimer}
+        </p>
+        {
+          isDemo && (
+            <p class="soc-banner soc-banner--demo" role="alert">
+              Jeu de données de démonstration fictif — ne pas publier comme donnée réelle.
+            </p>
+          )
+        }
+      </div>
+      <slot />
+    </main>
+
+    <footer class="soc-footer" role="contentinfo">
+      <p class="soc-footer-sources">
+        Sources : <a href="https://www.ransomware.live/">Ransomware.live</a> ·{' '}
+        <a href="https://www.cert.ssi.gouv.fr/">CERT-FR (ANSSI)</a> ·{' '}
+        <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV</a> · DINUM ·
+        IGN · Etalab (ODbL)
+      </p>
+      <nav aria-label="Informations et droits">
+        <ul class="soc-footer-links">
+          <li><a href="/sources/">Sources</a></li>
+          <li><a href="/methodologie/">Méthodologie</a></li>
+          <li><a href="/a-propos/">À propos</a></li>
+          <li><a href="/mentions-legales/">Mentions légales</a></li>
+          <li><a href="/droit-de-reponse/">Droit de réponse et retrait</a></li>
+          <li><a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a></li>
+        </ul>
+      </nav>
+      <p class="soc-footer-compliance">
+        Astro Islands · Zéro compte · Zéro cookie · RGPD/ePrivacy · Données publiques uniquement
+      </p>
+    </footer>
+  </body>
+</html>

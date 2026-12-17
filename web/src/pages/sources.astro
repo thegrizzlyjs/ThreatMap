@@ -1,0 +1,185 @@
+---
+import { getEntry } from 'astro:content';
+import SocLayout from '@layouts/SocLayout.astro';
+import { isSafeHttpUrl } from '@lib/incidents';
+import { isDemoDataset } from '@lib/pipeline-data';
+import { loadGovernedSources } from '@lib/sources';
+
+const statsEntry = await getEntry('stats', 'current');
+const feedEntry = await getEntry('feed', 'current');
+const { sources, references } = loadGovernedSources();
+
+const validatedSources = sources.filter((src) => src.status === 'validated');
+const pendingSources = sources.filter((src) => src.status !== 'validated');
+const collectorStatus = statsEntry?.data.sources ?? [];
+---
+
+<SocLayout
+  title="Sources & Gouvernance OSINT — ThreatMap France"
+  description="Registre auditable des sources publiques validées, licences, attributions et statut d'évaluation."
+  activeRoute="sources"
+  layoutMode="document"
+  interactiveTheme={false}
+  generatedAt={statsEntry?.data.generated_at}
+  disclaimer={feedEntry?.data.disclaimer}
+  isDemo={isDemoDataset()}
+>
+  <article class="soc-page-container" aria-labelledby="sources-page-heading">
+    <h1 id="sources-page-heading">Sources &amp; Gouvernance OSINT</h1>
+    <p>
+      Le pipeline Python n&apos;active un collecteur que si sa source est explicitement marquée{' '}
+      <code>validated</code> dans <code>SOURCES.md</code> après vérification juridique de sa
+      licence et de ses conditions de réutilisation.
+    </p>
+
+    <h2>Sources validées et actives ({validatedSources.length})</h2>
+    <div class="soc-table-wrap">
+      <table class="soc-table">
+        <thead>
+          <tr>
+            <th scope="col">Source</th>
+            <th scope="col">Type</th>
+            <th scope="col">Licence / CGU</th>
+            <th scope="col">Réutilisation</th>
+            <th scope="col">Attribution</th>
+            <th scope="col">Statut</th>
+            <th scope="col">Vérifié le</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            validatedSources.map((src) => (
+              <tr>
+                <td>
+                  {isSafeHttpUrl(src.url) ? (
+                    <a href={src.url} rel="noopener noreferrer">
+                      <strong>{src.name}</strong>
+                    </a>
+                  ) : (
+                    <strong>{src.name}</strong>
+                  )}
+                </td>
+                <td>{src.type}</td>
+                <td>{src.license}</td>
+                <td>{src.reuseAllowed}</td>
+                <td>{src.attribution}</td>
+                <td>
+                  <span class="soc-badge soc-badge--nominal">{src.status}</span>
+                </td>
+                <td>
+                  <time datetime={src.checkDate}>{src.checkDate}</time>
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Sources en cours de vérification ({pendingSources.length})</h2>
+    <p>
+      Ces connecteurs restent strictement inactifs par défaut jusqu&apos;à validation documentée des
+      conditions d&apos;accès et de redistribution.
+    </p>
+    <div class="soc-table-wrap">
+      <table class="soc-table">
+        <thead>
+          <tr>
+            <th scope="col">Source</th>
+            <th scope="col">Type</th>
+            <th scope="col">Conditions à vérifier</th>
+            <th scope="col">Statut</th>
+            <th scope="col">Date de revue</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            pendingSources.map((src) => (
+              <tr>
+                <td>
+                  {isSafeHttpUrl(src.url) ? (
+                    <a href={src.url} rel="noopener noreferrer">
+                      {src.name}
+                    </a>
+                  ) : (
+                    src.name
+                  )}
+                </td>
+                <td>{src.type}</td>
+                <td>{src.license}</td>
+                <td>
+                  <span class="soc-badge soc-badge--claimed">{src.status}</span>
+                </td>
+                <td>
+                  <time datetime={src.checkDate}>{src.checkDate}</time>
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Données géographiques de référence</h2>
+    <div class="soc-table-wrap">
+      <table class="soc-table">
+        <thead>
+          <tr>
+            <th scope="col">Jeu de données</th>
+            <th scope="col">Licence</th>
+            <th scope="col">Attribution requise</th>
+            <th scope="col">Vérifié le</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            references.map((ref) => (
+              <tr>
+                <td>
+                  {isSafeHttpUrl(ref.url) ? (
+                    <a href={ref.url} rel="noopener noreferrer">
+                      {ref.name}
+                    </a>
+                  ) : (
+                    ref.name
+                  )}
+                </td>
+                <td>{ref.license}</td>
+                <td>{ref.attribution}</td>
+                <td>{ref.checkDate}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+
+    {
+      collectorStatus.length > 0 && (
+        <section>
+          <h2>État des collecteurs dans le dernier export</h2>
+          <div class="soc-table-wrap">
+            <table class="soc-table">
+              <thead>
+                <tr>
+                  <th scope="col">Collecteur</th>
+                  <th scope="col">Dernier succès</th>
+                  <th scope="col">Statut</th>
+                </tr>
+              </thead>
+              <tbody>
+                {collectorStatus.map((item) => (
+                  <tr>
+                    <td>{item.source}</td>
+                    <td>{item.last_success ?? 'N/A'}</td>
+                    <td>{item.last_status ?? 'N/A'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )
+    }
+  </article>
+</SocLayout>

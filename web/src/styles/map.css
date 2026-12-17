@@ -1,0 +1,299 @@
+/* ==========================================================================
+   ThreatMap France — Îlot Cartographique Interactif (MapLibre GL + DROM HUD)
+   ========================================================================== */
+
+.soc-map-island {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 360px;
+  background: var(--soc-bg-base);
+}
+
+.soc-map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.65rem;
+  padding: 0.45rem 0.7rem;
+  border-bottom: 1px solid var(--soc-border-subtle);
+  background: var(--soc-bg-surface);
+}
+
+.soc-territory-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.soc-territory-label {
+  margin-right: 0.2rem;
+  font-family: var(--soc-font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--soc-text-muted);
+}
+
+.soc-territory-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--soc-border-accent);
+  border-radius: var(--soc-radius-sm);
+  background: var(--soc-bg-elevated);
+  color: var(--soc-text-primary);
+  font-family: var(--soc-font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.soc-territory-btn:hover {
+  border-color: var(--soc-accent-cyan);
+  color: var(--soc-accent-cyan);
+}
+
+.soc-territory-btn[aria-pressed="true"] {
+  border-color: var(--soc-accent-cyan);
+  background: var(--soc-accent-cyan);
+  color: var(--soc-bg-base);
+}
+
+.soc-map-status-note {
+  font-family: var(--soc-font-mono);
+  font-size: 0.72rem;
+  color: var(--soc-text-muted);
+}
+
+.soc-map-canvas-wrap {
+  position: relative;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--soc-bg-base);
+}
+
+.soc-map-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 280px;
+}
+
+.soc-map-hud {
+  position: absolute;
+  left: 0.65rem;
+  bottom: 0.65rem;
+  z-index: 4;
+  max-width: min(360px, calc(100% - 1.3rem));
+  padding: 0.38rem 0.65rem;
+  border: 1px solid var(--soc-border-accent);
+  border-radius: var(--soc-radius-sm);
+  background: var(--soc-surface-glass);
+  color: var(--soc-text-primary);
+  font-family: var(--soc-font-mono);
+  font-size: 0.74rem;
+  pointer-events: none;
+}
+
+.soc-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.9rem;
+  padding: 0.42rem 0.75rem;
+  border-top: 1px solid var(--soc-border-subtle);
+  background: var(--soc-bg-surface);
+  font-size: 0.74rem;
+  color: var(--soc-text-secondary);
+}
+
+.soc-legend-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+
+.soc-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-family: var(--soc-font-mono);
+  font-size: 0.72rem;
+}
+
+.soc-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--soc-bg-base);
+  display: inline-block;
+}
+
+.soc-legend-dot--claimed {
+  background: var(--soc-status-claimed);
+}
+
+.soc-legend-dot--corroborated {
+  background: var(--soc-status-corroborated);
+}
+
+.soc-legend-dot--confirmed {
+  background: var(--soc-status-confirmed);
+}
+
+.soc-legend-dot--denied {
+  background: var(--soc-status-denied);
+}
+
+.soc-map-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  text-align: center;
+  background: var(--soc-bg-surface);
+  color: var(--soc-text-secondary);
+  z-index: 5;
+}
+
+/* Surcharge accessible des contrôles & popups MapLibre GL */
+.soc-map-canvas .maplibregl-ctrl-group {
+  background: var(--soc-bg-surface);
+  border: 1px solid var(--soc-border-accent);
+  box-shadow: var(--soc-shadow-panel);
+}
+
+.soc-map-canvas .maplibregl-ctrl-group button {
+  background-color: var(--soc-bg-surface);
+  color: var(--soc-text-primary);
+}
+
+.soc-map-canvas .maplibregl-ctrl-group button + button {
+  border-top-color: var(--soc-border-subtle);
+}
+
+:root:not(.theme-light) .soc-map-canvas .maplibregl-ctrl-icon {
+  filter: invert(0.92);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not(.theme-dark) .soc-map-canvas .maplibregl-ctrl-icon {
+    filter: none;
+  }
+}
+
+.soc-map-canvas .maplibregl-popup-content {
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--soc-border-accent);
+  border-radius: var(--soc-radius-md);
+  background: var(--soc-bg-surface);
+  color: var(--soc-text-primary);
+  box-shadow: var(--soc-shadow-panel);
+  font-family: var(--soc-font-sans);
+  min-width: 245px;
+  max-width: 310px;
+}
+
+.soc-map-canvas .maplibregl-popup-tip {
+  border-top-color: var(--soc-bg-surface);
+  border-bottom-color: var(--soc-bg-surface);
+}
+
+.soc-map-canvas .maplibregl-popup-close-button {
+  color: var(--soc-text-secondary);
+  font-size: 1.15rem;
+  padding: 0.15rem 0.45rem;
+}
+
+.soc-map-canvas .maplibregl-popup-close-button:hover {
+  color: var(--soc-accent-cyan);
+  background: transparent;
+}
+
+.soc-popup-card {
+  display: grid;
+  gap: 0.32rem;
+}
+
+.soc-popup-badge {
+  justify-self: start;
+  padding: 0.12rem 0.42rem;
+  border: 1px solid currentColor;
+  border-radius: var(--soc-radius-sm);
+  background: var(--soc-bg-elevated);
+  font-family: var(--soc-font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.soc-popup-badge--confirmed {
+  color: var(--soc-status-confirmed);
+}
+
+.soc-popup-badge--corroborated {
+  color: var(--soc-status-corroborated);
+}
+
+.soc-popup-badge--claimed {
+  color: var(--soc-status-claimed);
+}
+
+.soc-popup-badge--denied {
+  color: var(--soc-status-denied);
+}
+
+.soc-popup-label {
+  margin: 0.1rem 0 0;
+  font-family: var(--soc-font-mono);
+  font-size: 0.7rem;
+  color: var(--soc-text-muted);
+}
+
+.soc-popup-org {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--soc-text-primary);
+}
+
+.soc-popup-claim {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--soc-text-secondary);
+}
+
+.soc-popup-meta {
+  margin: 0;
+  font-family: var(--soc-font-mono);
+  font-size: 0.74rem;
+  color: var(--soc-text-muted);
+}
+
+.soc-popup-link {
+  margin-top: 0.2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-family: var(--soc-font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--soc-accent-cyan);
+  text-decoration: none;
+}
+
+.soc-popup-link:hover {
+  text-decoration: underline;
+}

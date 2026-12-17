@@ -24,7 +24,7 @@ jobs:
           python-version: "3.11"
 
       - name: Configuration de uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f32e951 # v10.4.2
         with:
           enable-cache: true
 
@@ -41,4 +41,55 @@ jobs:
         run: uv run mypy --strict .
 
       - name: Exécution des tests et contrôle de couverture (Pytest)
-        run: uv run pytest --cov=pipeline --cov=app --cov-fail-under=85 --cov-report=term-missing --cov-report=xml tests/
+        run: uv run pytest --cov=pipeline --cov-fail-under=85 --cov-report=term-missing --cov-report=xml tests/
+
+  validation-frontend-astro:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Extraction des sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configuration de Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Configuration de uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f32e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Génération des exports de démonstration
+        run: |
+          uv sync --all-groups --locked
+          uv run python -m pipeline.lanceur --demo
+
+      - name: Configuration de Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "web/package-lock.json"
+
+      - name: Installation des dépendances Astro
+        run: npm --prefix web ci
+
+      - name: Vérification Astro et TypeScript
+        run: npm --prefix web run check
+
+      - name: Exécution des tests unitaires frontend
+        run: npm --prefix web run test
+
+      - name: Compilation statique Astro
+        run: npm --prefix web run build
+
+      - name: Audit CSP, taille du store et étanchéité éthique
+        run: npm --prefix web run audit
+
+      - name: Installation navigateur Playwright
+        run: npx --prefix web playwright install --with-deps chromium
+
+      - name: Tests d'intégration Playwright & Accessibilité Axe-core
+        run: npm --prefix web run test:e2e

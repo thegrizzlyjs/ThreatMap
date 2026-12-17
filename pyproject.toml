@@ -45,7 +45,7 @@ strict = true
 warn_unused_configs = true
 
 [tool.coverage.run]
-source = ["pipeline", "app"]
+source = ["pipeline"]
 
 [tool.coverage.report]
 fail_under = 85

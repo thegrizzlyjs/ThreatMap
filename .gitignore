@@ -29,8 +29,10 @@ data/cache/
 .DS_Store
 Thumbs.db
 
-# Exports statiques générés (publiés par la CI, jamais commités)
+# Exports statiques générés & artefacts Astro (jamais commités)
 web/data/
-/web/index.html
-/web/evenements.html
-/web/incidents/
+web/node_modules/
+web/dist/
+web/.astro/
+web/test-results/
+web/playwright-report/

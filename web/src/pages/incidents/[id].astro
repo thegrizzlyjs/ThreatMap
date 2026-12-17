@@ -1,0 +1,240 @@
+---
+import { getCollection, getEntry } from 'astro:content';
+import SocLayout from '@layouts/SocLayout.astro';
+import { getIncidentSlug, isSafeHttpUrl } from '@lib/incidents';
+import { isDemoDataset } from '@lib/pipeline-data';
+import {
+  type DepartmentSummary,
+  formatClaimAttribution,
+  getVerificationMeta,
+  type IncidentFeature,
+} from '@lib/schemas';
+
+export interface Props {
+  feature: IncidentFeature;
+  slug: string;
+  generatedAt: string;
+  disclaimer: string;
+  isDemo: boolean;
+  departmentName: string | null;
+  departmentSummary: DepartmentSummary | null;
+}
+
+export async function getStaticPaths() {
+  const statsEntry = await getEntry('stats', 'current');
+  const feedEntry = await getEntry('feed', 'current');
+  const incidentEntries = await getCollection('incidents');
+  const departmentEntries = await getCollection('departments');
+
+  if (!statsEntry || !feedEntry) {
+    throw new Error('Collections stats ou feed introuvables pour getStaticPaths.');
+  }
+
+  const stats = statsEntry.data;
+  const feed = feedEntry.data;
+  const isDemo = isDemoDataset();
+
+  const deptNames = new Map<string, string>(
+    departmentEntries.map((entry) => [entry.data.properties.code, entry.data.properties.nom]),
+  );
+
+  const seenSlugs = new Set<string>();
+  return incidentEntries.map((entry) => {
+    const feature = entry.data;
+    const slug = getIncidentSlug(feature.properties.id);
+    if (seenSlugs.has(slug)) {
+      throw new Error(`Collision de slug détectée pour l'incident ${feature.properties.id} (${slug})`);
+    }
+    seenSlugs.add(slug);
+
+    const deptCode = feature.properties.department;
+    const departmentName = deptCode ? (deptNames.get(deptCode) ?? null) : null;
+    const departmentSummary = deptCode ? (stats.departments_summary[deptCode] ?? null) : null;
+
+    return {
+      params: { id: slug },
+      props: {
+        feature,
+        slug,
+        generatedAt: stats.generated_at,
+        disclaimer: feed.disclaimer,
+        isDemo,
+        departmentName,
+        departmentSummary,
+      },
+    };
+  });
+}
+
+const {
+  feature,
+  slug,
+  generatedAt,
+  disclaimer,
+  isDemo,
+  departmentName,
+  departmentSummary,
+} = Astro.props;
+
+const props = feature.properties;
+const verification = getVerificationMeta(props.status);
+const attribution = formatClaimAttribution(props);
+const coordinates = feature.geometry?.coordinates ?? null;
+---
+
+<SocLayout
+  title={`${props.organization} — Fiche Incident | ThreatMap France`}
+  description={`Rapport public d'investigation sur le signalement concernant ${props.organization} (${attribution}).`}
+  activeRoute="incidents"
+  layoutMode="document"
+  interactiveTheme={false}
+  generatedAt={generatedAt}
+  disclaimer={disclaimer}
+  isDemo={isDemo}
+>
+  <article class="soc-report" aria-labelledby="report-heading">
+    <nav class="soc-breadcrumb" aria-label="Fil d'Ariane">
+      <a href="/">Carte SOC</a>
+      <span aria-hidden="true">/</span>
+      <a href="/evenements/">Événements</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Incident {props.id}</span>
+    </nav>
+
+    <header class="soc-report-header">
+      <div>
+        <p class="soc-report-id">
+          FICHE D&apos;INVESTIGATION · ID <code>{props.id}</code> · PREMIÈRE MENTION{' '}
+          <time datetime={props.first_claim_date}>{props.first_claim_date}</time>
+        </p>
+        <h1 id="report-heading">{props.organization}</h1>
+        <p class="soc-report-claim">{attribution}</p>
+      </div>
+      <div>
+        <span
+          class={`soc-badge soc-badge--${verification.cssModifier}`}
+          title={verification.institutionalBadge}
+        >
+          {verification.label}
+        </span>
+        <p class="soc-incident-meta">{verification.institutionalBadge}</p>
+      </div>
+    </header>
+
+    <p class="soc-print-hint" role="note">
+      <strong>Export PDF souverain :</strong> cette fiche est pré-rendue sans JavaScript et intègre
+      une mise en page dédiée <code>@media print</code> (Ctrl+P / Cmd+P → Enregistrer au format
+      PDF).
+    </p>
+
+    <section class="soc-fact-grid" aria-label="Métadonnées publiques de l'entité">
+      <div class="soc-fact-card">
+        <p class="soc-fact-label">Organisation (personne morale)</p>
+        <p class="soc-fact-value">{props.organization}</p>
+      </div>
+
+      <div class="soc-fact-card">
+        <p class="soc-fact-label">Type de menace déclaré</p>
+        <p class="soc-fact-value">{props.threat_type}</p>
+      </div>
+
+      <div class="soc-fact-card">
+        <p class="soc-fact-label">Secteur / Section NAF</p>
+        <p class="soc-fact-value">
+          {props.sector ?? 'Non renseigné'}
+          {props.naf_section ? ` (Section ${props.naf_section})` : ''}
+        </p>
+      </div>
+
+      <div class="soc-fact-card">
+        <p class="soc-fact-label">SIREN (registre public)</p>
+        <p class="soc-fact-value">{props.siren ?? 'Non rattaché'}</p>
+      </div>
+
+      <div class="soc-fact-card">
+        <p class="soc-fact-label">Territoire (département)</p>
+        <p class="soc-fact-value">
+          {props.department
+            ? `${props.department}${departmentName ? ` — ${departmentName}` : ''}`
+            : 'Non rattaché'}
+        </p>
+      </div>
+
+      <div class="soc-fact-card">
+        <p class="soc-fact-label">Localisation (centroïde communal)</p>
+        <p class="soc-fact-value">
+          {props.commune ?? 'Non géolocalisée'}
+          {props.location_precision ? ` · Précision ${props.location_precision}` : ''}
+          {coordinates ? ` (${coordinates[1].toFixed(3)}, ${coordinates[0].toFixed(3)})` : ''}
+        </p>
+      </div>
+    </section>
+
+    {
+      departmentSummary && (
+        <section class="soc-report-section" aria-labelledby="tension-heading">
+          <h2 id="tension-heading">Contexte territorial (indice Bloc 3)</h2>
+          <p>
+            Indicateur départemental agrégé : statut <strong>{departmentSummary.status}</strong>,
+            indice <code>{departmentSummary.index.toFixed(4)}</code>, incidents actifs sur 7 jours
+            : <strong>{departmentSummary.active_incidents_count}</strong>, tendance :{' '}
+            <code>{departmentSummary.trend_percentage.toFixed(1)} %</code>. Cet agrégat statistique
+            mesure une densité de signalements publics et non une gravité individuelle.
+          </p>
+        </section>
+      )
+    }
+
+    <section class="soc-report-section" aria-labelledby="sources-heading">
+      <h2 id="sources-heading">Sources publiques référencées</h2>
+      <p>
+        Aucune capture d&apos;écran, aucun lien <code>.onion</code> et aucun fichier issu de fuite
+        ne sont conservés ou exposés par ThreatMap France.
+      </p>
+      <div class="soc-table-wrap">
+        <table class="soc-table">
+          <thead>
+            <tr>
+              <th scope="col">Source</th>
+              <th scope="col">Type</th>
+              <th scope="col">Date de publication</th>
+              <th scope="col">Lien de référence</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              props.sources.map((src) => (
+                <tr>
+                  <td>{src.name}</td>
+                  <td>{src.type}</td>
+                  <td>
+                    <time datetime={src.published_at}>{src.published_at}</time>
+                  </td>
+                  <td>
+                    {isSafeHttpUrl(src.url) ? (
+                      <a href={src.url} rel="noopener noreferrer">
+                        {src.url}
+                      </a>
+                    ) : (
+                      <span>URL non publiable</span>
+                    )}
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <aside class="soc-right-of-reply-box" aria-labelledby="reply-heading">
+      <h2 id="reply-heading">Droit de réponse, rectification et retrait</h2>
+      <p>
+        Vous représentez cette organisation et souhaitez signaler une erreur de rattachement,
+        apporter un démenti public ou demander un retrait ? Consultez la{' '}
+        <a href="/droit-de-reponse/">procédure dédiée</a> en mentionnant la référence{' '}
+        <code>incidents/{slug}/</code>.
+      </p>
+    </aside>
+  </article>
+</SocLayout>

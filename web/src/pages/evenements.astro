@@ -1,0 +1,349 @@
+---
+import { getCollection, getEntry } from 'astro:content';
+import SocLayout from '@layouts/SocLayout.astro';
+import { buildUnifiedEvents } from '@lib/incidents';
+import { isDemoDataset } from '@lib/pipeline-data';
+import { getVerificationMeta, type VerificationStatus } from '@lib/schemas';
+import { computeIncidentSeverity } from '@lib/soc-filters';
+
+const statsEntry = await getEntry('stats', 'current');
+const feedEntry = await getEntry('feed', 'current');
+const incidentEntries = await getCollection('incidents');
+
+if (!statsEntry || !feedEntry) {
+  throw new Error('Collections stats ou feed introuvables lors du build Astro.');
+}
+
+const stats = statsEntry.data;
+const feed = feedEntry.data;
+const isDemo = isDemoDataset();
+
+const events = buildUnifiedEvents(
+  incidentEntries.map((entry) => entry.data),
+  feed,
+);
+
+const departmentCodes = Array.from(
+  new Set(
+    events
+      .map((ev) => ev.department)
+      .filter((dept): dept is string => typeof dept === 'string' && dept.length > 0),
+  ),
+).sort((a, b) => a.localeCompare(b));
+
+const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed', 'denied'];
+---
+
+<SocLayout
+  title="Événements en direct — ThreatMap France"
+  description="Flux chronologique tabulaire des revendications cyber, avis CERT-FR et vulnérabilités CISA KEV."
+  activeRoute="evenements"
+  layoutMode="document"
+  interactiveTheme={true}
+  generatedAt={stats.generated_at}
+  disclaimer={feed.disclaimer}
+  isDemo={isDemo}
+>
+  <section
+    class="soc-page-container"
+    aria-labelledby="events-heading"
+    data-generated-at={stats.generated_at}
+  >
+    <h1 id="events-heading">Événements en direct &amp; Journal chronologique</h1>
+    <p>
+      Flux chronologique unifié des signalements publics, avis institutionnels (CERT-FR) et
+      vulnérabilités activement exploitées (CISA KEV). Les filtres opèrent instantanément côté
+      client et se synchronisent dans l&apos;URL sans cookie ni session.
+    </p>
+
+    <form
+      id="soc-events-filters"
+      class="soc-events-toolbar"
+      aria-label="Filtrer les événements"
+    >
+      <div class="soc-filter-field">
+        <label for="events-q">Recherche</label>
+        <input
+          id="events-q"
+          name="q"
+          type="search"
+          class="soc-input"
+          placeholder="Organisation, CVE, groupe, commune..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="soc-filter-field">
+        <label for="events-kind">Type d&apos;événement</label>
+        <select id="events-kind" name="kind" class="soc-select">
+          <option value="all">Tous les types</option>
+          <option value="incident">Incidents revendiqués</option>
+          <option value="advisory">Avis de sécurité</option>
+          <option value="vulnerability">Vulnérabilités KEV</option>
+        </select>
+      </div>
+
+      <div class="soc-filter-field">
+        <label for="events-status">Statut de vérification</label>
+        <select id="events-status" name="statut" class="soc-select">
+          <option value="all">Tous les statuts</option>
+          {
+            statusOrder.map((status) => (
+              <option value={status}>{getVerificationMeta(status).label}</option>
+            ))
+          }
+        </select>
+      </div>
+
+      <div class="soc-filter-field">
+        <label for="events-dept">Département</label>
+        <select id="events-dept" name="dept" class="soc-select">
+          <option value="all">Tous les départements</option>
+          {departmentCodes.map((code) => <option value={code}>Département {code}</option>)}
+        </select>
+      </div>
+
+      <div class="soc-filter-actions">
+        <button type="button" id="events-reset" class="soc-btn soc-btn--ghost">
+          Réinitialiser
+        </button>
+      </div>
+    </form>
+
+    <p id="events-counter" class="soc-events-status" aria-live="polite">
+      {events.length} / {events.length} événements affichés
+    </p>
+
+    <div class="soc-table-wrap">
+      <table class="soc-table">
+        <caption>
+          Registre chronologique public — toute allégation porte explicitement la mention « claimed
+          by »
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Type</th>
+            <th scope="col">Organisation / Titre</th>
+            <th scope="col">Attribution &amp; Source</th>
+            <th scope="col">Vérification</th>
+            <th scope="col">Territoire / NAF</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody id="events-tbody">
+          {
+            events.map((ev) => {
+              const deptSummary = ev.department
+                ? stats.departments_summary[ev.department]
+                : undefined;
+              const severity = ev.status
+                ? computeIncidentSeverity(ev.status, deptSummary?.status)
+                : 'critique';
+              const searchBlob = [
+                ev.title,
+                ev.attribution,
+                ev.sourceName,
+                ev.department ?? '',
+                ev.commune ?? '',
+                ev.nafSection ?? '',
+                ev.group ?? '',
+                ...ev.cves,
+              ]
+                .join(' ')
+                .toLowerCase();
+
+              return (
+                <tr
+                  data-event-row
+                  data-date={ev.date}
+                  data-kind={ev.kind}
+                  data-status={ev.status ?? ''}
+                  data-dept={ev.department ?? ''}
+                  data-sector={ev.nafSection ?? ''}
+                  data-group={ev.group ?? ''}
+                  data-severity={severity}
+                  data-search={searchBlob}
+                >
+                  <td>
+                    <time datetime={ev.date}>{ev.date}</time>
+                  </td>
+                  <td>
+                    <span class="soc-badge soc-badge--info">{ev.kindLabel}</span>
+                  </td>
+                  <td>
+                    {ev.href ? (
+                      <a href={ev.href}>
+                        <strong>{ev.title}</strong>
+                      </a>
+                    ) : (
+                      <strong>{ev.title}</strong>
+                    )}
+                    {ev.excerpt && <div class="soc-incident-meta">{ev.excerpt}</div>}
+                  </td>
+                  <td>{ev.attribution}</td>
+                  <td>
+                    {ev.statusMeta ? (
+                      <span
+                        class={`soc-badge soc-badge--${ev.statusMeta.cssModifier}`}
+                        title={ev.statusMeta.institutionalBadge}
+                      >
+                        {ev.statusMeta.label}
+                      </span>
+                    ) : (
+                      <span class="soc-badge soc-badge--nominal">Source officielle</span>
+                    )}
+                  </td>
+                  <td>
+                    {ev.department ? `Dép. ${ev.department}` : 'National / N/A'}
+                    {ev.commune ? ` (${ev.commune})` : ''}
+                    {ev.nafSection ? ` · NAF ${ev.nafSection}` : ''}
+                  </td>
+                  <td>
+                    {ev.href ? (
+                      <a href={ev.href}>Fiche rapport</a>
+                    ) : ev.externalUrl ? (
+                      <a href={ev.externalUrl} rel="noopener noreferrer">
+                        Avis source
+                      </a>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                </tr>
+              );
+            })
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <p id="events-empty-state" class="soc-empty-state" hidden>
+      Aucun événement ne correspond aux filtres actifs.
+    </p>
+  </section>
+
+  <script>
+    import { isWithinPeriod, SECTOR_TO_NAF } from '@lib/soc-filters';
+    import type { PeriodWindow } from '@lib/soc-store';
+
+    const container = document.querySelector<HTMLElement>('.soc-page-container');
+    const generatedAt = container?.dataset['generatedAt'] ?? '';
+
+    const qInput = document.getElementById('events-q');
+    const eventsForm = document.getElementById('soc-events-filters');
+    const kindSelect = document.getElementById('events-kind');
+    const statusSelect = document.getElementById('events-status');
+    const deptSelect = document.getElementById('events-dept');
+    const resetBtn = document.getElementById('events-reset');
+    const counterEl = document.getElementById('events-counter');
+    const emptyEl = document.getElementById('events-empty-state');
+
+    const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('[data-event-row]'));
+
+    const setSelectIfValid = (el: HTMLSelectElement | null, value: string | null): void => {
+      if (!el || !value) return;
+      const exists = Array.from(el.options).some((opt) => opt.value === value);
+      if (exists) el.value = value;
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    if (qInput instanceof HTMLInputElement && params.get('q')) {
+      qInput.value = params.get('q') ?? '';
+    }
+    if (kindSelect instanceof HTMLSelectElement) setSelectIfValid(kindSelect, params.get('kind'));
+    if (statusSelect instanceof HTMLSelectElement) {
+      setSelectIfValid(statusSelect, params.get('statut') ?? params.get('status'));
+    }
+    if (deptSelect instanceof HTMLSelectElement) setSelectIfValid(deptSelect, params.get('dept'));
+
+    let extraPeriode = (params.get('periode') ?? params.get('period') ?? 'all') as PeriodWindow;
+    let extraSecteur = params.get('secteur') ?? params.get('sector') ?? 'all';
+    let extraGroupe = params.get('groupe') ?? params.get('group') ?? 'all';
+    let extraSeverite = params.get('severite') ?? 'all';
+
+    const applyEventFilters = (syncUrl: boolean): void => {
+      const q = qInput instanceof HTMLInputElement ? qInput.value.trim().toLowerCase() : '';
+      const kind = kindSelect instanceof HTMLSelectElement ? kindSelect.value : 'all';
+      const status = statusSelect instanceof HTMLSelectElement ? statusSelect.value : 'all';
+      const dept = deptSelect instanceof HTMLSelectElement ? deptSelect.value : 'all';
+
+      let visible = 0;
+      for (const row of rows) {
+        const rowKind = row.dataset['kind'] ?? '';
+        const rowStatus = row.dataset['status'] ?? '';
+        const rowDept = row.dataset['dept'] ?? '';
+        const rowSector = row.dataset['sector'] ?? '';
+        const rowGroup = row.dataset['group'] ?? '';
+        const rowSeverity = row.dataset['severity'] ?? '';
+        const rowDate = row.dataset['date'] ?? '';
+        const rowSearch = row.dataset['search'] ?? '';
+
+        const allowedNaf = SECTOR_TO_NAF[extraSecteur];
+        const sectorMatches =
+          extraSecteur === 'all' ||
+          (allowedNaf ? allowedNaf.includes(rowSector) : rowSector === extraSecteur);
+
+        const matches =
+          (!q || rowSearch.includes(q)) &&
+          (kind === 'all' || rowKind === kind) &&
+          (status === 'all' || rowStatus === status) &&
+          (dept === 'all' || rowDept === dept) &&
+          isWithinPeriod(rowDate, extraPeriode, generatedAt) &&
+          sectorMatches &&
+          (extraGroupe === 'all' || rowGroup === extraGroupe) &&
+          (extraSeverite === 'all' || rowSeverity === extraSeverite);
+
+        row.hidden = !matches;
+        if (matches) visible++;
+      }
+
+      if (counterEl) {
+        counterEl.textContent = `${visible} / ${rows.length} événements affichés`;
+      }
+      if (emptyEl) {
+        emptyEl.hidden = visible > 0;
+      }
+
+      if (syncUrl) {
+        const nextUrl = new URL(window.location.href);
+        const setOrDelete = (key: string, val: string): void => {
+          if (!val || val === 'all') nextUrl.searchParams.delete(key);
+          else nextUrl.searchParams.set(key, val);
+        };
+        for (const legacy of ['status', 'period', 'sector', 'group']) {
+          nextUrl.searchParams.delete(legacy);
+        }
+        setOrDelete('q', q);
+        setOrDelete('kind', kind);
+        setOrDelete('statut', status);
+        setOrDelete('dept', dept);
+        setOrDelete('periode', extraPeriode);
+        setOrDelete('secteur', extraSecteur);
+        setOrDelete('groupe', extraGroupe);
+        setOrDelete('severite', extraSeverite);
+        window.history.replaceState(null, '', nextUrl.toString());
+      }
+    };
+
+    eventsForm?.addEventListener('submit', (event) => event.preventDefault());
+    qInput?.addEventListener('input', () => applyEventFilters(true));
+    kindSelect?.addEventListener('change', () => applyEventFilters(true));
+    statusSelect?.addEventListener('change', () => applyEventFilters(true));
+    deptSelect?.addEventListener('change', () => applyEventFilters(true));
+
+    resetBtn?.addEventListener('click', () => {
+      if (qInput instanceof HTMLInputElement) qInput.value = '';
+      if (kindSelect instanceof HTMLSelectElement) kindSelect.value = 'all';
+      if (statusSelect instanceof HTMLSelectElement) statusSelect.value = 'all';
+      if (deptSelect instanceof HTMLSelectElement) deptSelect.value = 'all';
+      extraPeriode = 'all';
+      extraSecteur = 'all';
+      extraGroupe = 'all';
+      extraSeverite = 'all';
+      applyEventFilters(true);
+    });
+
+    applyEventFilters(false);
+  </script>
+</SocLayout>

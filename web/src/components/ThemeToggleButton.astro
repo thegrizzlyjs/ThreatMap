@@ -1,0 +1,63 @@
+---
+/**
+ * Bouton interactif de bascule thème Dark/Light sans cookie ni localStorage.
+ * L'état explicite est synchronisé dans les paramètres d'URL (?theme=light|dark).
+ */
+---
+
+<button
+  type="button"
+  id="soc-theme-button"
+  class="soc-theme-toggle"
+  aria-pressed="false"
+  aria-label="Basculer entre le thème SOC sombre et clair"
+  title="Basculer le thème (synchronisé via l'URL)"
+>
+  <span aria-hidden="true">◐</span>
+  <span data-theme-label>Thème</span>
+</button>
+
+<script>
+  const button = document.getElementById('soc-theme-button');
+  if (button instanceof HTMLButtonElement) {
+    const root = document.documentElement;
+    const label = button.querySelector('[data-theme-label]');
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: light)');
+
+    const getEffectiveTheme = (): 'light' | 'dark' => {
+      if (root.classList.contains('theme-light')) return 'light';
+      if (root.classList.contains('theme-dark')) return 'dark';
+      return mediaQuery.matches ? 'light' : 'dark';
+    };
+
+    const applyTheme = (theme: 'light' | 'dark', persistToUrl: boolean): void => {
+      root.classList.toggle('theme-light', theme === 'light');
+      root.classList.toggle('theme-dark', theme === 'dark');
+      button.setAttribute('aria-pressed', theme === 'light' ? 'true' : 'false');
+      if (label) {
+        label.textContent = theme === 'light' ? 'Clair' : 'Sombre';
+      }
+      if (persistToUrl) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('theme', theme);
+        window.history.replaceState(null, '', url.toString());
+      }
+    };
+
+    const urlTheme = new URLSearchParams(window.location.search).get('theme');
+    if (urlTheme === 'light' || urlTheme === 'dark') {
+      applyTheme(urlTheme, false);
+    } else {
+      const initial = getEffectiveTheme();
+      button.setAttribute('aria-pressed', initial === 'light' ? 'true' : 'false');
+      if (label) {
+        label.textContent = initial === 'light' ? 'Clair' : 'Sombre';
+      }
+    }
+
+    button.addEventListener('click', () => {
+      const nextTheme = getEffectiveTheme() === 'light' ? 'dark' : 'light';
+      applyTheme(nextTheme, true);
+    });
+  }
+</script>

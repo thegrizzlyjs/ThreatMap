@@ -1,0 +1,95 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { z } from 'zod';
+import {
+  type DepartmentsGeoJson,
+  DepartmentsGeoJsonSchema,
+  type Feed,
+  FeedSchema,
+  type IncidentsCollection,
+  IncidentsCollectionSchema,
+  type Stats,
+  StatsSchema,
+} from './schemas';
+
+const LIB_DIR = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_DATA_DIR = path.resolve(LIB_DIR, '../../data');
+const DEFAULT_GEO_DIR = path.resolve(LIB_DIR, '../../geo');
+
+export function resolveDataDir(overrideDir?: string): string {
+  return overrideDir ?? process.env['THREATMAP_DATA_DIR'] ?? DEFAULT_DATA_DIR;
+}
+
+export function resolveGeoDir(overrideDir?: string): string {
+  return overrideDir ?? process.env['THREATMAP_GEO_DIR'] ?? DEFAULT_GEO_DIR;
+}
+
+function loadAndValidateJson<S extends z.ZodTypeAny>(
+  filePath: string,
+  schema: S,
+  label: string,
+): z.output<S> {
+  let raw: string;
+  try {
+    raw = readFileSync(filePath, 'utf-8');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Impossible de lire ${label} (${filePath}) : ${message}`);
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`JSON invalide dans ${label} (${filePath}) : ${message}`);
+  }
+
+  const result = schema.safeParse(parsed);
+  if (!result.success) {
+    throw new Error(`Contrat de données invalide pour ${label} : ${result.error.message}`);
+  }
+  return result.data;
+}
+
+export function loadIncidentsCollection(dataDir?: string): IncidentsCollection {
+  const dir = resolveDataDir(dataDir);
+  return loadAndValidateJson(
+    path.join(dir, 'incidents.geojson'),
+    IncidentsCollectionSchema,
+    'incidents.geojson',
+  );
+}
+
+export function loadStats(dataDir?: string): Stats {
+  const dir = resolveDataDir(dataDir);
+  return loadAndValidateJson(path.join(dir, 'stats.json'), StatsSchema, 'stats.json');
+}
+
+export function loadFeed(dataDir?: string): Feed {
+  const dir = resolveDataDir(dataDir);
+  return loadAndValidateJson(path.join(dir, 'feed.json'), FeedSchema, 'feed.json');
+}
+
+export function loadDepartmentsGeoJson(geoDir?: string): DepartmentsGeoJson {
+  const dir = resolveGeoDir(geoDir);
+  return loadAndValidateJson(
+    path.join(dir, 'departements.geojson'),
+    DepartmentsGeoJsonSchema,
+    'departements.geojson',
+  );
+}
+
+export function isDemoDataset(dataDir?: string): boolean {
+  const dir = resolveDataDir(dataDir);
+  return existsSync(path.join(dir, 'DEMO'));
+}
+
+export function formatUtcShort(isoDate: string): string {
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return 'N/A';
+  }
+  return parsed.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+}

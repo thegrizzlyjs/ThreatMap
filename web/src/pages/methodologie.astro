@@ -1,0 +1,75 @@
+---
+import SocLayout from '@layouts/SocLayout.astro';
+---
+
+<SocLayout
+  title="Méthodologie et limites — ThreatMap France"
+  activeRoute="methodologie"
+  layoutMode="document"
+  interactiveTheme={false}
+>
+  <article class="soc-prose">
+    <h1>Méthodologie et limites</h1>
+
+    <h2>Chaîne de traitement souveraine</h2>
+    <ol>
+      <li>
+        <strong>Collecte contrôlée :</strong> agrégation périodique des seules sources marquées
+        <code>validated</code> dans <a href="/sources/">SOURCES.md</a>, avec archivage SHA-256 des
+        réponses brutes.
+      </li>
+      <li>
+        <strong>Normalisation et filtrage RGPD :</strong> conservation stricte des métadonnées
+        publiques de personnes morales (organisation, groupe, date, secteur NAF, commune, liens
+        publics). Captures d&apos;écran, liens <code>.onion</code>, rançons et données personnelles
+        sont écartés.
+      </li>
+      <li>
+        <strong>Déduplication :</strong> rapprochement des revendications visant la même entité
+        sur une fenêtre de 30 jours.
+      </li>
+      <li>
+        <strong>Rattachement et géocodage :</strong> réconciliation via l&apos;API Recherche
+        d&apos;entreprises (DINUM) et positionnement au centre de la commune via la Géoplateforme
+        IGN (jamais à une adresse exacte).
+      </li>
+      <li>
+        <strong>Validation double contrat :</strong> validation côté Python par Pydantic v2 et
+        schémas JSON (<code>schemas/</code>), puis revalidation stricte par Zod et Astro Content
+        Collections au build statique.
+      </li>
+    </ol>
+
+    <h2>Architecture Astro en îlots (Islands Architecture)</h2>
+    <p>
+      Les pages éditoriales et documentaires livrent <strong>0 KB de JavaScript</strong>. Les futurs
+      composants cartographiques et de filtrage utilisent une hydratation ciblée
+      (<code>client:visible</code>) et sérialisent l&apos;état uniquement via{' '}
+      <code>URLSearchParams</code>, sans cookie ni stockage personnel.
+    </p>
+
+    <h2>Limites méthodologiques</h2>
+    <ul>
+      <li>
+        Les groupes d&apos;extorsion peuvent exagérer, se tromper ou recycler d&apos;anciennes
+        fuites : une mention <code>claimed by</code> n&apos;est jamais présentée comme un fait
+        établi.
+      </li>
+      <li>
+        De nombreux incidents ne sont jamais revendiqués publiquement : la carte reflète uniquement
+        les signaux publics observés, pas un recensement exhaustif.
+      </li>
+      <li>
+        Le rattachement géographique correspond au siège social déclaré, pas nécessairement au site
+        technique affecté.
+      </li>
+    </ul>
+
+    <h2>Attributions</h2>
+    <p>
+      Ransomware.live · CERT-FR (ANSSI, Licence Ouverte 2.0) · CISA KEV (CC0 1.0) · DINUM Recherche
+      d&apos;entreprises · IGN Géoplateforme · Contours Etalab (© contributeurs OpenStreetMap,
+      ODbL).
+    </p>
+  </article>
+</SocLayout>

@@ -1,0 +1,64 @@
+---
+import SocLayout from '@layouts/SocLayout.astro';
+---
+
+<SocLayout
+  title="Droit de réponse et retrait — ThreatMap France"
+  activeRoute="droit-de-reponse"
+  layoutMode="document"
+  interactiveTheme={false}
+>
+  <article class="soc-prose">
+    <p class="soc-draft-notice" role="note">
+      <strong>Brouillon à valider.</strong> Ce texte doit être relu juridiquement avant toute mise
+      en ligne publique. Les mentions « À COMPLÉTER » sont à renseigner par le mainteneur.
+    </p>
+
+    <h1>Droit de réponse, rectification et retrait</h1>
+    <p>
+      Votre organisation figure dans le jeu de données et vous souhaitez apporter une précision,
+      signaler une erreur de rattachement ou demander un retrait ? Chaque demande est traitée et
+      auditée.
+    </p>
+
+    <h2>Comment faire une demande</h2>
+    <ol>
+      <li>
+        Écrivez à <strong>À COMPLÉTER (adresse de contact dédiée)</strong>. N&apos;utilisez pas les
+        tickets publics GitHub si votre demande contient des informations sensibles.
+      </li>
+      <li>
+        Indiquez l&apos;identifiant de l&apos;incident concerné, votre qualité (représentant de
+        l&apos;organisation, presse, autre) et l&apos;objet de la demande : rectification, ajout
+        d&apos;une source officielle (communiqué, démenti) ou retrait.
+      </li>
+      <li>
+        Joignez si possible un lien public appuyant votre demande (communiqué officiel, avis
+        CERT-FR).
+      </li>
+    </ol>
+
+    <h2>Délais et traitement</h2>
+    <ul>
+      <li>Accusé de réception : sous 72 heures ouvrées (objectif, À VALIDER).</li>
+      <li>
+        Une erreur de rattachement est corrigée dès vérification : l&apos;incident est détaché de
+        l&apos;organisation et dé-géolocalisé.
+      </li>
+      <li>
+        Un démenti public fait passer l&apos;incident au statut « Démenti publiquement », avec
+        référence vers le démenti.
+      </li>
+      <li>
+        Une demande de retrait validée inscrit l&apos;entité dans la table des exclusions
+        persistantes du pipeline Python afin qu&apos;elle ne soit jamais réexportée.
+      </li>
+    </ul>
+
+    <h2>Droit de réponse (LCEN, article 6-IV)</h2>
+    <p>
+      Toute personne nommée ou désignée dispose d&apos;un droit de réponse, à exercer dans les trois
+      mois suivant la mise à disposition de l&apos;information (À VALIDER juridiquement).
+    </p>
+  </article>
+</SocLayout>

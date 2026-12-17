@@ -1,0 +1,241 @@
+/* ==========================================================================
+   ThreatMap France — Design Tokens SOC & Conformité WCAG 2.1 AA
+   Palette Dark haute densité (#05070B / #0B0F17 / #111827) + bascule .theme-light
+   Tous les couples texte/métrique sur surface garantissent un ratio >= 4.5:1.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces SOC Dark */
+  --soc-bg-base: #05070B;
+  --soc-bg-surface: #0B0F17;
+  --soc-bg-elevated: #111827;
+  --soc-surface-glass: rgb(11 15 23 / 94%);
+  --soc-border-subtle: #1E293B;
+  --soc-border-accent: #334155;
+
+  /* Textes SOC Dark (>= 7:1 sur #111827) */
+  --soc-text-primary: #F8FAFC;
+  --soc-text-secondary: #CBD5E1;
+  --soc-text-muted: #94A3B8;
+
+  /* Accents & Sémantique Menaces / Statuts (>= 4.5:1 sur #111827) */
+  --soc-accent-cyan: #22D3EE;
+  --soc-threat-critical: #F87171;
+  --soc-threat-high: #FB923C;
+  --soc-threat-medium: #FACC15;
+  --soc-threat-info: #60A5FA;
+  --soc-threat-neutral: #94A3B8;
+
+  --soc-status-claimed: #FB923C;
+  --soc-status-corroborated: #C084FC;
+  --soc-status-confirmed: #F87171;
+  --soc-status-denied: #CBD5E1;
+  --soc-status-nominal: #34D399;
+
+  /* Bandeaux & Accessibilité */
+  --soc-focus-ring: #FDE047;
+  --soc-warning-bg: #2E1D05;
+  --soc-warning-text: #FDE68A;
+  --soc-demo-bg: #7F1D1D;
+  --soc-demo-text: #FFFFFF;
+
+  /* Typographie & Dimensions Grille 100dvh */
+  --soc-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --soc-font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --soc-header-height: 52px;
+  --soc-footer-height: 64px;
+
+  --soc-radius-sm: 4px;
+  --soc-radius-md: 8px;
+  --soc-radius-lg: 10px;
+  --soc-shadow-panel: 0 12px 32px rgb(0 0 0 / 45%);
+}
+
+/* Fallback 0 KB JS sous OS sombre : case à cocher active le mode clair */
+:root:has(#soc-theme-checkbox:checked) {
+  color-scheme: light;
+
+  --soc-bg-base: #F8FAFC;
+  --soc-bg-surface: #FFFFFF;
+  --soc-bg-elevated: #F1F5F9;
+  --soc-surface-glass: rgb(255 255 255 / 96%);
+  --soc-border-subtle: #CBD5E1;
+  --soc-border-accent: #94A3B8;
+
+  --soc-text-primary: #0F172A;
+  --soc-text-secondary: #334155;
+  --soc-text-muted: #475569;
+
+  --soc-accent-cyan: #0E7490;
+  --soc-threat-critical: #B91C1C;
+  --soc-threat-high: #9A3412;
+  --soc-threat-medium: #854D0E;
+  --soc-threat-info: #1D4ED8;
+  --soc-threat-neutral: #475569;
+
+  --soc-status-claimed: #9A3412;
+  --soc-status-corroborated: #6B21A8;
+  --soc-status-confirmed: #B91C1C;
+  --soc-status-denied: #475569;
+  --soc-status-nominal: #065F46;
+
+  --soc-focus-ring: #7C2D12;
+  --soc-warning-bg: #FEF3C7;
+  --soc-warning-text: #78350F;
+  --soc-demo-bg: #991B1B;
+  --soc-demo-text: #FFFFFF;
+
+  --soc-shadow-panel: 0 12px 32px rgb(15 23 42 / 10%);
+}
+
+/* Respect automatique du thème système clair (avec inversion 0 KB JS si cochée) */
+@media (prefers-color-scheme: light) {
+  :root:not(:has(#soc-theme-checkbox:checked)) {
+    color-scheme: light;
+
+    --soc-bg-base: #F8FAFC;
+    --soc-bg-surface: #FFFFFF;
+    --soc-bg-elevated: #F1F5F9;
+    --soc-surface-glass: rgb(255 255 255 / 96%);
+    --soc-border-subtle: #CBD5E1;
+    --soc-border-accent: #94A3B8;
+
+    --soc-text-primary: #0F172A;
+    --soc-text-secondary: #334155;
+    --soc-text-muted: #475569;
+
+    --soc-accent-cyan: #0E7490;
+    --soc-threat-critical: #B91C1C;
+    --soc-threat-high: #9A3412;
+    --soc-threat-medium: #854D0E;
+    --soc-threat-info: #1D4ED8;
+    --soc-threat-neutral: #475569;
+
+    --soc-status-claimed: #9A3412;
+    --soc-status-corroborated: #6B21A8;
+    --soc-status-confirmed: #B91C1C;
+    --soc-status-denied: #475569;
+    --soc-status-nominal: #065F46;
+
+    --soc-focus-ring: #7C2D12;
+    --soc-warning-bg: #FEF3C7;
+    --soc-warning-text: #78350F;
+    --soc-demo-bg: #991B1B;
+    --soc-demo-text: #FFFFFF;
+
+    --soc-shadow-panel: 0 12px 32px rgb(15 23 42 / 10%);
+  }
+
+  :root:has(#soc-theme-checkbox:checked) {
+    color-scheme: dark;
+
+    --soc-bg-base: #05070B;
+    --soc-bg-surface: #0B0F17;
+    --soc-bg-elevated: #111827;
+    --soc-surface-glass: rgb(11 15 23 / 94%);
+    --soc-border-subtle: #1E293B;
+    --soc-border-accent: #334155;
+
+    --soc-text-primary: #F8FAFC;
+    --soc-text-secondary: #CBD5E1;
+    --soc-text-muted: #94A3B8;
+
+    --soc-accent-cyan: #22D3EE;
+    --soc-threat-critical: #F87171;
+    --soc-threat-high: #FB923C;
+    --soc-threat-medium: #FACC15;
+    --soc-threat-info: #60A5FA;
+    --soc-threat-neutral: #94A3B8;
+
+    --soc-status-claimed: #FB923C;
+    --soc-status-corroborated: #C084FC;
+    --soc-status-confirmed: #F87171;
+    --soc-status-denied: #CBD5E1;
+    --soc-status-nominal: #34D399;
+
+    --soc-focus-ring: #FDE047;
+    --soc-warning-bg: #2E1D05;
+    --soc-warning-text: #FDE68A;
+    --soc-demo-bg: #7F1D1D;
+    --soc-demo-text: #FFFFFF;
+
+    --soc-shadow-panel: 0 12px 32px rgb(0 0 0 / 45%);
+  }
+}
+
+/* Bascule explicite en mode clair (.theme-light) — prime sur prefers-color-scheme */
+:root.theme-light {
+  color-scheme: light;
+
+  --soc-bg-base: #F8FAFC;
+  --soc-bg-surface: #FFFFFF;
+  --soc-bg-elevated: #F1F5F9;
+  --soc-surface-glass: rgb(255 255 255 / 96%);
+  --soc-border-subtle: #CBD5E1;
+  --soc-border-accent: #94A3B8;
+
+  --soc-text-primary: #0F172A;
+  --soc-text-secondary: #334155;
+  --soc-text-muted: #475569;
+
+  --soc-accent-cyan: #0E7490;
+  --soc-threat-critical: #B91C1C;
+  --soc-threat-high: #9A3412;
+  --soc-threat-medium: #854D0E;
+  --soc-threat-info: #1D4ED8;
+  --soc-threat-neutral: #475569;
+
+  --soc-status-claimed: #9A3412;
+  --soc-status-corroborated: #6B21A8;
+  --soc-status-confirmed: #B91C1C;
+  --soc-status-denied: #475569;
+  --soc-status-nominal: #065F46;
+
+  --soc-focus-ring: #7C2D12;
+  --soc-warning-bg: #FEF3C7;
+  --soc-warning-text: #78350F;
+  --soc-demo-bg: #991B1B;
+  --soc-demo-text: #FFFFFF;
+
+  --soc-shadow-panel: 0 12px 32px rgb(15 23 42 / 10%);
+}
+
+/* Forçage explicite en mode sombre (.theme-dark) — prime sur prefers-color-scheme */
+:root.theme-dark {
+  color-scheme: dark;
+
+  --soc-bg-base: #05070B;
+  --soc-bg-surface: #0B0F17;
+  --soc-bg-elevated: #111827;
+  --soc-surface-glass: rgb(11 15 23 / 94%);
+  --soc-border-subtle: #1E293B;
+  --soc-border-accent: #334155;
+
+  --soc-text-primary: #F8FAFC;
+  --soc-text-secondary: #CBD5E1;
+  --soc-text-muted: #94A3B8;
+
+  --soc-accent-cyan: #22D3EE;
+  --soc-threat-critical: #F87171;
+  --soc-threat-high: #FB923C;
+  --soc-threat-medium: #FACC15;
+  --soc-threat-info: #60A5FA;
+  --soc-threat-neutral: #94A3B8;
+
+  --soc-status-claimed: #FB923C;
+  --soc-status-corroborated: #C084FC;
+  --soc-status-confirmed: #F87171;
+  --soc-status-denied: #CBD5E1;
+  --soc-status-nominal: #34D399;
+
+  --soc-focus-ring: #FDE047;
+  --soc-warning-bg: #2E1D05;
+  --soc-warning-text: #FDE68A;
+  --soc-demo-bg: #7F1D1D;
+  --soc-demo-text: #FFFFFF;
+
+  --soc-shadow-panel: 0 12px 32px rgb(0 0 0 / 45%);
+}

@@ -1,0 +1,461 @@
+---
+import { getCollection, getEntry } from 'astro:content';
+import InteractiveMap from '@components/InteractiveMap';
+import VectorHudBar from '@components/VectorHudBar';
+import SocLayout from '@layouts/SocLayout.astro';
+import { getIncidentHref } from '@lib/incidents';
+import { isDemoDataset } from '@lib/pipeline-data';
+import { formatClaimAttribution, getVerificationMeta, type VerificationStatus } from '@lib/schemas';
+import { computeIncidentSeverity } from '@lib/soc-filters';
+import { loadGovernedSources } from '@lib/sources';
+import {
+  buildCompactVectorIncidents,
+  buildStaticVectorContext,
+  computeVectorSummaries,
+} from '@lib/vectors';
+
+const statsEntry = await getEntry('stats', 'current');
+const feedEntry = await getEntry('feed', 'current');
+const incidentEntries = await getCollection('incidents');
+const departmentEntries = await getCollection('departments');
+
+if (!statsEntry || !feedEntry) {
+  throw new Error('Collections stats ou feed introuvables lors du build Astro.');
+}
+
+const stats = statsEntry.data;
+const feed = feedEntry.data;
+const isDemo = isDemoDataset();
+const { sources } = loadGovernedSources();
+
+const deptNameByCode = new Map<string, string>(
+  departmentEntries.map((entry) => [entry.data.properties.code, entry.data.properties.nom]),
+);
+
+const sortedIncidents = [...incidentEntries]
+  .map((entry) => entry.data)
+  .sort((a, b) => b.properties.first_claim_date.localeCompare(a.properties.first_claim_date));
+
+const departmentCounts = new Map<string, number>();
+const nafSet = new Set<string>();
+const groupSet = new Set<string>();
+
+for (const feature of sortedIncidents) {
+  const props = feature.properties;
+  if (props.department) {
+    departmentCounts.set(props.department, (departmentCounts.get(props.department) ?? 0) + 1);
+  }
+  if (props.naf_section) {
+    nafSet.add(props.naf_section);
+  }
+  if (props.claimed_by) {
+    groupSet.add(props.claimed_by);
+  }
+}
+
+const departmentOptions = [...departmentCounts.entries()]
+  .sort((a, b) => a[0].localeCompare(b[0]))
+  .map(([code, count]) => ({
+    code,
+    nom: deptNameByCode.get(code) ?? `Département ${code}`,
+    count,
+  }));
+
+const nafOptions = [...nafSet].sort((a, b) => a.localeCompare(b));
+const groupOptions = [...groupSet].sort((a, b) => a.localeCompare(b));
+const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed', 'denied'];
+
+const staticVectorContext = buildStaticVectorContext(stats, feed, sources);
+const compactIncidents = buildCompactVectorIncidents(sortedIncidents, stats);
+const initialVectors = computeVectorSummaries(compactIncidents, staticVectorContext);
+---
+
+<SocLayout
+  title="ThreatMap France — Console SOC & Cartographie des Menaces Cyber"
+  activeRoute="carte"
+  layoutMode="console"
+  interactiveTheme={true}
+  generatedAt={stats.generated_at}
+  disclaimer={feed.disclaimer}
+  isDemo={isDemo}
+>
+  <div class="soc-console-grid" data-generated-at={stats.generated_at}>
+    <aside class="soc-panel soc-panel--filters" aria-labelledby="filters-heading">
+      <header class="soc-panel-header">
+        <h2 id="filters-heading" class="soc-panel-title">Filtrage multicritères</h2>
+        <span class="soc-panel-meta">URLSearchParams</span>
+      </header>
+      <div class="soc-panel-body">
+        <details class="soc-filter-drawer" open>
+          <summary>Critères opérationnels</summary>
+          <form id="soc-console-filters" class="soc-filter-form">
+            <div class="soc-filter-field">
+              <label for="filter-periode">Fenêtre temporelle</label>
+              <select id="filter-periode" name="periode" class="soc-select">
+                <option value="all">Tout l&apos;historique</option>
+                <option value="24h">Dernières 24 heures</option>
+                <option value="7d">7 derniers jours</option>
+                <option value="30d">30 derniers jours</option>
+              </select>
+            </div>
+
+            <div class="soc-filter-field">
+              <label for="filter-secteur">Secteur critique / NAF</label>
+              <select id="filter-secteur" name="secteur" class="soc-select">
+                <option value="all">Tous les secteurs</option>
+                <option value="oiv">Secteurs critiques OIV (Q, O, D, E, H, J, K, C)</option>
+                <option value="sante">Santé &amp; Médico-social (Q)</option>
+                <option value="collectivites">Collectivités &amp; Éducation (O, P)</option>
+                <option value="numerique">Numérique &amp; Télécoms (J)</option>
+                <option value="industrie">Industrie &amp; BTP (C, F)</option>
+                <option value="commerce">Commerce &amp; Services (G, M)</option>
+                {nafOptions.map((naf) => <option value={naf}>Code NAF {naf}</option>)}
+              </select>
+            </div>
+
+            <div class="soc-filter-field">
+              <label for="filter-dept">Département</label>
+              <select id="filter-dept" name="dept" class="soc-select">
+                <option value="all">Tous ({departmentOptions.length} actifs)</option>
+                {
+                  departmentOptions.map((dept) => (
+                    <option value={dept.code}>
+                      {dept.code} — {dept.nom} ({dept.count})
+                    </option>
+                  ))
+                }
+              </select>
+            </div>
+
+            <div class="soc-filter-field">
+              <label for="filter-groupe">Groupe d&apos;attaque</label>
+              <select id="filter-groupe" name="groupe" class="soc-select">
+                <option value="all">Tous les groupes</option>
+                {groupOptions.map((group) => <option value={group}>{group}</option>)}
+              </select>
+            </div>
+
+            <div class="soc-filter-field">
+              <label for="filter-severite">Niveau de sévérité</label>
+              <select id="filter-severite" name="severite" class="soc-select">
+                <option value="all">Toutes sévérités</option>
+                <option value="critique">Critique (confirmé / tension critique)</option>
+                <option value="elevee">Élevée (corroboré / en hausse)</option>
+                <option value="moderee">Modérée (revendication isolée)</option>
+                <option value="dementi">Démenti officiel</option>
+              </select>
+            </div>
+
+            <div class="soc-filter-field">
+              <label for="filter-statut">Statut de vérification</label>
+              <select id="filter-statut" name="statut" class="soc-select">
+                <option value="all">Tous les statuts</option>
+                {
+                  statusOrder.map((status) => (
+                    <option value={status}>{getVerificationMeta(status).label}</option>
+                  ))
+                }
+              </select>
+            </div>
+
+            <div class="soc-filter-field">
+              <label for="filter-q">Recherche (organisation, commune, groupe)</label>
+              <input
+                id="filter-q"
+                name="q"
+                type="search"
+                class="soc-input"
+                placeholder="Ex. Lyon, groupe-delta..."
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="soc-filter-actions">
+              <button type="button" id="filter-reset" class="soc-btn soc-btn--ghost">
+                Réinitialiser
+              </button>
+              <button type="button" id="filter-share" class="soc-btn soc-btn--ghost">
+                Partager la vue
+              </button>
+              <a id="filter-events-link" href="/evenements/" class="soc-btn">
+                Vue tabulaire
+              </a>
+            </div>
+            <p id="filter-share-feedback" class="soc-share-status" aria-live="polite" />
+          </form>
+        </details>
+
+        <h3 class="soc-section-heading">Activité revendiquée (30j)</h3>
+        <ul class="soc-metric-list">
+          {
+            stats.top_threat_actors.length > 0 ? (
+              stats.top_threat_actors.slice(0, 4).map((actor) => {
+                const actorLabel = actor.actor.includes('claimed by ')
+                  ? actor.actor
+                  : `claimed by ${actor.actor}`;
+                return (
+                  <li class="soc-metric-row">
+                    <span>{actorLabel}</span>
+                    <data value={actor.attacks_30d}>{actor.attacks_30d}</data>
+                  </li>
+                );
+              })
+            ) : (
+              <li class="soc-metric-row">
+                <span>Aucune activité récente sur 30j</span>
+                <data value="0">0</data>
+              </li>
+            )
+          }
+        </ul>
+      </div>
+    </aside>
+
+    <section class="soc-panel soc-panel--map" aria-labelledby="map-stage-heading">
+      <header class="soc-panel-header">
+        <h1 id="map-stage-heading" class="soc-panel-title">
+          Vue SOC &amp; Cartographie Territoriale — France
+        </h1>
+        <span id="map-dept-counter" class="soc-panel-meta">
+          {departmentEntries.length} contours · {departmentOptions.length} actifs
+        </span>
+      </header>
+      <div class="soc-panel-body">
+        <InteractiveMap
+          client:visible
+          totalDepartments={departmentEntries.length}
+          totalLocated={stats.incidents_located}
+          generatedAt={stats.generated_at}
+        />
+      </div>
+    </section>
+
+    <section class="soc-panel soc-panel--feed" aria-labelledby="feed-heading">
+      <header class="soc-panel-header">
+        <h2 id="feed-heading" class="soc-panel-title">Signalements &amp; Fiches</h2>
+        <span id="feed-visible-count" class="soc-panel-meta">
+          {sortedIncidents.length} / {sortedIncidents.length}
+        </span>
+      </header>
+      <div class="soc-panel-body">
+        <ul id="soc-incident-list" class="soc-incident-list">
+          {
+            sortedIncidents.map((feature) => {
+              const props = feature.properties;
+              const verification = getVerificationMeta(props.status);
+              const attribution = formatClaimAttribution(props);
+              const deptSummary = props.department
+                ? stats.departments_summary[props.department]
+                : undefined;
+              const severity = computeIncidentSeverity(props.status, deptSummary?.status);
+              const searchBlob = [
+                props.organization,
+                props.claimed_by ?? '',
+                props.commune ?? '',
+                props.department ?? '',
+                props.naf_section ?? '',
+                props.id,
+              ]
+                .join(' ')
+                .toLowerCase();
+
+              return (
+                <li
+                  class="soc-incident-item"
+                  data-incident-item
+                  data-date={props.first_claim_date}
+                  data-status={props.status}
+                  data-dept={props.department ?? ''}
+                  data-sector={props.naf_section ?? ''}
+                  data-group={props.claimed_by ?? ''}
+                  data-severity={severity}
+                  data-search={searchBlob}
+                >
+                  <div class="soc-incident-top">
+                    <a class="soc-incident-org" href={getIncidentHref(props.id)}>
+                      {props.organization}
+                    </a>
+                    <span
+                      class={`soc-badge soc-badge--${verification.cssModifier}`}
+                      title={verification.institutionalBadge}
+                    >
+                      {verification.label}
+                    </span>
+                  </div>
+                  <p class="soc-incident-claim">{attribution}</p>
+                  <p class="soc-incident-meta">
+                    {props.first_claim_date}
+                    {props.department ? ` · Dép. ${props.department}` : ''}
+                    {props.commune ? ` (${props.commune})` : ''}
+                    {props.naf_section ? ` · NAF ${props.naf_section}` : ''}
+                  </p>
+                </li>
+              );
+            })
+          }
+        </ul>
+        <p id="feed-empty-state" class="soc-empty-state" hidden>
+          Aucun signalement ne correspond aux critères sélectionnés.
+        </p>
+      </div>
+    </section>
+
+    <section class="soc-metrics-slot" aria-label="Barre basse des vecteurs et HUD">
+      <VectorHudBar
+        client:visible
+        initialVectors={initialVectors}
+        generatedAt={stats.generated_at}
+      />
+    </section>
+  </div>
+
+  <script>
+    import { matchesIncidentFilter } from '@lib/soc-filters';
+    import {
+      $socFilters,
+      hydrateSocFiltersFromUrl,
+      type PeriodWindow,
+      resetSocFilters,
+      type SeverityFilter,
+      type SocFilterState,
+      updateSocFilters,
+    } from '@lib/soc-store';
+
+    const gridEl = document.querySelector<HTMLElement>('.soc-console-grid');
+    const generatedAt = gridEl?.dataset['generatedAt'] ?? '';
+
+    const periodeSelect = document.getElementById('filter-periode');
+    const secteurSelect = document.getElementById('filter-secteur');
+    const deptSelect = document.getElementById('filter-dept');
+    const groupeSelect = document.getElementById('filter-groupe');
+    const severiteSelect = document.getElementById('filter-severite');
+    const statutSelect = document.getElementById('filter-statut');
+    const qInput = document.getElementById('filter-q');
+    const consoleForm = document.getElementById('soc-console-filters');
+    const resetBtn = document.getElementById('filter-reset');
+    const shareBtn = document.getElementById('filter-share');
+    const shareFeedback = document.getElementById('filter-share-feedback');
+    const eventsLink = document.getElementById('filter-events-link');
+    const visibleCountEl = document.getElementById('feed-visible-count');
+    const emptyStateEl = document.getElementById('feed-empty-state');
+
+    const items = Array.from(document.querySelectorAll<HTMLLIElement>('[data-incident-item]'));
+
+    const setSelectIfValid = (el: HTMLSelectElement | null, value: string): void => {
+      if (!el) return;
+      const exists = Array.from(el.options).some((opt) => opt.value === value);
+      el.value = exists ? value : 'all';
+    };
+
+    const syncUiFromFilters = (state: SocFilterState): void => {
+      if (periodeSelect instanceof HTMLSelectElement) setSelectIfValid(periodeSelect, state.periode);
+      if (secteurSelect instanceof HTMLSelectElement) setSelectIfValid(secteurSelect, state.secteur);
+      if (deptSelect instanceof HTMLSelectElement) setSelectIfValid(deptSelect, state.dept);
+      if (groupeSelect instanceof HTMLSelectElement) setSelectIfValid(groupeSelect, state.groupe);
+      if (severiteSelect instanceof HTMLSelectElement) setSelectIfValid(severiteSelect, state.severite);
+      if (statutSelect instanceof HTMLSelectElement) setSelectIfValid(statutSelect, state.statut);
+      if (qInput instanceof HTMLInputElement && qInput.value !== state.q) {
+        qInput.value = state.q;
+      }
+
+      let visibleCount = 0;
+      for (const item of items) {
+        const matches = matchesIncidentFilter(
+          {
+            date: item.dataset['date'] ?? '',
+            status: item.dataset['status'] ?? '',
+            department: item.dataset['dept'] ?? '',
+            nafSection: item.dataset['sector'] ?? '',
+            group: item.dataset['group'] ?? '',
+            severity: item.dataset['severity'] ?? 'moderee',
+            searchBlob: item.dataset['search'] ?? '',
+          },
+          state,
+          generatedAt,
+        );
+        item.hidden = !matches;
+        if (matches) visibleCount++;
+      }
+
+      if (visibleCountEl) {
+        visibleCountEl.textContent = `${visibleCount} / ${items.length}`;
+      }
+      if (emptyStateEl) {
+        emptyStateEl.hidden = visibleCount > 0;
+      }
+
+      if (eventsLink instanceof HTMLAnchorElement) {
+        const themeParam = new URLSearchParams(window.location.search).get('theme');
+        const target = new URL('/evenements/', window.location.origin);
+        if (state.periode !== 'all') target.searchParams.set('periode', state.periode);
+        if (state.secteur !== 'all') target.searchParams.set('secteur', state.secteur);
+        if (state.dept !== 'all') target.searchParams.set('dept', state.dept);
+        if (state.groupe !== 'all') target.searchParams.set('groupe', state.groupe);
+        if (state.severite !== 'all') target.searchParams.set('severite', state.severite);
+        if (state.statut !== 'all') target.searchParams.set('statut', state.statut);
+        if (state.q.trim()) target.searchParams.set('q', state.q.trim());
+        if (themeParam) target.searchParams.set('theme', themeParam);
+        eventsLink.href = `${target.pathname}${target.search}`;
+      }
+    };
+
+    hydrateSocFiltersFromUrl();
+    $socFilters.subscribe(syncUiFromFilters);
+
+    consoleForm?.addEventListener('submit', (event) => event.preventDefault());
+    periodeSelect?.addEventListener('change', () => {
+      if (periodeSelect instanceof HTMLSelectElement) {
+        updateSocFilters({ periode: periodeSelect.value as PeriodWindow });
+      }
+    });
+    secteurSelect?.addEventListener('change', () => {
+      if (secteurSelect instanceof HTMLSelectElement) {
+        updateSocFilters({ secteur: secteurSelect.value });
+      }
+    });
+    deptSelect?.addEventListener('change', () => {
+      if (deptSelect instanceof HTMLSelectElement) {
+        updateSocFilters({ dept: deptSelect.value });
+      }
+    });
+    groupeSelect?.addEventListener('change', () => {
+      if (groupeSelect instanceof HTMLSelectElement) {
+        updateSocFilters({ groupe: groupeSelect.value });
+      }
+    });
+    severiteSelect?.addEventListener('change', () => {
+      if (severiteSelect instanceof HTMLSelectElement) {
+        updateSocFilters({ severite: severiteSelect.value as SeverityFilter });
+      }
+    });
+    statutSelect?.addEventListener('change', () => {
+      if (statutSelect instanceof HTMLSelectElement) {
+        updateSocFilters({ statut: statutSelect.value });
+      }
+    });
+    qInput?.addEventListener('input', () => {
+      if (qInput instanceof HTMLInputElement) {
+        updateSocFilters({ q: qInput.value });
+      }
+    });
+
+    resetBtn?.addEventListener('click', () => {
+      resetSocFilters();
+      if (shareFeedback) shareFeedback.textContent = '';
+    });
+
+    shareBtn?.addEventListener('click', async () => {
+      const shareUrl = window.location.href;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        if (shareFeedback) {
+          shareFeedback.textContent = 'Lien de vue opérationnelle copié (sans cookie).';
+        }
+      } catch {
+        if (shareFeedback) {
+          shareFeedback.textContent = `URL prête à partager : ${shareUrl}`;
+        }
+      }
+    });
+  </script>
+</SocLayout>

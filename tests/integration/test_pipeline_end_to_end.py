@@ -9,9 +9,7 @@ from typing import Any
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
-from app import create_app
 from pipeline import __main__ as cli_principal
 from pipeline import lanceur as cli_lanceur
 from pipeline.avis import construire_avis
@@ -30,7 +28,6 @@ from pipeline.exportation import ecrire_exports, valider_exports
 from pipeline.incidents import construire_incidents
 from pipeline.lanceur import executer_collecteurs
 from pipeline.modeles import Incident, SignalTechnique
-from pipeline.rendu_web import ecrire_site
 from pipeline.stockage import Depot, ouvrir_depot
 from pipeline.vulnerabilites import construire_vulnerabilites
 
@@ -69,7 +66,6 @@ def test_end_to_end_collect_correlate_export_and_serve_without_network(
     chemin_bd = tmp_path / "threatmap.sqlite3"
     dossier_brut = tmp_path / "raw"
     dossier_export = tmp_path / "web" / "data"
-    dossier_site = tmp_path / "web"
 
     parametres = Parametres(
         chemin_bd=str(chemin_bd),
@@ -181,29 +177,26 @@ def test_end_to_end_collect_correlate_export_and_serve_without_network(
         )
         assert synthese.departments_summary["75"].active_incidents_count >= 1
 
-        # Export atomique, validation JSON Schema et rendu HTML statique sans JS.
+        # Export atomique et validation JSON Schema (consommés par Astro).
         ecrire_exports(depot, dossier_export, now=datetime(2026, 10, 17, 12, tzinfo=UTC))
         valider_exports(dossier_export)
-        fichiers_site = ecrire_site(dossier_export, dossier_site)
-        assert any(chemin.name == "index.html" for chemin in fichiers_site)
-        contenu_index = (dossier_site / "index.html").read_text(encoding="utf-8")
-        assert "<script" not in contenu_index.lower()
-        assert "claimed by " in contenu_index
+
+        incidents_export = json.loads(
+            (dossier_export / "incidents.geojson").read_text(encoding="utf-8")
+        )
+        stats_export = json.loads((dossier_export / "stats.json").read_text(encoding="utf-8"))
+        feed_export = json.loads((dossier_export / "feed.json").read_text(encoding="utf-8"))
+
+        assert incidents_export["type"] == "FeatureCollection"
+        assert incidents_export["disclaimer"]
+        assert any(
+            feat["properties"]["organization"] == "Organisation fictive 01"
+            for feat in incidents_export["features"]
+        )
+        assert any("claimed by " in actor["actor"] for actor in stats_export["top_threat_actors"])
+        assert feed_export["disclaimer"] == incidents_export["disclaimer"]
     finally:
         depot.conn.close()
-
-    # Vérifie l'application FastAPI sur les exports générés hors ligne.
-    limites = Path(__file__).resolve().parents[2] / "web" / "geo" / "departements.geojson"
-    app_asgi = create_app(
-        dossier_export,
-        chemin_limites=limites,
-        date_reference=lambda: date(2026, 10, 17),
-    )
-    with TestClient(app_asgi) as client_http:
-        accueil = client_http.get("/")
-        assert accueil.status_code == 200
-        assert "<script" not in accueil.text.lower()
-        assert "Organisation fictive 01" in accueil.text
 
 
 def test_offline_cli_workflow_and_demo_mode(

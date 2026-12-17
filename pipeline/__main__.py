@@ -57,7 +57,6 @@ from pipeline.incidents import construire_incidents
 from pipeline.lanceur import executer_collecteurs
 from pipeline.observabilite.logger import configurer_journalisation
 from pipeline.observabilite.metrics import METRIQUES, servir_metrics
-from pipeline.rendu_web import ecrire_site
 from pipeline.securite import SecuriteDonnees
 from pipeline.sources import est_source_validee
 
@@ -259,12 +258,10 @@ def principal(argv: list[str] | None = None) -> int:
         # Écrit les schémas JSON si demandé
         if args.schemas:
             ecrire_schemas()
-        # Génère tous les fichiers d'exportation statiques
+        # Génère tous les fichiers d'exportation statiques consommés par Astro
         for path in ecrire_exports(ouvrir_depot(parametres), parametres.dossier_export):
             # Affiche chaque fichier produit
             print(f"Écrit : {path}")
-        for path in ecrire_site(parametres.dossier_export):
-            print(f"Site généré : {path}")
         # Termine avec succès
         return 0
 
@@ -272,8 +269,6 @@ def principal(argv: list[str] | None = None) -> int:
     if args.command == "exporter-demonstration":
         # Génère des données de démonstration fictives
         ecrire_demonstration(parametres.dossier_export, args.count)
-        for path in ecrire_site(parametres.dossier_export):
-            print(f"Site de démonstration généré : {path}")
         # Avertit l'utilisateur que ces données ne doivent pas être diffusées
         print(f"Données fictives écrites dans {parametres.dossier_export} (à ne jamais publier)")
         # Termine avec succès

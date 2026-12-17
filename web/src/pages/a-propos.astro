@@ -1,0 +1,82 @@
+---
+import SocLayout from '@layouts/SocLayout.astro';
+---
+
+<SocLayout
+  title="À propos — ThreatMap France"
+  activeRoute="a-propos"
+  layoutMode="document"
+  interactiveTheme={false}
+>
+  <article class="soc-prose">
+    <h1>À propos de ThreatMap France</h1>
+    <p>
+      ThreatMap France est une plateforme open source de visualisation territoriale et sectorielle des
+      <strong>revendications publiques</strong> de cyberattaques et des
+      <strong>avis officiels</strong> de sécurité touchant des personnes morales en France. Elle
+      distingue systématiquement une revendication non vérifiée d&apos;une confirmation
+      institutionnelle.
+    </p>
+
+    <h2>Ce que montre la plateforme</h2>
+    <ul>
+      <li>
+        Les revendications publiques de rançongiciel visant des organisations françaises, relevées
+        depuis des sources OSINT documentées (ex. Ransomware.live).
+      </li>
+      <li>Les alertes et avis de sécurité publiés par le CERT-FR (ANSSI).</li>
+      <li>
+        Les vulnérabilités activement exploitées recensées dans le catalogue CISA KEV.
+      </li>
+    </ul>
+
+    <h2>Ce qu&apos;elle exclut par principe</h2>
+    <ul>
+      <li>
+        <strong>Aucune donnée volée :</strong> ThreatMap ne télécharge, n&apos;indexe et
+        n&apos;héberge jamais le contenu des exfiltrations ou fuites de données.
+      </li>
+      <li>
+        <strong>Aucune donnée personnelle :</strong> seules des personnes morales publiques ou
+        privées sont rattachées, en conformité stricte avec le RGPD.
+      </li>
+      <li>
+        <strong>Zéro compte et zéro traceur :</strong> aucun cookie, aucun script de pistage et
+        aucun profil utilisateur.
+      </li>
+    </ul>
+
+    <h2>Statuts de vérification</h2>
+    <dl>
+      <dt><span class="soc-badge soc-badge--claimed">Revendiqué (non confirmé)</span></dt>
+      <dd>
+        Allégation publiée par un acteur de menace (<code>claimed by</code>). Ce statut ne
+        constitue pas une preuve d&apos;incident avéré.
+      </dd>
+
+      <dt><span class="soc-badge soc-badge--corroborated">Corroboré par sources tierces</span></dt>
+      <dd>
+        Des sources indépendantes (presse spécialisée, communiqués) convergent sans confirmation
+        officielle finale.
+      </dd>
+
+      <dt><span class="soc-badge soc-badge--confirmed">Confirmé publiquement</span></dt>
+      <dd>
+        L&apos;organisation concernée ou une autorité compétente (ANSSI / CERT) a confirmé
+        publiquement l&apos;incident.
+      </dd>
+
+      <dt><span class="soc-badge soc-badge--denied">Démenti publiquement</span></dt>
+      <dd>L&apos;organisation visée a publié un démenti officiel documenté.</dd>
+    </dl>
+
+    <h2>Code source &amp; Navigation</h2>
+    <p>
+      Projet distribué sous licence AGPL-3.0 :{' '}
+      <a href="https://github.com/thegrizzlyjs/ThreatMap">dépôt GitHub ThreatMap</a>. Consultez
+      également le <a href="/evenements/">journal des événements</a>, le{' '}
+      <a href="/sources/">registre des sources</a> et la{' '}
+      <a href="/droit-de-reponse/">procédure de droit de réponse</a>.
+    </p>
+  </article>
+</SocLayout>
