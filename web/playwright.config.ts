@@ -13,6 +13,11 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4322',
     viewport: { width: 1280, height: 800 },
     channel: existsSync(LOCAL_CHROME) ? 'chrome' : undefined,
+    launchOptions: process.env['CI']
+      ? {
+          args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+        }
+      : undefined,
     trace: 'off',
   },
   webServer: {

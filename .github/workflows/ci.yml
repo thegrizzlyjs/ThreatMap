@@ -64,7 +64,7 @@ jobs:
       - name: Génération des exports de démonstration
         run: |
           uv sync --all-groups --locked
-          uv run python -m pipeline.lanceur --demo
+          uv run python -m pipeline exporter-demonstration --count 100
 
       - name: Configuration de Node.js
         uses: actions/setup-node@v4
@@ -89,7 +89,7 @@ jobs:
         run: npm --prefix web run audit
 
       - name: Installation navigateur Playwright
-        run: npx --prefix web playwright install --with-deps chromium
+        run: npm --prefix web exec -- playwright install --with-deps chromium
 
       - name: Tests d'intégration Playwright & Accessibilité Axe-core
         run: npm --prefix web run test:e2e
