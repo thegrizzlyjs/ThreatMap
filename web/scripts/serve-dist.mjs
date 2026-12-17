@@ -17,6 +17,8 @@ const MIME_TYPES = {
   '.geojson': 'application/geo+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -58,14 +60,21 @@ function matchPattern(pattern, pathname) {
 }
 
 function resolveFilePath(pathname) {
-  const safePath = path.normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '');
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  const safePath = path.normalize(decoded).replace(/^(\.\.[/\\])+/, '');
   let candidate = path.join(DIST_DIR, safePath);
   if (existsSync(candidate) && statSync(candidate).isDirectory()) {
     candidate = path.join(candidate, 'index.html');
   } else if (!existsSync(candidate) && existsSync(`${candidate}.html`)) {
     candidate = `${candidate}.html`;
   }
-  if (!candidate.startsWith(DIST_DIR) || !existsSync(candidate) || statSync(candidate).isDirectory()) {
+  const insideDist = candidate === DIST_DIR || candidate.startsWith(`${DIST_DIR}${path.sep}`);
+  if (!insideDist || !existsSync(candidate) || statSync(candidate).isDirectory()) {
     return null;
   }
   return candidate;
@@ -74,7 +83,22 @@ function resolveFilePath(pathname) {
 const headerRules = parseHeadersFile(path.join(DIST_DIR, '_headers'));
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url ?? '/', `http://${HOST}:${PORT}`);
+  const method = (req.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('405 Method Not Allowed');
+    return;
+  }
+
+  let url;
+  try {
+    url = new URL(req.url ?? '/', `http://${HOST}:${PORT}`);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('400 Bad Request');
+    return;
+  }
+
   const filePath = resolveFilePath(url.pathname);
 
   const responseHeaders = {};
@@ -86,15 +110,19 @@ const server = http.createServer((req, res) => {
 
   if (!filePath) {
     res.writeHead(404, { ...responseHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('404 Not Found');
+    res.end(method === 'HEAD' ? undefined : '404 Not Found');
     return;
   }
 
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
   const body = readFileSync(filePath);
-  res.writeHead(200, { ...responseHeaders, 'Content-Type': contentType });
-  res.end(body);
+  res.writeHead(200, {
+    ...responseHeaders,
+    'Content-Type': contentType,
+    'Content-Length': String(body.byteLength),
+  });
+  res.end(method === 'HEAD' ? undefined : body);
 });
 
 server.listen(PORT, HOST, () => {
