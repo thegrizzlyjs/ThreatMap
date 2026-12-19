@@ -40,8 +40,8 @@ NOM_SOURCE: str = "CERT-FR"
 
 # URLs des flux RSS par type d'alerte ou avis
 FLUX: dict[str, str] = {
-    "alerte": "https://www.cert.ssi.gouv.fr/alerte/feed/",
-    "avis": "https://www.cert.ssi.gouv.fr/avis/feed/",
+    "alerte": "https://cert.cyber.gouv.fr/alerte/feed/",
+    "avis": "https://cert.cyber.gouv.fr/avis/feed/",
 }
 
 # Domaines autorisés pour la validation des liens CERT-FR
@@ -73,9 +73,15 @@ class CollecteurCertFr(Collecteur):
         Yields:
             Éléments collectés pour chaque alerte ou avis CERT-FR valide.
         """
+        vus: set[str] = set()
         for genre, url in FLUX.items():
             reponse = await client_http.recuperer(url, headers={"Accept": "application/rss+xml"})
+            if reponse.status_code == 304:
+                continue
             for charge_utile in analyser_flux(reponse.content, genre):
+                if charge_utile["url"] in vus:
+                    continue
+                vus.add(charge_utile["url"])
                 yield ElementCollecte(external_id=charge_utile["url"], payload=charge_utile)
 
 

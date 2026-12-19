@@ -11,9 +11,6 @@ from dataclasses import dataclass
 
 # Gestion des dates et fuseaux horaires UTC
 from datetime import UTC, datetime, timedelta
-
-# Manipulation de chemins de fichiers locaux
-from pathlib import Path
 from time import perf_counter
 
 # Client HTTP httpx pour les types de transport
@@ -24,7 +21,7 @@ from pipeline.collecteurs.base import Collecteur
 
 # Client HTTP de collecte et ses réponses
 from pipeline.collecteurs.cache import CacheHttp
-from pipeline.collecteurs.http import ClientHttpAsync, ReponseHttp
+from pipeline.collecteurs.http import ClientHttpAsync
 from pipeline.conformite import ExclusionEngine, minimiser_charge_utile
 from pipeline.observabilite.metrics import METRIQUES
 
@@ -109,7 +106,7 @@ async def executer_collecteur(
             tentatives_max=parametres.tentatives_max,
             delai_attente=parametres.delai_attente,
             transport=transport,
-            cache=CacheHttp(depot),
+            cache=CacheHttp(depot) if source in {"CISA KEV", "CERT-FR"} else None,
         )
     )
     exclusion = moteur_exclusion or ExclusionEngine(depot=depot, securite=depot.securite)
@@ -128,8 +125,7 @@ async def executer_collecteur(
             async for element in collecteur.collecter(client):
                 if exclusion.est_element_exclu(element.external_id, element.payload):
                     logger.info(
-                        "Élément exclu avant persistance : %s",
-                        element.external_id,
+                        "Élément exclu avant persistance",
                         extra={"collector": source, "run_id": id_run},
                     )
                     continue
@@ -143,7 +139,9 @@ async def executer_collecteur(
                     lot.clear()
     except Exception as exc:  # noqa: BLE001 - une source en échec ne bloque pas les autres
         statut = "failed"
-        erreur = f"{type(exc).__name__}: {exc}"
+        erreur = type(exc).__name__
+        if isinstance(exc, httpx.HTTPStatusError):
+            erreur += f" HTTP {exc.response.status_code}"
         logger.error(
             "Échec de collecte : %s", erreur, extra={"collector": source, "run_id": id_run}
         )
@@ -152,8 +150,9 @@ async def executer_collecteur(
             _, inseres = depot.inserer_elements_bruts(lot)
             nouveaux += inseres
             lot.clear()
-        _archiver_reponses(parametres.dossier_brut, source, client.responses)
         with depot.transaction():
+            if statut == "success" and client.cache:
+                client.cache.valider()
             depot.terminer_execution_collecteur(
                 id_run,
                 status=statut,
@@ -179,28 +178,6 @@ async def executer_collecteur(
     return ResultatExecution(
         source=source, status=statut, items_seen=observes, items_new=nouveaux, reason=erreur
     )
-
-
-def _archiver_reponses(dossier_brut: Path, source: str, reponses: list[ReponseHttp]) -> None:
-    """Archive localement chaque réponse brute sous son empreinte (jamais publiée)."""
-    non_archivables = {
-        "ransomware-live",
-        "nvd-cve-api",
-        "misp-circl-osint",
-        "misp-cert-fr-tlp-clear",
-        "euvd-enisa",
-        "cert-eu-advisories",
-    }
-    if not reponses or _identifiant_source(source) in non_archivables:
-        return
-    dossier: Path = (
-        dossier_brut / _identifiant_source(source) / datetime.now(UTC).strftime("%Y-%m-%d")
-    )
-    dossier.mkdir(parents=True, exist_ok=True)
-    for reponse in reponses:
-        chemin: Path = dossier / f"{reponse.sha256}.raw"
-        if not chemin.exists():
-            chemin.write_bytes(reponse.content)
 
 
 def _identifiant_source(nom: str) -> str:

@@ -173,7 +173,7 @@ def creer_incident_revendique(
             resolution = resoluteur.resoudre(claim.victim, claim.domain)
         except Exception as exc:  # noqa: BLE001 - l'enrichissement ne bloque jamais la création
             # Enregistre un avertissement sans bloquer le pipeline
-            logger.warning("Rattachement impossible pour %s : %s", claim.victim, exc)
+            logger.warning("Rattachement impossible (%s)", type(exc).__name__)
             resolution = None
         # Si la résolution aboutit, enregistre l'organisation
         if (
@@ -187,7 +187,7 @@ def creer_incident_revendique(
                 normalized_name=normaliser_nom(candidate.name),
                 domain=claim.domain,
                 siren=candidate.siren,
-                sector=resolution.secteur_macro,
+                sector=candidate.naf_section,
                 naf_code=resolution.code_naf,
                 commune_code=candidate.commune_code,
                 commune_name=location.commune_name if location else candidate.commune_name,

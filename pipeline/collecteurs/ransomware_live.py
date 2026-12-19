@@ -9,9 +9,6 @@ Conditions (voir SOURCES.md) : usage non commercial, attribution « Source : Ran
 captures d'écran, données d'infostealer, descriptions et liens ``.onion`` sont écartés.
 """
 
-# Décodage et encodage base64 pour les identifiants stables
-import base64
-
 # Fonctions de hachage SHA-256 pour les identifiants d'incidents
 import hashlib
 
@@ -23,6 +20,7 @@ from datetime import UTC, date, datetime
 
 # Type générique pour les données désérialisées
 from typing import Any
+from urllib.parse import urlsplit
 
 # Modèles et validateurs Pydantic
 from pydantic import BaseModel, HttpUrl, ValidationError
@@ -33,9 +31,11 @@ from pipeline.collecteurs.http import ClientHttpAsync
 
 # Configuration générale du pipeline
 from pipeline.configuration import Parametres
+from pipeline.conformite import contient_pii
 
 # Modèles d'incidents et de sources associées
 from pipeline.modeles import Incident, SourceIncident
+from pipeline.securite import sha256_texte
 
 # URL de base de l'API PRO
 BASE_API: str = "https://api-pro.ransomware.live"
@@ -103,6 +103,7 @@ class CollecteurRansomwareLive(Collecteur):
             Éléments collectés pour les victimes françaises nettoyées.
         """
         en_tetes: dict[str, str] = {
+            "Cache-Control": "no-store",
             "X-API-KEY": self.parametres.cle_api_ransomware_live or "",
             "Accept": "application/json",
         }
@@ -177,14 +178,38 @@ def selectionner_champs(entree: dict[str, Any]) -> dict[str, str]:
             if isinstance(valeur, str) and valeur.strip():
                 charge_utile[nom] = valeur.strip()
                 break
+    if contient_pii(charge_utile.get("victim")) or contient_pii(charge_utile.get("group")):
+        return {}
+    if "website" in charge_utile:
+        domaine = normaliser_domaine(charge_utile.pop("website"))
+        if domaine and not contient_pii(domaine):
+            charge_utile["website"] = domaine
     for lien in ("press", "permalink"):
-        if lien in charge_utile and not charge_utile[lien].startswith("https://"):
-            del charge_utile[lien]
+        if lien not in charge_utile:
+            continue
+        valeur = charge_utile.pop(lien)
+        try:
+            url = urlsplit(valeur)
+            hote = (url.hostname or "").rstrip(".")
+            if (
+                url.scheme != "https"
+                or not hote
+                or url.username
+                or url.password
+                or hote.endswith(".onion")
+                or contient_pii(valeur)
+            ):
+                continue
+            if lien == "permalink" and hote not in {"www.ransomware.live", "ransomware.live"}:
+                continue
+            charge_utile[lien] = url._replace(query="", fragment="").geturl()
+        except ValueError:
+            continue
     return charge_utile
 
 
 def identifiant_victime(charge_utile: dict[str, str]) -> str:
-    """Identifiant stable : celui de l'API, sinon Base64 de ``victim@group`` comme l'API.
+    """Calcule un identifiant stable depuis l’identifiant API ou le couple cible et groupe.
 
     Args:
         charge_utile: Champs sélectionnés d'une revendication.
@@ -193,9 +218,9 @@ def identifiant_victime(charge_utile: dict[str, str]) -> str:
         Identifiant externe stable utilisé pour la déduplication brute.
     """
     if charge_utile.get("id"):
-        return charge_utile["id"]
+        return sha256_texte(charge_utile["id"])
     brut: str = f"{charge_utile['victim']}@{charge_utile.get('group', '')}"
-    return base64.b64encode(brut.encode("utf-8")).decode("ascii")
+    return sha256_texte(brut)
 
 
 class Revendication(BaseModel):

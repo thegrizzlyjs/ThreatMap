@@ -303,6 +303,14 @@
       },
       "title": "Sources",
       "type": "array"
+    },
+    "cert_kev_cves": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Cert Kev Cves",
+      "type": "array"
     }
   },
   "required": [

@@ -4,7 +4,7 @@
 from datetime import date, datetime
 
 # Type Literal pour les valeurs énumérées strictes
-from typing import Literal
+from typing import Annotated, Literal
 
 # Modèles et validateurs Pydantic
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
@@ -88,13 +88,56 @@ class ProprietesIncident(Strict):
     sources: tuple[SourceExport, ...] = Field(min_length=1)
 
 
+Position = tuple[Annotated[float, Field(ge=-180, le=180)], Annotated[float, Field(ge=-90, le=90)]]
+Anneau = Annotated[tuple[Position, ...], Field(min_length=4)]
+Contour = Annotated[tuple[Anneau, ...], Field(min_length=1)]
+
+
+class Polygone(Strict):
+    """Contour simple RFC 7946."""
+
+    type: Literal["Polygon"]
+    coordinates: Contour
+
+
+class MultiPolygone(Strict):
+    """Contour composé RFC 7946."""
+
+    type: Literal["MultiPolygon"]
+    coordinates: tuple[Contour, ...] = Field(min_length=1)
+
+
+class IdentiteDepartement(Strict):
+    """Code et nom du territoire."""
+
+    code: str = Field(min_length=2)
+    nom: str = Field(min_length=1)
+
+
+class Departement(Strict):
+    """Contour administratif public."""
+
+    type: Literal["Feature"]
+    properties: IdentiteDepartement
+    geometry: Polygone | MultiPolygone
+
+
+class Departements(Strict):
+    """Découpage territorial de référence daté et attribué."""
+
+    type: Literal["FeatureCollection"]
+    generated_at: datetime
+    attribution: str
+    features: tuple[Departement, ...] = Field(min_length=1)
+
+
 class GeometriePoint(Strict):
     """Géométrie GeoJSON de type Point pour une commune."""
 
     # Type de géométrie fixé à Point
     type: Literal["Point"]
     # Coordonnées (longitude, latitude)
-    coordinates: tuple[float, float]
+    coordinates: Position
 
 
 class ElementIncident(Strict):
@@ -219,6 +262,7 @@ class Statistiques(Strict):
     advisories_total: int
     # État de fraîcheur des différentes sources
     sources: tuple[FraicheurSource, ...]
+    cert_kev_cves: tuple[str, ...] = ()
 
 
 # Mappage entre les noms de fichiers d'export et leurs modèles Pydantic
@@ -226,4 +270,5 @@ EXPORTS: dict[str, type[BaseModel]] = {
     "incidents.geojson": CollectionIncidents,
     "feed.json": Flux,
     "stats.json": Statistiques,
+    "departements.geojson": Departements,
 }

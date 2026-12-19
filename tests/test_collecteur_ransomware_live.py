@@ -112,9 +112,7 @@ def test_missing_api_key_skips_without_request() -> None:
 def test_runner_stores_items(tmp_path: Path) -> None:
     """Vérifie le comportement attendu par le test runner stores items."""
     requests: list[httpx.Request] = []
-    collector = CollecteurRansomwareLive(
-        parametres(dossier_brut=tmp_path), months=2, today=date(2026, 1, 5)
-    )
+    collector = CollecteurRansomwareLive(parametres(), months=2, today=date(2026, 1, 5))
     repo = ouvrir_depot(":memory:")
     result = asyncio.run(executer_collecteur(collector, repo, transport=transport(requests)))
     assert result.status == "success"

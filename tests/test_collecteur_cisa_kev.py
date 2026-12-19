@@ -26,7 +26,6 @@ def run(tmp_path: Path, handler: Handler) -> tuple[ResultatExecution, Depot, lis
 
     settings = Parametres(
         fichier_sources=ROOT / "SOURCES.md",
-        dossier_brut=tmp_path,
         delai_requete=0.0,
         tentatives_max=0,
     )

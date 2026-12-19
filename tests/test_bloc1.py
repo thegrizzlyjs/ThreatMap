@@ -242,6 +242,9 @@ def test_active_exclusion_is_applied_to_all_public_exports() -> None:
     assert repo.conn.execute("SELECT count(*) FROM audit_log").fetchone()[0] == 1
     with pytest.raises(sqlite3.IntegrityError):
         repo.conn.execute("UPDATE audit_log SET type_operation = 'modifie' WHERE id = 1")
+    repo.securite = None
+    with pytest.raises(RuntimeError, match="THREATMAP_HMAC_KEY"):
+        list(repo.iterer_incidents())
 
 
 def test_exports_are_written_using_atomic_replacement(
@@ -262,9 +265,10 @@ def test_exports_are_written_using_atomic_replacement(
 
     monkeypatch.setattr("pipeline.exportation.os.replace", recording_replace)
     written = ecrire_exports(repo, tmp_path)
-    assert len(replacements) == 3
+    assert len(replacements) == 4
     assert {path.name for path in written} == {
         "incidents.geojson",
+        "departements.geojson",
         "feed.json",
         "stats.json",
     }

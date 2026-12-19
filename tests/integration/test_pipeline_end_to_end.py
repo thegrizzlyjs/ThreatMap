@@ -58,39 +58,37 @@ def test_socket_guard_blocks_all_external_network_attempts() -> None:
 
 def test_end_to_end_collect_correlate_export_and_serve_without_network(
     tmp_path: Path,
-    flux_demo_statiques: dict[str, Any],
+    flux_http: dict[str, Any],
 ) -> None:
-    """Valide toute la chaîne du pipeline via les flux de démonstration hors ligne."""
+    """Valide toute la chaîne du pipeline via les flux HTTP simulés hors ligne."""
     sources_md = tmp_path / "SOURCES.md"
     sources_md.write_text(_SOURCES_VALIDEES, encoding="utf-8")
     chemin_bd = tmp_path / "threatmap.sqlite3"
-    dossier_brut = tmp_path / "raw"
     dossier_export = tmp_path / "web" / "data"
 
     parametres = Parametres(
         chemin_bd=str(chemin_bd),
-        dossier_brut=dossier_brut,
         dossier_export=dossier_export,
         fichier_sources=sources_md,
         delai_requete=0.0,
         tentatives_max=1,
-        cle_api_ransomware_live="cle-demo-hors-ligne",
+        cle_api_ransomware_live="cle-test-hors-ligne",
     )
 
     def handler(request: httpx.Request) -> httpx.Response:
         """Retourne les charges utiles statiques simulées pour chaque source."""
         hote = (request.url.host or "").casefold()
         if hote in {"api-pro.ransomware.live", "api.ransomware.live", "www.ransomware.live"}:
-            return httpx.Response(200, json=flux_demo_statiques["ransomware_live"])
+            return httpx.Response(200, json=flux_http["ransomware_live"])
         if hote in {"www.cisa.gov", "raw.githubusercontent.com"}:
-            return httpx.Response(200, json=flux_demo_statiques["cisa_kev"])
+            return httpx.Response(200, json=flux_http["cisa_kev"])
         if hote in {
             "www.cert.ssi.gouv.fr",
             "cert.ssi.gouv.fr",
             "www.cert.cyber.gouv.fr",
             "cert.cyber.gouv.fr",
         }:
-            return httpx.Response(200, content=flux_demo_statiques["cert_fr"])
+            return httpx.Response(200, content=flux_http["cert_fr"])
         raise AssertionError(f"Hôte inattendu dans le test hermétique : {request.url}")
 
     transport = httpx.MockTransport(handler)
@@ -127,9 +125,9 @@ def test_end_to_end_collect_correlate_export_and_serve_without_network(
         rapport_incidents = construire_incidents(depot)
         nb_vulns = construire_vulnerabilites(depot)
         nb_avis = construire_avis(depot)
-        assert rapport_incidents.created == 6
-        assert nb_vulns == 4
-        assert nb_avis == 3
+        assert rapport_incidents.created == 2
+        assert nb_vulns == 3
+        assert nb_avis == 2
 
         # Seconde passe de consolidation : strictement idempotente.
         assert construire_incidents(depot).processed == 0
@@ -151,7 +149,7 @@ def test_end_to_end_collect_correlate_export_and_serve_without_network(
                     SignalTechnique(
                         signal_type="cve",
                         detected_at=date(2026, 10, 17),
-                        cve_id="CVE-2026-9000000",
+                        cve_id="CVE-2026-59310",
                     ),
                 ),
             )
@@ -195,7 +193,7 @@ def test_end_to_end_collect_correlate_export_and_serve_without_network(
         assert incidents_export["type"] == "FeatureCollection"
         assert incidents_export["disclaimer"]
         assert any(
-            feat["properties"]["organization"] == "Organisation fictive 01"
+            feat["properties"]["organization"] == "Exemple Industrie"
             for feat in incidents_export["features"]
         )
         assert any("claimed by " in actor["actor"] for actor in stats_export["top_threat_actors"])
@@ -204,37 +202,27 @@ def test_end_to_end_collect_correlate_export_and_serve_without_network(
         depot.conn.close()
 
 
-def test_offline_cli_workflow_and_demo_mode(
+def test_offline_cli_workflow(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Valide les commandes CLI hors ligne et le mode démonstration déterministe."""
+    """Valide les commandes CLI hors ligne."""
     chemin_bd = tmp_path / "cli.sqlite3"
-    dossier_brut = tmp_path / "raw"
     dossier_export = tmp_path / "export"
     sources_md = tmp_path / "SOURCES.md"
     sources_md.write_text(_SOURCES_VALIDEES, encoding="utf-8")
 
     monkeypatch.setenv("CYBERCARTE_DB_PATH", str(chemin_bd))
-    monkeypatch.setenv("CYBERCARTE_RAW_DIR", str(dossier_brut))
     monkeypatch.setenv("CYBERCARTE_EXPORT_DIR", str(dossier_export))
     monkeypatch.setenv("CYBERCARTE_SOURCES_FILE", str(sources_md))
-    monkeypatch.setenv("THREATMAP_DEMO_MODE", "false")
     monkeypatch.setattr(cli_principal, "configurer_journalisation", lambda: None)
     monkeypatch.setattr(cli_lanceur, "configurer_journalisation", lambda: None)
 
     assert cli_principal.principal(["migrer"]) == 0
-    assert cli_principal.principal(["exporter-demonstration", "--count", "25"]) == 0
-    assert cli_principal.principal(["valider-exportations"]) == 0
-    assert (dossier_export / "DEMO").is_file()
-
     # Lance construire-incidents --no-resoudre puis exporter sur une base migrée vide.
     assert cli_principal.principal(["construire-incidents", "--no-resoudre"]) == 0
     assert cli_principal.principal(["exporter"]) == 0
     stats = json.loads((dossier_export / "stats.json").read_text(encoding="utf-8"))
     assert stats["incidents_total"] == 0
 
-    # Lance le lanceur autonome en mode --demo (aucun appel réseau).
-    assert cli_lanceur.principal(["--demo", "--seed", "7", "--concurrency", "2"]) == 0
-    demo_meta = json.loads((dossier_export / "DEMO").read_text(encoding="utf-8"))
-    assert demo_meta == {"fictif": True, "seed": 7}
+    assert cli_principal.principal(["valider-exportations"]) == 0

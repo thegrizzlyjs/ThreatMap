@@ -1,8 +1,6 @@
 """Tests de non-régression des correctifs issus de la relecture de code."""
 
 import asyncio
-import json
-from typing import Any
 
 import httpx
 import pytest
@@ -13,8 +11,6 @@ from pipeline.collecteurs.http import (
     RedirectionRefuseeError,
     verifier_redirection,
 )
-from pipeline.data_engine import LIMITE_CHRONOLOGIE, _incidents_flux
-from pipeline.demonstration import exports_demonstration
 from pipeline.securite import assainir_texte_brut
 
 CARTE_VALIDE = "4111 1111 1111 1111"
@@ -124,15 +120,5 @@ def test_client_asynchrone_bloque_redirection_interne(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Le client asynchrone ne suit pas une redirection vers une adresse interne."""
-    monkeypatch.delenv("THREATMAP_DEMO_MODE", raising=False)
     with pytest.raises(RedirectionRefuseeError):
         asyncio.run(_recuperer_async())
-
-
-def test_chronologie_ignore_les_features_invalides_sans_tronquer() -> None:
-    """Des features invalides en tête n'amputent pas la chronologie locale."""
-    valides: list[dict[str, Any]] = json.loads(exports_demonstration(count=5)["incidents.geojson"])[
-        "features"
-    ]
-    invalides: list[dict[str, Any]] = [{"properties": {"id": "x"}}] * LIMITE_CHRONOLOGIE
-    assert len(_incidents_flux(invalides + valides, None)) == len(valides)

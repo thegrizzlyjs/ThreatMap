@@ -154,7 +154,6 @@ def test_collector_runner_applies_exclusion_engine_and_pii_purge(tmp_path: Path)
         encoding="utf-8",
     )
     parametres = Parametres(
-        dossier_brut=tmp_path / "raw",
         fichier_sources=sources_md,
         delai_requete=0.0,
     )

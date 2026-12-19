@@ -66,9 +66,9 @@ def repo() -> Depot:
 
 def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
     """Vérifie le comportement attendu par le test exports are valid and cautious."""
-    (tmp_path / "DEMO").write_text("fictif", encoding="utf-8")
     ecrire_exports(repo, tmp_path, NOW)
-    assert not (tmp_path / "DEMO").exists()
+    contours = json.loads((tmp_path / "departements.geojson").read_text())
+    assert len(contours["features"]) == 109
     geo = json.loads((tmp_path / "incidents.geojson").read_text())
     assert geo["type"] == "FeatureCollection" and len(geo["features"]) == 2
     located = [f for f in geo["features"] if f["geometry"]]
@@ -76,6 +76,7 @@ def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
     assert located[0]["geometry"]["coordinates"] == [4.8357, 45.758]
     props = located[0]["properties"]
     assert props["status"] == "claimed"
+    assert props["naf_section"] == "C"
     assert props["claim_label"] == "claimed by groupe-a — Revendiqué (non confirmé)"
     assert props["status_label"] == "Revendiqué (non confirmé)"
     assert props["location_precision"] == "L2" and props["commune"] == "Lyon"
@@ -114,12 +115,12 @@ def test_unknown_field_is_rejected(repo: Depot, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("precision", "department", "latitude", "longitude"),
-    [("L3", "75", None, None), ("L4", None, 46.603354, 1.888334)],
+    [("L1", "75", 48.8, 2.3), ("L3", "75", None, None), ("L4", None, 46.603354, 1.888334)],
 )
-def test_export_ne_represente_pas_l3_ou_l4_comme_un_point(
+def test_export_limite_les_points_aux_centroides_communaux(
     repo: Depot,
     tmp_path: Path,
-    precision: Literal["L3", "L4"],
+    precision: Literal["L1", "L3", "L4"],
     department: str | None,
     latitude: float | None,
     longitude: float | None,
@@ -158,3 +159,12 @@ def test_committed_schemas_are_up_to_date() -> None:
         assert (SCHEMA_DIR / name).read_text(encoding="utf-8") == content, (
             f"{name} obsolète : lancer `uv run python -m pipeline export --schemas_export`"
         )
+
+
+def test_chronologie_ignore_les_features_invalides_sans_tronquer(repo: Depot) -> None:
+    """Des features invalides en tête ne tronquent pas les incidents valides."""
+    from pipeline.data_engine import LIMITE_CHRONOLOGIE, _incidents_flux
+
+    valides = json.loads(construire_exports(repo, NOW)["incidents.geojson"])["features"]
+    invalides = [{"properties": {"id": "x"}}] * LIMITE_CHRONOLOGIE
+    assert len(_incidents_flux(invalides + valides, None)) == len(valides)
