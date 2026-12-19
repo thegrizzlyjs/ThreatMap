@@ -91,9 +91,6 @@ describe('Design Tokens SOC & Accessibilité WCAG 2.1 AA', () => {
       contrastRatio(darkVars['--soc-warning-text']!, darkVars['--soc-warning-bg']!),
     ).toBeGreaterThanOrEqual(4.5);
     expect(
-      contrastRatio(darkVars['--soc-demo-text']!, darkVars['--soc-demo-bg']!),
-    ).toBeGreaterThanOrEqual(4.5);
-    expect(
       contrastRatio(darkVars['--soc-bg-base']!, darkVars['--soc-accent-cyan']!),
     ).toBeGreaterThanOrEqual(4.5);
   });
@@ -137,9 +134,6 @@ describe('Design Tokens SOC & Accessibilité WCAG 2.1 AA', () => {
 
     expect(
       contrastRatio(lightVars['--soc-warning-text']!, lightVars['--soc-warning-bg']!),
-    ).toBeGreaterThanOrEqual(4.5);
-    expect(
-      contrastRatio(lightVars['--soc-demo-text']!, lightVars['--soc-demo-bg']!),
     ).toBeGreaterThanOrEqual(4.5);
     expect(
       contrastRatio(lightVars['--soc-bg-base']!, lightVars['--soc-accent-cyan']!),

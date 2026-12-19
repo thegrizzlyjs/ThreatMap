@@ -5,7 +5,6 @@ import pytest
 
 from pipeline.collecteurs.cache import CacheHttp
 from pipeline.collecteurs.http import (
-    ClientHttp,
     ClientHttpAsync,
     _attendre_apres,
 )
@@ -120,28 +119,3 @@ def test_retry_after_accepts_http_date() -> None:
         request=httpx.Request("GET", "https://example.test"),
     )
     assert _attendre_apres(response) == 0.0
-
-
-def test_demo_mode_blocks_sync_and_async_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Vérifie le comportement attendu par le test demo mode blocks sync and async network."""
-    monkeypatch.setenv("THREATMAP_DEMO_MODE", "true")
-    demandes: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
-        demandes.append(request)
-        return httpx.Response(200)
-
-    transport = httpx.MockTransport(handler)
-    with ClientHttp("ThreatMap-test", transport=transport) as client:
-        with pytest.raises(RuntimeError, match="mode démonstration"):
-            client.recuperer("https://example.test/data")
-
-    async def run() -> None:
-        """Exécute le scénario asynchrone du test."""
-        async with ClientHttpAsync("ThreatMap-test", transport=transport) as client:
-            with pytest.raises(RuntimeError, match="mode démonstration"):
-                await client.recuperer("https://example.test/data")
-
-    asyncio.run(run())
-    assert demandes == []

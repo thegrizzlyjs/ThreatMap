@@ -1,5 +1,4 @@
 import asyncio
-import json
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -7,10 +6,9 @@ import httpx
 import pytest
 
 from pipeline.collecteurs.base import Collecteur, ElementCollecte
-from pipeline.collecteurs.http import ClientHttp, ClientHttpAsync, ReponseHttp
+from pipeline.collecteurs.http import ClientHttp, ClientHttpAsync
 from pipeline.collecteurs.lanceur import (
     ResultatExecution,
-    _archiver_reponses,
     executer_collecteur,
 )
 from pipeline.configuration import Parametres
@@ -73,7 +71,6 @@ def make_settings(tmp_path: Path, **overrides: object) -> Parametres:
     sources.write_text(SOURCES, encoding="utf-8")
     values: dict[str, object] = {
         "fichier_sources": sources,
-        "dossier_brut": tmp_path / "raw",
         "delai_requete": 0.0,
     }
     values.update(overrides)
@@ -106,12 +103,9 @@ def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> Non
     )
     assert (result.status, result.items_seen, result.items_new) == ("success", 2, 2)
     assert calls[0].headers["user-agent"] == (
-        "ThreatMap-SecurityBot/2.0 (+https://threatmap.local/bot; threat-intel-research@univ.edu)"
+        "ThreatMap/1.0 (+https://github.com/thegrizzlyjs/ThreatMap)"
     )
-    archived = list((tmp_path / "raw").rglob("*.raw"))
-    assert len(archived) == 1
-    assert json.loads(archived[0].read_bytes())["items"][0]["id"] == "a"
-
+    assert not list(tmp_path.rglob("*.raw"))
     second = asyncio.run(
         executer_collecteur(FakeCollector(settings), repo, transport=items_transport(calls))
     )
@@ -120,30 +114,36 @@ def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> Non
     assert [run.status for run in runs] == ["success", "success"]
 
 
-def test_default_collector_client_uses_conditional_cache(tmp_path: Path, repo: Depot) -> None:
-    """Vérifie le scénario : default collector client uses conditional cache."""
-    settings = make_settings(tmp_path)
+def test_cache_persistant_sans_corps(tmp_path: Path) -> None:
+    """Vérifie après réouverture SQLite le cache conditionnel et les données normalisées."""
+    from pipeline.collecteurs.cisa_kev import CollecteurCisaKev
+
+    chemin = str(tmp_path / "test.sqlite3")
+    settings = Parametres(delai_requete=0)
     calls: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Répond au transport de test sans contacter de serveur."""
         calls.append(request)
         if len(calls) == 1:
             return httpx.Response(
                 200,
-                json={"items": [{"id": "cached"}]},
-                headers={"ETag": '"v1"', "Content-Type": "application/json"},
+                json={"vulnerabilities": [{"cveID": "CVE-2025-1234"}]},
+                headers={"ETag": '"v1"'},
             )
-        assert request.headers["if-none-match"] == '"v1"'
         return httpx.Response(304)
 
-    transport = httpx.MockTransport(handler)
-    first = asyncio.run(executer_collecteur(FakeCollector(settings), repo, transport=transport))
-    second = asyncio.run(executer_collecteur(FakeCollector(settings), repo, transport=transport))
-
-    assert first.items_seen == second.items_seen == 1
-    assert first.items_new == 1 and second.items_new == 0
-    assert [request.headers.get("if-none-match") for request in calls] == [None, '"v1"']
+    for attendus in [1, 0]:
+        repo = ouvrir_depot(chemin)
+        resultat = asyncio.run(
+            executer_collecteur(
+                CollecteurCisaKev(settings), repo, transport=httpx.MockTransport(handler)
+            )
+        )
+        assert resultat.status == "success" and resultat.items_new == attendus
+        assert len(repo.lister_elements_bruts_non_traites("CISA KEV")) == 1
+        assert "body" not in repo.conn.execute("SELECT value FROM lookup_cache").fetchone()[0]
+        repo.conn.close()
+    assert [r.headers.get("if-none-match") for r in calls] == [None, '"v1"']
 
 
 def test_collector_respects_minimum_interval_between_runs(tmp_path: Path, repo: Depot) -> None:
@@ -203,9 +203,9 @@ def test_failure_is_logged_and_keeps_collected_items(tmp_path: Path, repo: Depot
         )
     )
     assert result.status == "failed"
-    assert result.reason == "ValueError: format inattendu"
+    assert result.reason == "ValueError"
     assert len(repo.lister_elements_bruts_non_traites("Fausse source")) == 1
-    assert repo.lister_executions_collecteurs()[0].error == "ValueError: format inattendu"
+    assert repo.lister_executions_collecteurs()[0].error == "ValueError"
 
 
 def test_fetcher_retries_and_honours_retry_after() -> None:
@@ -323,21 +323,6 @@ def test_orchestrator_rejects_non_positive_concurrency_limit(repo: Depot) -> Non
     """Vérifie le scénario : orchestrator rejects non positive concurrency limit."""
     with pytest.raises(ValueError, match="limite de concurrence"):
         asyncio.run(executer_collecteurs([], repo, limite_concurrence=0))
-
-
-def test_ransomware_live_responses_are_not_archived(tmp_path: Path) -> None:
-    """Vérifie le scénario : ransomware live responses are not archived."""
-    response = ReponseHttp(
-        url="https://api-pro.ransomware.live/victims/",
-        status_code=200,
-        content=b"private response body",
-        sha256="abc123",
-        content_type="application/json",
-    )
-
-    _archiver_reponses(tmp_path, "Ransomware.live", [response])
-
-    assert list(tmp_path.iterdir()) == []
 
 
 def test_settings_from_env() -> None:

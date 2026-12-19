@@ -357,7 +357,11 @@ class Depot:
                 curseur = self.conn.execute(
                     "INSERT INTO raw_items (source, external_id, payload, payload_sha256, "
                     "collected_at) VALUES (?, ?, ?, ?, ?) "
-                    "ON CONFLICT (source, external_id) DO NOTHING",
+                    "ON CONFLICT (source, external_id) DO UPDATE SET "
+                    "payload=excluded.payload, payload_sha256=excluded.payload_sha256, "
+                    "collected_at=excluded.collected_at, processed_at=NULL "
+                    "WHERE raw_items.source IN ('CERT-FR','CISA KEV') "
+                    "AND raw_items.payload_sha256 != excluded.payload_sha256",
                     (source, external_id, payload, sha256_texte(payload), horodatage),
                 )
                 nouveaux += int(curseur.rowcount == 1)
@@ -497,18 +501,31 @@ class Depot:
         """
         if taille_page < 1:
             raise ValueError("La taille de page doit être positive.")
-        empreintes_exclues: set[str] = (
-            self.empreintes_exclusions_actives() if self.securite is not None else set()
-        )
+        from pipeline.conformite.exclusion_engine import ExclusionEngine
+
+        if self.securite is None and self.empreintes_exclusions_actives():
+            raise RuntimeError("THREATMAP_HMAC_KEY requise pour appliquer les exclusions")
+        exclusions = ExclusionEngine(depot=self)
         curseur = self.conn.execute(
             f"SELECT {_COLONNES_INCIDENTS} FROM incidents ORDER BY first_claim_date DESC, id"
         )
         while lignes := curseur.fetchmany(taille_page):
             for ligne in lignes:
                 incident = EnregistrementIncident(**dict(ligne))
-                if (
-                    self.securite is not None
-                    and self.securite.pseudonymiser_identifiant(incident.id) in empreintes_exclues
+                org = (
+                    self.obtenir_organisation(incident.organization_id)
+                    if incident.organization_id
+                    else None
+                )
+                if exclusions.est_element_exclu(
+                    incident.id,
+                    {
+                        "victim": incident.victim_name,
+                        "domain": incident.domain,
+                        "organization": org.name if org else None,
+                        "siren": org.siren if org else None,
+                        "website": org.domain if org else None,
+                    },
                 ):
                     continue
                 yield incident

@@ -21,10 +21,10 @@ import {
 import { matchesIncidentFilter } from '@lib/soc-filters';
 import {
   $socFilters,
-  hydrateSocFiltersFromUrl,
+  hydrateSocFiltersFromUrl, territories, zoneFor,
   type SocFilterState,
   updateSocFilters,
-} from '@lib/soc-store';
+} from '@lib/filterStore';
 import { useSocFilters } from '@lib/use-soc-filters';
 import '@styles/map.css';
 
@@ -113,6 +113,7 @@ function buildIncidentPopupNode(props: Record<string, unknown>): HTMLElement {
   meta.className = 'soc-popup-meta';
   const parts = [
     String(props['firstClaimDate'] ?? ''),
+    String(props['source'] ?? ''),
     props['department'] ? `Dép. ${String(props['department'])}` : '',
     props['commune'] ? String(props['commune']) : '',
     props['nafSection'] ? `NAF ${String(props['nafSection'])}` : '',
@@ -140,9 +141,15 @@ function applyTerritoryViewport(map: MapLibreMap, territoryId: TerritoryId): voi
     padding: 18,
     duration: 0,
   });
-  map.setMinZoom(viewport.minZoom);
+  // Le cadre minimum doit contenir le territoire entier même dans un panneau très large.
+  const frame = map.getBounds();
+  const [[west, south], [east, north]] = viewport.maxBounds;
+  map.setMinZoom(Math.min(map.getZoom(), viewport.minZoom));
   map.setMaxZoom(viewport.maxZoom);
-  map.setMaxBounds(viewport.maxBounds as unknown as LngLatBoundsLike);
+  map.setMaxBounds([
+    [Math.min(frame.getWest(), west), Math.min(frame.getSouth(), south)],
+    [Math.max(frame.getEast(), east), Math.max(frame.getNorth(), north)],
+  ]);
 }
 
 function applyPaletteToMap(map: MapLibreMap, theme: 'dark' | 'light'): void {
@@ -211,6 +218,7 @@ export default function InteractiveMap({
 
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  const visibleCount = useRef(totalLocated);
   const [hoverHud, setHoverHud] = useState<string>(
     `${totalDepartments} contours · ${totalLocated} incidents géolocalisés`,
   );
@@ -239,6 +247,8 @@ export default function InteractiveMap({
       ),
     );
 
+    visibleCount.current = filteredFeatures.length;
+    setHoverHud(`${totalDepartments} contours · ${visibleCount.current} incidents géolocalisés`);
     const incidentsSource = map.getSource('incidents') as GeoJSONSource | undefined;
     if (incidentsSource) {
       incidentsSource.setData({
@@ -252,6 +262,12 @@ export default function InteractiveMap({
       const code = feature.properties.department;
       if (code) {
         deptCounts.set(code, (deptCounts.get(code) ?? 0) + 1);
+      }
+    }
+
+    for (const item of baseIncidents.unlocated) {
+      if (matchesIncidentFilter(item, currentFilters, generatedAt)) {
+        deptCounts.set(item.department, (deptCounts.get(item.department) ?? 0) + 1);
       }
     }
 
@@ -313,7 +329,7 @@ export default function InteractiveMap({
       }
 
       const initialFilters = hydrateSocFiltersFromUrl();
-      const initialTerritory = initialFilters.territoire;
+      const initialTerritory = territories[initialFilters.zone];
       lastTerritoryRef.current = initialTerritory;
 
       try {
@@ -343,7 +359,7 @@ export default function InteractiveMap({
 
         const theme = detectEffectiveTheme();
         const palette = MAP_THEME_PALETTES[theme];
-        const viewport = getTerritoryViewport(initialTerritory);
+
 
         const map = new maplibregl.Map({
           container,
@@ -358,17 +374,14 @@ export default function InteractiveMap({
               },
             ],
           },
-          bounds: viewport.fitBounds as unknown as LngLatBoundsLike,
-          fitBoundsOptions: { padding: 18 },
-          minZoom: viewport.minZoom,
-          maxZoom: viewport.maxZoom,
-          maxBounds: viewport.maxBounds as unknown as LngLatBoundsLike,
           attributionControl: false,
           dragRotate: false,
           pitchWithRotate: false,
         });
 
         mapInstance = map;
+        applyTerritoryViewport(map, initialTerritory);
+        map.on('resize', () => applyTerritoryViewport(map, territories[$socFilters.get().zone]));
         mapRef.current = map;
         popupRef.current = new maplibregl.Popup({
           closeButton: true,
@@ -545,7 +558,7 @@ export default function InteractiveMap({
           });
 
           map.on('mouseleave', 'departments-fill', () => {
-            setHoverHud(`${totalDepartments} contours · ${totalLocated} incidents géolocalisés`);
+            setHoverHud(`${totalDepartments} contours · ${visibleCount.current} incidents géolocalisés`);
           });
 
           for (const layerId of ['incident-clusters', 'incident-points', 'departments-fill']) {
@@ -600,12 +613,13 @@ export default function InteractiveMap({
     if (!mapReady || !mapRef.current) {
       return;
     }
+    popupRef.current?.remove();
     syncFilteredSources(filters);
 
-    if (lastTerritoryRef.current !== filters.territoire) {
-      lastTerritoryRef.current = filters.territoire;
+    if (lastTerritoryRef.current !== territories[filters.zone]) {
+      lastTerritoryRef.current = territories[filters.zone];
       popupRef.current?.remove();
-      applyTerritoryViewport(mapRef.current, filters.territoire);
+      applyTerritoryViewport(mapRef.current, territories[filters.zone]);
     }
   }, [filters, mapReady]);
 
@@ -622,7 +636,7 @@ export default function InteractiveMap({
       targetViewport.departmentCode ?? (shouldClearDrom ? 'all' : current.dept);
 
     updateSocFilters({
-      territoire: territoryId,
+      zone: zoneFor(territoryId),
       dept: nextDept,
     });
 
@@ -635,14 +649,14 @@ export default function InteractiveMap({
     <div class="soc-map-island" data-map-ready={mapReady ? 'true' : 'false'}>
       <div class="soc-map-toolbar" role="toolbar" aria-label="Raccourcis territoriaux DROM et Métropole">
         <div class="soc-territory-group">
-          <span class="soc-territory-label">TERRITOIRE :</span>
+
           {TERRITORY_VIEWPORTS.map((territory) => (
             <button
               key={territory.id}
               type="button"
               class="soc-territory-btn"
               data-territory-btn={territory.id}
-              aria-pressed={filters.territoire === territory.id ? 'true' : 'false'}
+              aria-pressed={territories[filters.zone] === territory.id ? 'true' : 'false'}
               title={territory.label}
               onClick={() => handleTerritoryJump(territory.id)}
             >
@@ -650,7 +664,7 @@ export default function InteractiveMap({
             </button>
           ))}
         </div>
-        <span class="soc-map-status-note">WebGL Vectoriel · Centroïdes communaux · ODbL</span>
+
       </div>
 
       <div class="soc-map-canvas-wrap">
@@ -665,7 +679,7 @@ export default function InteractiveMap({
         </div>
         {mapError && (
           <div class="soc-map-fallback" role="status">
-            <strong>Mode secours sans WebGL</strong>
+            <strong>Carte WebGL indisponible</strong>
             <p>{mapError}</p>
           </div>
         )}
@@ -690,7 +704,7 @@ export default function InteractiveMap({
             Démenti
           </span>
         </div>
-        <span class="soc-map-status-note">Contours : Etalab (ODbL)</span>
+        <span class="soc-map-status-note">Centroïdes communaux · Contours Etalab (ODbL)</span>
       </div>
     </div>
   );

@@ -1,0 +1,61 @@
+---
+import ThemeToggleButton from './ThemeToggleButton.astro';
+import { formatUtcShort } from '@lib/threatData';
+import type { Stats } from '@lib/schemas';
+interface Props { activeRoute: string; interactiveTheme: boolean; stats: Stats }
+const { activeRoute, interactiveTheme, stats } = Astro.props;
+const generatedAt = stats.sources.flatMap(s => s.last_success ? [s.last_success] : [])
+  .sort((a,b) => Date.parse(b) - Date.parse(a))[0] ?? stats.generated_at;
+const syncLabel = formatUtcShort(generatedAt);
+const active = stats.sources.filter(s => ['CERT-FR','CISA KEV','ransomware.live'].includes(s.source));
+const status = active.some(s => s.last_status === 'failed') ? 'DÉGRADÉ'
+  : active.filter(s => s.last_status === 'success').length === 3 ? 'SYNCHRONISÉ' : 'PARTIEL';
+---
+    <header class="soc-header" role="banner">
+      <div class="soc-brand">
+        <a class="soc-brand-link" href="/">
+          <span class="soc-logo-glyph" aria-hidden="true">◈</span>
+          <span>THREATMAP<span class="soc-tld">.FR</span><span class="sr-only"> — Accueil</span></span>
+        </a>
+        <span class="soc-env-tag">LECTURE SEULE</span>
+      </div>
+
+      <nav class="soc-nav" aria-label="Navigation principale">
+        <a
+          class:list={['soc-nav-item', { active: activeRoute === 'carte' }]}
+          href="/"
+          aria-current={activeRoute === 'carte' ? 'page' : undefined}
+        >
+          Carte
+        </a>
+        <a
+          class:list={['soc-nav-item', { active: activeRoute === 'evenements' }]}
+          href="/evenements/"
+          aria-current={activeRoute === 'evenements' ? 'page' : undefined}
+        >
+          Événements en direct
+        </a>
+      </nav>
+
+      <div class="soc-system-status">
+        <span class="status-indicator" data-status={status} aria-hidden="true"></span>
+        <span class="status-label"><strong>{status}</strong></span>
+        <time class="status-timestamp" datetime={generatedAt ?? undefined}>
+          SYNC: {syncLabel}
+        </time>
+        {
+          interactiveTheme ? (
+            <ThemeToggleButton />
+          ) : (
+            <label
+              for="soc-theme-checkbox"
+              class="soc-theme-toggle"
+              title="Basculer le thème clair / sombre"
+            >
+              <span aria-hidden="true">◐</span>
+              <span>Contraste</span>
+            </label>
+          )
+        }
+      </div>
+    </header>

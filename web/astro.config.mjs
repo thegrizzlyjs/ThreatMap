@@ -4,6 +4,21 @@ import { cspHeadersIntegration } from './src/lib/csp-headers-integration';
 
 export default defineConfig({
   output: 'static',
+  markdown: { syntaxHighlight: false },
+  vite: {
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'filterStore', test: /src\/lib\/filterStore\.ts$/ },
+              { name: 'nanostores', test: /node_modules\/nanostores\//, priority: 10 },
+            ],
+          },
+        },
+      },
+    },
+  },
   compressHTML: true,
   scopedStyleStrategy: 'where',
   integrations: [preact(), cspHeadersIntegration()],

@@ -9,6 +9,7 @@ import logging
 
 # Module système pour interagir avec l'interpréteur
 import sys
+from contextlib import closing
 
 # Fonction de construction des avis de sécurité
 from pipeline.avis import construire_avis
@@ -21,9 +22,6 @@ from pipeline.collecteurs.lanceur import ResultatExecution
 
 # Modèle de configuration par variables d'environnement
 from pipeline.configuration import Parametres
-
-# Générateur de fausses données pour les démonstrations
-from pipeline.demonstration import ecrire_demonstration
 
 # Répertoire d'entreprises pour la réconciliation Sirene
 from pipeline.enrichissement.entreprises import RepertoireEntreprises
@@ -88,14 +86,15 @@ def principal(argv: list[str] | None = None) -> int:
     export.add_argument("--schemas", action="store_true", help="Régénère aussi les schémas/")
     # Commande pour valider la conformité des exports
     commands.add_parser("valider-exportations", help="Valide les exports existants")
-    # Commande pour générer un jeu de données de test
-    demo = commands.add_parser(
-        "exporter-demonstration", help="Exports fictifs pour le développement"
-    )
-    # Nombre d'incidents fictifs à générer
-    demo.add_argument("--count", type=int, default=1000)
+    commands.add_parser("actualiser", help="Collecte, consolide, exporte et valide")
     # Analyse les arguments reçus
     args = parser.parse_args(argv)
+
+    if args.command == "actualiser":
+        for etape in ("collecter", "construire-incidents", "exporter", "valider-exportations"):
+            if principal([etape]):
+                return 1
+        return 0
 
     # Configure le format structuré des journaux
     configurer_journalisation()
@@ -105,7 +104,8 @@ def principal(argv: list[str] | None = None) -> int:
     # Traitement de la sous-commande 'migrer'
     if args.command == "migrer":
         # Applique les migrations et récupère la liste des scripts appliqués
-        applied = migrer(connecter(parametres.chemin_bd))
+        with closing(connecter(parametres.chemin_bd)) as conn:
+            applied = migrer(conn)
         # Affiche le résumé des migrations appliquées
         print(f"Migrations appliquées : {applied or 'aucune'}")
         # Termine avec succès
@@ -147,10 +147,12 @@ def principal(argv: list[str] | None = None) -> int:
                 f" — {result.reason}" if result.reason else "",
                 extra={"collector": result.source, "run_id": "-"},
             )
-        # Termine avec succès
+        repo.conn.close()
+        if not any(result.status == "success" for result in results):
+            logger.error("Aucune collecte réussie. Publication interrompue.")
+            return 1
         return 0
 
-    # Traitement de la sous-commande 'build-incidents'
     if args.command == "construire-incidents":
         # Ouvre le repository
         repo = ouvrir_depot(parametres)
@@ -164,18 +166,19 @@ def principal(argv: list[str] | None = None) -> int:
         # Initialise le résolveur à None
         resoluteur = None
         # Configure le résolveur d'organisation si l'option no-resoudre n'est pas passée
-        if not args.no_resoudre and est_source_validee(
-            "API Recherche d’entreprises", parametres.fichier_sources
+        if not args.no_resoudre and all(
+            est_source_validee(source, parametres.fichier_sources)
+            and source.lower() not in parametres.sources_desactivees
+            for source in ("API Recherche d’entreprises", "API Géoplateforme IGN")
         ):
             # Construit le résolveur avec les annuaires d'entreprises et de géocodage
             resoluteur = ResouteurOrganisations(
-                RepertoireEntreprises(fetcher, repo), GeocodeurCommunes(fetcher, repo)
+                RepertoireEntreprises(fetcher, repo),
+                GeocodeurCommunes(fetcher, repo),
+                commune_uniquement=True,
             )
         elif not args.no_resoudre:
-            logger.warning(
-                "Résolution légale désactivée : l’API Recherche d’entreprises n’est pas validée "
-                "dans SOURCES.md"
-            )
+            logger.warning("Résolution légale désactivée : vérifier les deux API dans SOURCES.md")
         # Exécute la construction dans le contexte du fetcher HTTP
         with fetcher:
             # Agrège et construit les incidents consolidés
@@ -186,6 +189,7 @@ def principal(argv: list[str] | None = None) -> int:
         print(f"Vulnérabilités KEV mises à jour : {construire_vulnerabilites(repo)}")
         # Met à jour les avis CERT-FR et affiche le bilan
         print(f"Publications CERT-FR mises à jour : {construire_avis(repo)}")
+        repo.conn.close()
         # Termine avec succès
         return 0
 
@@ -195,18 +199,10 @@ def principal(argv: list[str] | None = None) -> int:
         if args.schemas:
             ecrire_schemas()
         # Génère tous les fichiers d'exportation statiques consommés par Astro
-        for path in ecrire_exports(ouvrir_depot(parametres), parametres.dossier_export):
-            # Affiche chaque fichier produit
-            print(f"Écrit : {path}")
-        # Termine avec succès
-        return 0
-
-    # Traitement de la sous-commande 'demo-export'
-    if args.command == "exporter-demonstration":
-        # Génère des données de démonstration fictives
-        ecrire_demonstration(parametres.dossier_export, args.count)
-        # Avertit l'utilisateur que ces données ne doivent pas être diffusées
-        print(f"Données fictives écrites dans {parametres.dossier_export} (à ne jamais publier)")
+        repo = ouvrir_depot(parametres)
+        with closing(repo.conn):
+            for path in ecrire_exports(repo, parametres.dossier_export):
+                print(f"Écrit : {path}")
         # Termine avec succès
         return 0
 

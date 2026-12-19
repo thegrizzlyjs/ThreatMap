@@ -186,12 +186,14 @@ class ResouteurOrganisations:
         *,
         fuzzy_threshold: float = DEFAULT_FUZZY_THRESHOLD,
         siren_operateurs_regules: frozenset[str] = frozenset(),
+        commune_uniquement: bool = False,
     ) -> None:
         """Configure les seuils et les dépendances de résolution des organisations."""
         if not 0.0 <= threshold <= 1.0:
             raise ValueError("Le seuil de résolution doit être compris entre 0 et 1.")
         if not 0.0 < fuzzy_threshold < 1.0:
             raise ValueError("Le seuil flou doit être strictement compris entre 0 et 1.")
+        self.commune_uniquement = commune_uniquement
         self.directory = directory
         self.geocoder = geocoder
         self.threshold = threshold
@@ -308,8 +310,10 @@ class ResouteurOrganisations:
             candidate.commune_name,
             department_code=department_code,
             postal_code=candidate.postal_code,
-            address=self.directory.adresse_pour_geocodage(candidate.siret_siege),
-            siret=candidate.siret_siege,
+            address=None
+            if self.commune_uniquement
+            else self.directory.adresse_pour_geocodage(candidate.siret_siege),
+            siret=None if self.commune_uniquement else candidate.siret_siege,
         )
         department_code = location.department_code or department_code
         return Resolution(

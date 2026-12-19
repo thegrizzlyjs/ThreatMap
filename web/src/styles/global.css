@@ -285,22 +285,15 @@ body.soc-shell--document .soc-viewport {
   color: var(--soc-warning-text);
 }
 
-.soc-banner--demo {
-  background: var(--soc-demo-bg);
-  color: var(--soc-demo-text);
-  font-weight: 700;
-}
-
 /* --------------------------------------------------------------------------
    Console SOC (Grille Opérationnelle 100dvh + Bandeau Métriques Inférieur)
    -------------------------------------------------------------------------- */
 .soc-console-grid {
   display: grid;
   grid-template-areas:
-    "filters map feed"
-    "metrics metrics metrics";
+    "filters map feed";
   grid-template-columns: minmax(265px, 23%) minmax(0, 1fr) minmax(295px, 27%);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   gap: 0.65rem;
   min-height: 0;
   padding: 0.65rem 0.75rem;
@@ -474,52 +467,6 @@ body.soc-shell--document .soc-viewport {
 
 .soc-btn--ghost:hover {
   border-color: var(--soc-accent-cyan);
-  color: var(--soc-accent-cyan);
-}
-
-/* Bandeau inférieur de vecteurs et HUD */
-.soc-metrics-slot {
-  grid-area: metrics;
-  min-width: 0;
-}
-
-.soc-metrics-bar {
-  grid-area: metrics;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.5rem;
-  padding: 0.45rem 0.65rem;
-  border: 1px solid var(--soc-border-subtle);
-  border-radius: var(--soc-radius-lg);
-  background: var(--soc-bg-surface);
-  box-shadow: var(--soc-shadow-panel);
-}
-
-.soc-metric-pill {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.45rem;
-  padding: 0.35rem 0.6rem;
-  border: 1px solid var(--soc-border-subtle);
-  border-radius: var(--soc-radius-md);
-  background: var(--soc-bg-elevated);
-}
-
-.soc-metric-pill-label {
-  font-size: 0.72rem;
-  font-family: var(--soc-font-mono);
-  color: var(--soc-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.soc-metric-pill-value {
-  font-family: var(--soc-font-mono);
-  font-size: 1rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
   color: var(--soc-accent-cyan);
 }
 
@@ -1015,7 +962,6 @@ body.soc-shell--document .soc-viewport {
   .soc-console-grid {
     grid-template-areas:
       "map"
-      "metrics"
       "filters"
       "feed";
     grid-template-columns: 1fr;
@@ -1027,9 +973,6 @@ body.soc-shell--document .soc-viewport {
     min-height: 440px;
   }
 
-  .soc-metrics-bar {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 
   .soc-events-toolbar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1037,9 +980,6 @@ body.soc-shell--document .soc-viewport {
 }
 
 @media (max-width: 640px) {
-  .soc-metrics-bar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 
   .soc-events-toolbar {
     grid-template-columns: 1fr;
@@ -1137,4 +1077,16 @@ body.soc-shell--document .soc-viewport {
     font-family: var(--soc-font-mono);
     word-break: break-all;
   }
+}
+
+.soc-footer-vectors { flex: 1 0 100%; min-width: 0; }
+.soc-footer-vectors a.soc-vector-card { text-decoration: none; }
+@media print { .soc-footer-vectors { display: none; } }
+
+.status-indicator[data-status="PARTIEL"], .status-indicator[data-status="DÉGRADÉ"] {
+  background: var(--soc-warning-text);
+}
+.soc-panel, .soc-panel-body, .soc-map-island, .soc-page-container { min-width: 0; }
+.status-indicator:not([data-status="SYNCHRONISÉ"]) + .status-label strong {
+  color: var(--soc-warning-text);
 }

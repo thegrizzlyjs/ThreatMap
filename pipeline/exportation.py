@@ -21,7 +21,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
-from pipeline.correlateur import IncidentAnalytique, calculer_synthese_analytique
+from pipeline.correlateur import IncidentAnalytique, calculer_synthese_analytique, recouper_avis_kev
 
 # Modèles et constantes d'exportation
 from pipeline.modeles_export import (
@@ -30,6 +30,7 @@ from pipeline.modeles_export import (
     EXPORTS,
     STATUS_LABELS,
     CollectionIncidents,
+    Departements,
     ElementIncident,
     Flux,
     FraicheurSource,
@@ -48,6 +49,13 @@ from pipeline.validation import valider_donnees
 FEED_LIMIT: int = 200
 # Répertoire où sont enregistrés les schémas JSON
 SCHEMA_DIR: Path = Path(__file__).resolve().parent.parent / "schemas"
+
+
+def _departements(now: datetime) -> Departements:
+    reference = SCHEMA_DIR.parent / "web/geo/departements.geojson"
+    return Departements.model_validate(
+        {**json.loads(reference.read_text("utf-8")), "generated_at": now}
+    )
 
 
 def construire_elements(repo: Depot) -> list[ElementIncident]:
@@ -79,7 +87,7 @@ def _construire_element(
         org is not None
         and org.latitude is not None
         and org.longitude is not None
-        and precision in {"L1", "L2"}
+        and precision == "L2"
     )
     group: str | None = incident.group_name
     claim = f"claimed by {group}" if group else "claimed by unknown group"
@@ -119,7 +127,7 @@ def _construire_element(
 
 
 def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, str]:
-    """Génère le contenu JSON textuel des trois exports publics.
+    """Génère le contenu JSON textuel des quatre exports publics.
 
     Args:
         repo: Dépôt SQLite contenant les données consolidées.
@@ -176,10 +184,16 @@ def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, st
         **_champs_synthese_analytique(incidents_analytiques, now),
         vulnerabilities_total=len(vulnerabilities),
         advisories_total=len(advisories),
+        cert_kev_cves=recouper_avis_kev(advisories, vulnerabilities),
         sources=tuple(fraicheur(repo)),
     )
     # Regroupe les modèles instanciés
-    models = {"incidents.geojson": collection, "feed.json": feed, "stats.json": stats}
+    models = {
+        "incidents.geojson": collection,
+        "feed.json": feed,
+        "stats.json": stats,
+        "departements.geojson": _departements(now),
+    }
     # Sérialise chaque modèle en JSON indenté
     contents = {
         name: model.model_dump_json(indent=2, by_alias=True) for name, model in models.items()
@@ -427,9 +441,14 @@ def ecrire_exports(repo: Depot, out_dir: Path, now: datetime | None = None) -> l
             **_champs_synthese_analytique(agregats.incidents_analytiques, generated_at),
             vulnerabilities_total=len(vulnerabilites),
             advisories_total=len(avis),
+            cert_kev_cves=recouper_avis_kev(avis, vulnerabilites),
             sources=tuple(fraicheur(repo)),
         )
-        for name, model in (("feed.json", flux), ("stats.json", stats)):
+        for name, model in (
+            ("feed.json", flux),
+            ("departements.geojson", _departements(generated_at)),
+            ("stats.json", stats),
+        ):
             schema_path = SCHEMA_DIR / f"{name.split('.')[0]}.schema.json"
             document = json.loads(model.model_dump_json(by_alias=True))
             valider_donnees(document, schema_path)
@@ -451,9 +470,6 @@ def ecrire_exports(repo: Depot, out_dir: Path, now: datetime | None = None) -> l
     finally:
         for temporaire in chemins_temporaires.values():
             temporaire.unlink(missing_ok=True)
-    marqueur_demo = out_dir / "DEMO"
-    if marqueur_demo.exists():
-        marqueur_demo.unlink()
     return [out_dir / name for name in EXPORTS]
 
 
@@ -464,10 +480,15 @@ def valider_exports(out_dir: Path) -> None:
         out_dir: Répertoire contenant les fichiers d'export à contrôler.
     """
     # Valide chaque fichier par rapport à son modèle Pydantic
+    dates = set()
     for name, model in EXPORTS.items():
         contenu = (out_dir / name).read_text(encoding="utf-8")
         model.model_validate_json(contenu)
+        dates.add(json.loads(contenu)["generated_at"])
         valider_donnees(json.loads(contenu), SCHEMA_DIR / f"{name.split('.')[0]}.schema.json")
+
+    if len(dates) != 1:
+        raise ValueError("Générations incohérentes dans les exports")
 
 
 def schemas_export() -> dict[str, str]:

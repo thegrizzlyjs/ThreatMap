@@ -23,7 +23,7 @@ from pipeline.modeles import Vulnerabilite
 # URLs primaire et miroir de secours du catalogue CISA KEV
 URLS_FLUX: tuple[str, ...] = (
     "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
-    "https://raw.githubusercontent.com/cisagov/kev-data/principal/known_exploited_vulnerabilities.json",
+    "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json",
 )
 
 # URL de la page de référence officielle du catalogue
@@ -80,9 +80,10 @@ class CollecteurCisaKev(Collecteur):
         erreur: Exception | None = None
         for url in URLS_FLUX:
             try:
-                data = (
-                    await client_http.recuperer(url, headers={"Accept": "application/json"})
-                ).json()
+                response = await client_http.recuperer(url, headers={"Accept": "application/json"})
+                if response.status_code == 304:
+                    return {"vulnerabilities": []}
+                data = response.json()
             except Exception as exc:  # noqa: BLE001 - on tente le miroir officiel
                 erreur = exc
                 continue

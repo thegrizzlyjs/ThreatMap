@@ -13,19 +13,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # Chaîne d'identification par défaut pour les requêtes HTTP
-AGENT_UTILISATEUR_DEFAUT: str = (
-    "ThreatMap-SecurityBot/2.0 (+https://threatmap.local/bot; threat-intel-research@univ.edu)"
-)
+AGENT_UTILISATEUR_DEFAUT: str = "ThreatMap/1.0 (+https://github.com/thegrizzlyjs/ThreatMap)"
 
 
-@dataclass(frozen=True, init=False)
+@dataclass(frozen=True)
 class Parametres:
     """Paramètres globaux de configuration du pipeline."""
 
     # Chemin vers le fichier de base de données SQLite
     chemin_bd: str = "data/cybercarte.sqlite3"
-    # Dossier où stocker les données brutes téléchargées
-    dossier_brut: Path = Path("data/raw")
     # Dossier où enregistrer les fichiers d'export générés
     dossier_export: Path = Path("web/data")
     # Chemin vers le fichier markdown décrivant les sources
@@ -45,32 +41,12 @@ class Parametres:
     # Clé HMAC facultative, injectée par l'environnement pour les exclusions persistantes
     cle_hmac: str | None = None
 
-    def __init__(
-        self,
-        chemin_bd: str = "data/cybercarte.sqlite3",
-        dossier_brut: Path = Path("data/raw"),
-        dossier_export: Path = Path("web/data"),
-        fichier_sources: Path = Path("SOURCES.md"),
-        delai_requete: float = 1.0,
-        tentatives_max: int = 3,
-        delai_attente: float = 30.0,
-        agent_utilisateur: str = AGENT_UTILISATEUR_DEFAUT,
-        sources_desactivees: frozenset[str] = frozenset(),
-        cle_api_ransomware_live: str | None = None,
-        cle_hmac: str | None = None,
-    ) -> None:
-        """Initialise les paramètres immuables avec les valeurs fournies."""
-        object.__setattr__(self, "chemin_bd", chemin_bd)
-        object.__setattr__(self, "dossier_brut", dossier_brut)
-        object.__setattr__(self, "dossier_export", dossier_export)
-        object.__setattr__(self, "fichier_sources", fichier_sources)
-        object.__setattr__(self, "delai_requete", delai_requete)
-        object.__setattr__(self, "tentatives_max", tentatives_max)
-        object.__setattr__(self, "delai_attente", delai_attente)
-        object.__setattr__(self, "agent_utilisateur", agent_utilisateur)
-        object.__setattr__(self, "sources_desactivees", sources_desactivees)
-        object.__setattr__(self, "cle_api_ransomware_live", cle_api_ransomware_live)
-        object.__setattr__(self, "cle_hmac", cle_hmac)
+    def __post_init__(self) -> None:
+        """Refuse les délais non bornés et les nombres de reprises invalides."""
+        if not (0 < self.delai_attente <= 300 and 0 <= self.delai_requete <= 300):
+            raise ValueError("Délais HTTP hors limites")
+        if not 0 <= self.tentatives_max <= 10:
+            raise ValueError("Nombre de reprises hors limites")
 
     @classmethod
     def depuis_env(cls, env: Mapping[str, str] | None = None) -> "Parametres":
@@ -90,14 +66,12 @@ class Parametres:
         return cls(
             # Récupère le chemin de base de données ou la valeur par défaut
             chemin_bd=env.get("CYBERCARTE_DB_PATH", cls.chemin_bd),
-            # Récupère le dossier de données brutes ou la valeur par défaut
-            dossier_brut=Path(env.get("CYBERCARTE_RAW_DIR", str(cls.dossier_brut))),
             # Récupère le dossier d'export ou la valeur par défaut
             dossier_export=Path(env.get("CYBERCARTE_EXPORT_DIR", str(cls.dossier_export))),
             # Récupère le fichier des sources ou la valeur par défaut
             fichier_sources=Path(env.get("CYBERCARTE_SOURCES_FILE", str(cls.fichier_sources))),
             # Convertit et récupère le délai entre requêtes
-            delai_requete=float(env.get("CYBERCARTE_REQUEST_DELAY", cls.delai_requete)),
+            delai_requete=max(1.0, float(env.get("CYBERCARTE_REQUEST_DELAY", cls.delai_requete))),
             # Convertit et récupère le nombre de tentatives
             tentatives_max=int(env.get("CYBERCARTE_MAX_RETRIES", cls.tentatives_max)),
             # Convertit et récupère le timeout

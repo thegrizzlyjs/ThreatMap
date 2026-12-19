@@ -15,8 +15,7 @@ import SocLayout from '@layouts/SocLayout.astro';
     <ol>
       <li>
         <strong>Collecte contrôlée :</strong> agrégation périodique des seules sources marquées
-        <code>validated</code> dans <a href="/sources/">SOURCES.md</a>, avec archivage SHA-256 des
-        réponses brutes.
+        <code>validated</code> dans <a href="/sources/">SOURCES.md</a>, avec cache des validateurs HTTP sans archivage des réponses brutes.
       </li>
       <li>
         <strong>Normalisation et filtrage RGPD :</strong> conservation stricte des métadonnées
@@ -29,7 +28,7 @@ import SocLayout from '@layouts/SocLayout.astro';
         sur une fenêtre de 30 jours.
       </li>
       <li>
-        <strong>Rattachement et géocodage :</strong> réconciliation via l&apos;API Recherche
+        <strong>Rattachement et géocodage :</strong> sous réserve de validation des deux sources, réconciliation via l&apos;API Recherche
         d&apos;entreprises (DINUM) et positionnement au centre de la commune via la Géoplateforme
         IGN (jamais à une adresse exacte).
       </li>
@@ -42,7 +41,7 @@ import SocLayout from '@layouts/SocLayout.astro';
 
     <h2>Architecture Astro en îlots (Islands Architecture)</h2>
     <p>
-      Les pages éditoriales et documentaires livrent <strong>0 KB de JavaScript</strong>. Les futurs
+      Les pages éditoriales et documentaires livrent <strong>0 KB de JavaScript</strong>. Les
       composants cartographiques et de filtrage utilisent une hydratation ciblée
       (<code>client:visible</code>) et sérialisent l&apos;état uniquement via{' '}
       <code>URLSearchParams</code>, sans cookie ni stockage personnel.

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getIncidentSlug } from './incidents';
 import type { z } from 'zod';
 import {
   type DepartmentsGeoJson,
@@ -34,15 +35,10 @@ export function resolveWebRoot(startDir: string = LIB_DIR): string {
 }
 
 const WEB_ROOT = resolveWebRoot();
-const DEFAULT_DATA_DIR = path.join(WEB_ROOT, 'data');
-const DEFAULT_GEO_DIR = path.join(WEB_ROOT, 'geo');
+const DEFAULT_DATA_DIR = path.join(WEB_ROOT, 'public/data');
 
-export function resolveDataDir(overrideDir?: string): string {
-  return overrideDir ?? process.env['THREATMAP_DATA_DIR'] ?? DEFAULT_DATA_DIR;
-}
-
-export function resolveGeoDir(overrideDir?: string): string {
-  return overrideDir ?? process.env['THREATMAP_GEO_DIR'] ?? DEFAULT_GEO_DIR;
+function resolveDataDir(overrideDir?: string): string {
+  return overrideDir ?? DEFAULT_DATA_DIR;
 }
 
 function loadAndValidateJson<S extends z.ZodType>(
@@ -93,7 +89,7 @@ export function loadFeed(dataDir?: string): Feed {
 }
 
 export function loadDepartmentsGeoJson(geoDir?: string): DepartmentsGeoJson {
-  const dir = resolveGeoDir(geoDir);
+  const dir = resolveDataDir(geoDir);
   return loadAndValidateJson(
     path.join(dir, 'departements.geojson'),
     DepartmentsGeoJsonSchema,
@@ -101,9 +97,14 @@ export function loadDepartmentsGeoJson(geoDir?: string): DepartmentsGeoJson {
   );
 }
 
-export function isDemoDataset(dataDir?: string): boolean {
-  const dir = resolveDataDir(dataDir);
-  return existsSync(path.join(dir, 'DEMO'));
+export function incidentPaths(features: IncidentsCollection['features']) {
+  const seen = new Set<string>();
+  return features.map((feature) => {
+    const slug = getIncidentSlug(feature.properties.id);
+    if (seen.has(slug)) throw new Error('Collision de route incident');
+    seen.add(slug);
+    return { feature, slug };
+  });
 }
 
 export function formatUtcShort(isoDate: string): string {

@@ -23,13 +23,13 @@ function walkFiles(dir) {
 // 1. Store TypeScript ultra-léger < 2 KB (2048 octets)
 const astroAssets = readdirSync(ASTRO_DIR);
 const storeChunkName = astroAssets.find(
-  (name) => name.startsWith('soc-store') && name.endsWith('.js'),
+  (name) => name.startsWith('filterStore') && name.endsWith('.js'),
 );
-assert.ok(storeChunkName, 'Chunk soc-store*.js introuvable dans dist/_astro/');
+assert.ok(storeChunkName, 'Chunk filterStore*.js introuvable dans dist/_astro/');
 const storeBytes = statSync(path.join(ASTRO_DIR, storeChunkName)).size;
 assert.ok(
   storeBytes < 2048,
-  `Le store soc-store (${storeBytes} octets) dépasse la limite stricte de 2048 octets`,
+  `Le store filterStore (${storeBytes} octets) dépasse la limite stricte de 2048 octets`,
 );
 console.log(`OK store size: ${storeChunkName} = ${storeBytes} bytes (< 2048 B)`);
 
@@ -57,15 +57,16 @@ for (const rel of [
 }
 console.log('OK map-data endpoints & MapLibre CSP worker present');
 
-// 4. Audit des pages HTML compilées (0 KB JS sur 105 pages, CSP meta, zéro ressource distante)
+// 4. Audit des pages HTML compilées (0 KB JS sur les pages éditoriales, CSP meta, zéro ressource distante)
 const allFiles = walkFiles(DIST_DIR);
 const htmlFiles = allFiles.filter((file) => file.endsWith('.html'));
-assert.ok(htmlFiles.length >= 107, `Attendu >= 107 pages HTML, trouvé ${htmlFiles.length}`);
+const stats = JSON.parse(readFileSync(path.join(DIST_DIR, 'data/stats.json'), 'utf8'));
+assert.equal(htmlFiles.length, 7 + stats.incidents_total);
 
 const incidentHtmlFiles = htmlFiles.filter((file) =>
   file.includes(`${path.sep}incidents${path.sep}`),
 );
-assert.ok(incidentHtmlFiles.length >= 100, 'Attendu >= 100 fiches incidents');
+assert.equal(incidentHtmlFiles.length, stats.incidents_total);
 
 const zeroJsHtmlFiles = htmlFiles.filter(
   (file) =>
@@ -90,6 +91,12 @@ for (const file of htmlFiles) {
     /http-equiv=["']content-security-policy["']/i.test(html),
     `Balise CSP manquante dans ${file}`,
   );
+  for (const [, ref] of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
+    const link = new URL(ref, 'https://local.invalid');
+    assert.equal(link.origin, 'https://local.invalid');
+    const target = path.join(DIST_DIR, link.pathname, link.pathname.endsWith('/') ? 'index.html' : '');
+    assert.ok(statSync(target).isFile(), 'Lien cassé dans ' + file + ' : ' + ref);
+  }
   assert.ok(!/<script[^>]+src=["']https?:\/\//i.test(html), `Script distant détecté dans ${file}`);
   assert.ok(!/<link[^>]+href=["']https?:\/\//i.test(html), `Feuille distante détectée dans ${file}`);
 }
@@ -97,6 +104,7 @@ for (const file of htmlFiles) {
 // 5. Étanchéité éthique sur 100 % des fiches incidents générées
 for (const file of incidentHtmlFiles) {
   const html = readFileSync(file, 'utf-8');
+  assert.match(html, /REVENDICATION NON VÉRIFIÉE|CONFIRMÉ ANSSI \/ CERT|CONFIRMÉ PUBLIQUEMENT|Démenti publiquement/);
   assert.ok(html.includes('claimed by '), `Mention "claimed by " manquante dans ${file}`);
   assert.ok(
     html.includes("Revendiqué n'est pas confirmé"),

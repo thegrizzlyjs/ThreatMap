@@ -1,4 +1,4 @@
-import type { PeriodWindow, SeverityFilter, SocFilterState } from './soc-store';
+import type { PeriodWindow, SeverityFilter, SocFilterState } from './filterStore';
 
 export interface FilterableIncident {
   readonly date: string;
@@ -41,14 +41,12 @@ export function isWithinPeriod(
   referenceIsoDate?: string,
 ): boolean {
   if (periode === 'all') return true;
-  const itemMs = Date.parse(dateStr.slice(0, 10));
-  if (Number.isNaN(itemMs)) return false;
-  const refDate = (referenceIsoDate ?? new Date().toISOString()).slice(0, 10);
-  const refMs = Date.parse(refDate);
-  if (Number.isNaN(refMs)) return true;
-  const diffDays = (refMs - itemMs) / 86_400_000;
-  const limit = periode === '24h' ? 1 : periode === '7d' ? 7 : 30;
-  return diffDays >= -1 && diffDays <= limit;
+  const itemMs = Date.parse(dateStr);
+  const ref = referenceIsoDate ?? new Date().toISOString();
+  const refMs = Date.parse(dateStr.length === 10 ? ref.slice(0, 10) : ref);
+  const age = refMs - itemMs;
+  const days = periode === '24h' ? 1 : periode === '7d' ? 7 : 30;
+  return age >= 0 && age < days * 86_400_000;
 }
 
 /**
@@ -70,7 +68,7 @@ export function matchesIncidentFilter(
   if (filters.severite !== 'all' && item.severity !== filters.severite) return false;
   if (filters.statut !== 'all' && item.status !== filters.statut) return false;
   if (filters.secteur !== 'all') {
-    const allowed = SECTOR_TO_NAF[filters.secteur];
+    const allowed = Object.hasOwn(SECTOR_TO_NAF, filters.secteur) ? SECTOR_TO_NAF[filters.secteur] : undefined;
     if (allowed ? !allowed.includes(item.nafSection) : item.nafSection !== filters.secteur) {
       return false;
     }
