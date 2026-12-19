@@ -1,22 +1,14 @@
 ---
+import { incidentEntriesForBuild } from '@lib/collections';
 import { getCollection, getEntry } from 'astro:content';
 import InteractiveMap from '@components/InteractiveMap';
-import VectorHudBar from '@components/VectorHudBar';
 import SocLayout from '@layouts/SocLayout.astro';
 import { getIncidentHref } from '@lib/incidents';
-import { isDemoDataset } from '@lib/pipeline-data';
 import { formatClaimAttribution, getVerificationMeta, type VerificationStatus } from '@lib/schemas';
 import { computeIncidentSeverity } from '@lib/soc-filters';
-import { loadGovernedSources } from '@lib/sources';
-import {
-  buildCompactVectorIncidents,
-  buildStaticVectorContext,
-  computeVectorSummaries,
-} from '@lib/vectors';
-
 const statsEntry = await getEntry('stats', 'current');
 const feedEntry = await getEntry('feed', 'current');
-const incidentEntries = await getCollection('incidents');
+const incidentEntries = await incidentEntriesForBuild();
 const departmentEntries = await getCollection('departments');
 
 if (!statsEntry || !feedEntry) {
@@ -25,8 +17,6 @@ if (!statsEntry || !feedEntry) {
 
 const stats = statsEntry.data;
 const feed = feedEntry.data;
-const isDemo = isDemoDataset();
-const { sources } = loadGovernedSources();
 
 const deptNameByCode = new Map<string, string>(
   departmentEntries.map((entry) => [entry.data.properties.code, entry.data.properties.nom]),
@@ -53,7 +43,7 @@ for (const feature of sortedIncidents) {
   }
 }
 
-const departmentOptions = [...departmentCounts.entries()]
+const departmentOptions = [...deptNameByCode.keys()].map((code): [string, number] => [code, departmentCounts.get(code) ?? 0])
   .sort((a, b) => a[0].localeCompare(b[0]))
   .map(([code, count]) => ({
     code,
@@ -65,9 +55,6 @@ const nafOptions = [...nafSet].sort((a, b) => a.localeCompare(b));
 const groupOptions = [...groupSet].sort((a, b) => a.localeCompare(b));
 const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed', 'denied'];
 
-const staticVectorContext = buildStaticVectorContext(stats, feed, sources);
-const compactIncidents = buildCompactVectorIncidents(sortedIncidents, stats);
-const initialVectors = computeVectorSummaries(compactIncidents, staticVectorContext);
 ---
 
 <SocLayout
@@ -75,15 +62,13 @@ const initialVectors = computeVectorSummaries(compactIncidents, staticVectorCont
   activeRoute="carte"
   layoutMode="console"
   interactiveTheme={true}
-  generatedAt={stats.generated_at}
   disclaimer={feed.disclaimer}
-  isDemo={isDemo}
 >
   <div class="soc-console-grid" data-generated-at={stats.generated_at}>
     <aside class="soc-panel soc-panel--filters" aria-labelledby="filters-heading">
       <header class="soc-panel-header">
         <h2 id="filters-heading" class="soc-panel-title">Filtrage multicritères</h2>
-        <span class="soc-panel-meta">URLSearchParams</span>
+
       </header>
       <div class="soc-panel-body">
         <details class="soc-filter-drawer" open>
@@ -116,7 +101,7 @@ const initialVectors = computeVectorSummaries(compactIncidents, staticVectorCont
             <div class="soc-filter-field">
               <label for="filter-dept">Département</label>
               <select id="filter-dept" name="dept" class="soc-select">
-                <option value="all">Tous ({departmentOptions.length} actifs)</option>
+                <option value="all">Tous ({departmentCounts.size} actifs)</option>
                 {
                   departmentOptions.map((dept) => (
                     <option value={dept.code}>
@@ -165,7 +150,7 @@ const initialVectors = computeVectorSummaries(compactIncidents, staticVectorCont
                 name="q"
                 type="search"
                 class="soc-input"
-                placeholder="Ex. Lyon, groupe-delta..."
+                placeholder="Commune ou organisation"
                 autocomplete="off"
               />
             </div>
@@ -202,7 +187,7 @@ const initialVectors = computeVectorSummaries(compactIncidents, staticVectorCont
               })
             ) : (
               <li class="soc-metric-row">
-                <span>Aucune activité récente sur 30j</span>
+                <span>Aucune revendication recensée sur 30 jours</span>
                 <data value="0">0</data>
               </li>
             )
@@ -214,10 +199,10 @@ const initialVectors = computeVectorSummaries(compactIncidents, staticVectorCont
     <section class="soc-panel soc-panel--map" aria-labelledby="map-stage-heading">
       <header class="soc-panel-header">
         <h1 id="map-stage-heading" class="soc-panel-title">
-          Vue SOC &amp; Cartographie Territoriale — France
+          Carte des signalements en France
         </h1>
         <span id="map-dept-counter" class="soc-panel-meta">
-          {departmentEntries.length} contours · {departmentOptions.length} actifs
+          {departmentEntries.length} contours · {departmentCounts.size} actifs
         </span>
       </header>
       <div class="soc-panel-body">
@@ -232,7 +217,7 @@ const initialVectors = computeVectorSummaries(compactIncidents, staticVectorCont
 
     <section class="soc-panel soc-panel--feed" aria-labelledby="feed-heading">
       <header class="soc-panel-header">
-        <h2 id="feed-heading" class="soc-panel-title">Signalements &amp; Fiches</h2>
+        <h2 id="feed-heading" class="soc-panel-title">Signalements et avis</h2>
         <span id="feed-visible-count" class="soc-panel-meta">
           {sortedIncidents.length} / {sortedIncidents.length}
         </span>
@@ -242,7 +227,7 @@ const initialVectors = computeVectorSummaries(compactIncidents, staticVectorCont
           {
             sortedIncidents.map((feature) => {
               const props = feature.properties;
-              const verification = getVerificationMeta(props.status);
+              const verification = getVerificationMeta(props.status, props.sources);
               const attribution = formatClaimAttribution(props);
               const deptSummary = props.department
                 ? stats.departments_summary[props.department]
@@ -294,19 +279,24 @@ const initialVectors = computeVectorSummaries(compactIncidents, staticVectorCont
             })
           }
         </ul>
-        <p id="feed-empty-state" class="soc-empty-state" hidden>
-          Aucun signalement ne correspond aux critères sélectionnés.
+        <p id="feed-empty-state" class="soc-empty-state" hidden={sortedIncidents.length > 0}>
+          {sortedIncidents.length ? 'Aucun signalement ne correspond aux critères sélectionnés.' :
+            'Aucune revendication disponible. Les avis CERT-FR et les vulnérabilités KEV ne sont pas des incidents géolocalisés.'}
         </p>
+        {sortedIncidents.length === 0 && <>
+          {feed.advisories.length > 0 && <h3 class="soc-section-heading">Dernières publications du CERT-FR</h3>}
+          <ul class="soc-incident-list">
+            {feed.advisories.slice(0, 6).map(adv => <li class="soc-incident-item">
+              <time class="soc-incident-meta" datetime={adv.published_at}>{adv.published_at} · CERT-FR</time>
+              <a class="soc-incident-org" href={adv.url} rel="noreferrer">{adv.title}</a>
+              <span class="soc-badge soc-badge--nominal">AVIS OFFICIEL</span>
+            </li>)}
+          </ul>
+          <a href="/evenements/">Journal des événements</a>
+        </>}
       </div>
     </section>
 
-    <section class="soc-metrics-slot" aria-label="Barre basse des vecteurs et HUD">
-      <VectorHudBar
-        client:visible
-        initialVectors={initialVectors}
-        generatedAt={stats.generated_at}
-      />
-    </section>
   </div>
 
   <script>
@@ -319,7 +309,7 @@ const initialVectors = computeVectorSummaries(compactIncidents, staticVectorCont
       type SeverityFilter,
       type SocFilterState,
       updateSocFilters,
-    } from '@lib/soc-store';
+    } from '@lib/filterStore';
 
     const gridEl = document.querySelector<HTMLElement>('.soc-console-grid');
     const generatedAt = gridEl?.dataset['generatedAt'] ?? '';
@@ -385,17 +375,7 @@ const initialVectors = computeVectorSummaries(compactIncidents, staticVectorCont
       }
 
       if (eventsLink instanceof HTMLAnchorElement) {
-        const themeParam = new URLSearchParams(window.location.search).get('theme');
-        const target = new URL('/evenements/', window.location.origin);
-        if (state.periode !== 'all') target.searchParams.set('periode', state.periode);
-        if (state.secteur !== 'all') target.searchParams.set('secteur', state.secteur);
-        if (state.dept !== 'all') target.searchParams.set('dept', state.dept);
-        if (state.groupe !== 'all') target.searchParams.set('groupe', state.groupe);
-        if (state.severite !== 'all') target.searchParams.set('severite', state.severite);
-        if (state.statut !== 'all') target.searchParams.set('statut', state.statut);
-        if (state.q.trim()) target.searchParams.set('q', state.q.trim());
-        if (themeParam) target.searchParams.set('theme', themeParam);
-        eventsLink.href = `${target.pathname}${target.search}`;
+        eventsLink.href = '/evenements/' + window.location.search;
       }
     };
 

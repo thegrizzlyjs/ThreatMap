@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveWebRoot } from './pipeline-data';
+import { resolveWebRoot } from './threatData';
 
 export type SourceGovernanceStatus = 'validated' | 'to verify' | 'rejected';
 

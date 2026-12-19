@@ -29,12 +29,20 @@ export const LocationPrecisionSchema = z.enum(['L1', 'L2', 'L3', 'L4']);
 
 export type LocationPrecision = z.infer<typeof LocationPrecisionSchema>;
 
+const PublicUrlSchema = z
+  .url({ protocol: /^https?$/ })
+  .max(2083)
+  .refine((value) => {
+    const url = new URL(value);
+    return !url.username && !url.password && !url.hostname.endsWith('.onion');
+  });
+
 export const SourceExportSchema = z
   .object({
     name: z.string(),
     type: z.string(),
-    url: z.url().min(1).max(2083),
-    published_at: z.string(),
+    url: PublicUrlSchema,
+    published_at: z.iso.date(),
   })
   .strict();
 
@@ -42,14 +50,14 @@ export type SourceExport = z.infer<typeof SourceExportSchema>;
 
 export const IncidentPropertiesSchema = z
   .object({
-    id: z.string(),
-    organization: z.string(),
+    id: z.string().min(1),
+    organization: z.string().trim().min(1),
     claimed_by: z.string().nullable(),
-    claim_label: z.string(),
+    claim_label: z.string().startsWith('claimed by '),
     threat_type: z.string(),
     status: VerificationStatusSchema,
     status_label: z.string(),
-    first_claim_date: z.string(),
+    first_claim_date: z.iso.date(),
     sector: z.string().nullable(),
     naf_section: z.string().nullable(),
     siren: z.string().nullable(),
@@ -65,7 +73,7 @@ export type IncidentProperties = z.infer<typeof IncidentPropertiesSchema>;
 export const PointGeometrySchema = z
   .object({
     type: z.literal('Point'),
-    coordinates: z.tuple([z.number(), z.number()]),
+    coordinates: z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]),
   })
   .strict();
 
@@ -74,7 +82,7 @@ export type PointGeometry = z.infer<typeof PointGeometrySchema>;
 export const IncidentFeatureSchema = z
   .object({
     type: z.literal('Feature'),
-    id: z.string(),
+    id: z.string().min(1),
     geometry: PointGeometrySchema.nullable(),
     properties: IncidentPropertiesSchema,
   })
@@ -85,7 +93,7 @@ export type IncidentFeature = z.infer<typeof IncidentFeatureSchema>;
 export const IncidentsCollectionSchema = z
   .object({
     type: z.literal('FeatureCollection'),
-    generated_at: z.string(),
+    generated_at: z.iso.datetime({ offset: true }),
     disclaimer: z.string(),
     attribution: z.array(z.string()),
     features: z.array(IncidentFeatureSchema),
@@ -124,7 +132,7 @@ export type ThreatActor = z.infer<typeof ThreatActorSchema>;
 
 export const CriticalAlertSchema = z
   .object({
-    id: z.string(),
+    id: z.string().min(1),
     severity: z.literal('CRITICAL'),
     department: z.string(),
     sector: z.string(),
@@ -138,8 +146,8 @@ export type CriticalAlert = z.infer<typeof CriticalAlertSchema>;
 export const SourceFreshnessSchema = z
   .object({
     source: z.string(),
-    last_success: z.string().nullable(),
-    last_status: z.string().nullable(),
+    last_success: z.iso.datetime({ offset: true }).nullable(),
+    last_status: z.enum(['running', 'success', 'failed', 'skipped']).nullable(),
   })
   .strict();
 
@@ -147,7 +155,7 @@ export type SourceFreshness = z.infer<typeof SourceFreshnessSchema>;
 
 export const StatsSchema = z
   .object({
-    generated_at: z.string(),
+    generated_at: z.iso.datetime({ offset: true }),
     incidents_total: z.number().int(),
     incidents_located: z.number().int(),
     by_status: z.record(z.string(), z.number().int()),
@@ -161,6 +169,7 @@ export const StatsSchema = z
     vulnerabilities_total: z.number().int(),
     advisories_total: z.number().int(),
     sources: z.array(SourceFreshnessSchema),
+    cert_kev_cves: z.array(z.string().regex(/^CVE-\d{4}-\d{4,}$/)),
   })
   .strict();
 
@@ -174,12 +183,12 @@ export const VulnerabilitySchema = z
     name: z.string(),
     short_description: z.string(),
     required_action: z.string(),
-    date_added: z.string(),
-    due_date: z.string().nullable().default(null),
+    date_added: z.iso.date(),
+    due_date: z.iso.date().nullable().default(null),
     known_ransomware_use: z.boolean(),
     cwes: z.array(z.string()).default([]),
     source_name: z.string(),
-    source_url: z.url().min(1).max(2083),
+    source_url: PublicUrlSchema,
   })
   .strict();
 
@@ -190,8 +199,8 @@ export const SecurityAdvisorySchema = z
     source_name: z.string(),
     kind: z.string(),
     title: z.string().max(300),
-    url: z.url().min(1).max(2083),
-    published_at: z.string(),
+    url: PublicUrlSchema,
+    published_at: z.iso.date(),
     excerpt: z.string().max(300),
     cves: z.array(z.string()).default([]),
   })
@@ -201,7 +210,7 @@ export type SecurityAdvisory = z.infer<typeof SecurityAdvisorySchema>;
 
 export const FeedSchema = z
   .object({
-    generated_at: z.string(),
+    generated_at: z.iso.datetime({ offset: true }),
     disclaimer: z.string(),
     attribution: z.array(z.string()),
     incidents: z.array(IncidentPropertiesSchema),
@@ -212,7 +221,7 @@ export const FeedSchema = z
 
 export type Feed = z.infer<typeof FeedSchema>;
 
-const CoordinatePairSchema = z.array(z.number()).min(2);
+const CoordinatePairSchema = PointGeometrySchema.shape.coordinates;
 
 export const PolygonGeometrySchema = z
   .object({
@@ -246,7 +255,8 @@ export type DepartmentBoundaryFeature = z.infer<typeof DepartmentBoundaryFeature
 export const DepartmentsGeoJsonSchema = z
   .object({
     type: z.literal('FeatureCollection'),
-    attribution: z.string().optional(),
+    generated_at: z.iso.datetime({ offset: true }),
+    attribution: z.string().min(1),
     features: z.array(DepartmentBoundaryFeatureSchema),
   })
   .strict();

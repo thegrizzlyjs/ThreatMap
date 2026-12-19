@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { matchesIncidentFilter } from '@lib/soc-filters';
-import { updateSocFilters } from '@lib/soc-store';
+import { updateSocFilters } from '@lib/filterStore';
 import { useSocFilters } from '@lib/use-soc-filters';
 import {
   computeVectorSummaries,
-  type VectorId,
   type VectorsDataPayload,
   type VectorSummary,
 } from '@lib/vectors';
@@ -18,7 +17,7 @@ export interface VectorHudBarProps {
 export default function VectorHudBar({ initialVectors, generatedAt }: VectorHudBarProps) {
   const filters = useSocFilters();
   const [payload, setPayload] = useState<VectorsDataPayload | null>(null);
-  const [activeId, setActiveId] = useState<VectorId | null>(null);
+  const activeId = filters.vecteur === 'all' ? null : filters.vecteur;
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -52,12 +51,22 @@ export default function VectorHudBar({ initialVectors, generatedAt }: VectorHudB
 
   useEffect(() => {
     if (!activeId) return;
+    lastTriggerRef.current ??= document.querySelector<HTMLButtonElement>('[data-vector-btn="' + activeId + '"]');
     closeBtnRef.current?.focus();
 
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Tab') {
+        const controls = closeBtnRef.current?.closest('section')?.querySelectorAll<HTMLElement>('button, a[href]');
+        if (controls?.length) {
+          const first = controls[0]!;
+          const last = controls[controls.length - 1]!;
+          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+        }
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
-        setActiveId(null);
+        updateSocFilters({ vecteur: 'all' });
         lastTriggerRef.current?.focus();
       }
     };
@@ -66,7 +75,7 @@ export default function VectorHudBar({ initialVectors, generatedAt }: VectorHudB
   }, [activeId]);
 
   const closeModal = (): void => {
-    setActiveId(null);
+    updateSocFilters({ vecteur: 'all' });
     lastTriggerRef.current?.focus();
   };
 
@@ -83,7 +92,7 @@ export default function VectorHudBar({ initialVectors, generatedAt }: VectorHudB
             aria-expanded={activeId === vector.id ? 'true' : 'false'}
             onClick={(event) => {
               lastTriggerRef.current = event.currentTarget;
-              setActiveId((prev) => (prev === vector.id ? null : vector.id));
+              updateSocFilters({ vecteur: vector.id });
             }}
           >
             <span class="soc-vector-meta">
@@ -172,7 +181,8 @@ export default function VectorHudBar({ initialVectors, generatedAt }: VectorHudB
                   {activeVector.actionLabel}
                 </button>
               ) : activeVector.actionHref ? (
-                <a class="soc-btn" href={activeVector.actionHref}>
+                <a class="soc-btn" href={activeVector.actionHref.startsWith('/evenements/')
+                  ? '/evenements/' + window.location.search : activeVector.actionHref}>
                   {activeVector.actionLabel}
                 </a>
               ) : null}

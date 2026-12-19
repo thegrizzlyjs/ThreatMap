@@ -1,13 +1,15 @@
 import type { APIRoute } from 'astro';
-import { getCollection, getEntry } from 'astro:content';
+import { incidentEntriesForBuild } from '@lib/collections';
+import { getEntry } from 'astro:content';
 import { buildMapIncidentsGeoJson } from '@lib/map-data';
 
 export const GET: APIRoute = async () => {
-  const incidentEntries = await getCollection('incidents');
+  const incidentEntries = await incidentEntriesForBuild();
   const statsEntry = await getEntry('stats', 'current');
+  if (!statsEntry) throw new Error("Statistiques manquantes");
   const geojson = buildMapIncidentsGeoJson(
     incidentEntries.map((entry) => entry.data),
-    statsEntry?.data,
+    statsEntry.data,
   );
 
   return new Response(JSON.stringify(geojson), {

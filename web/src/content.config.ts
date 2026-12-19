@@ -4,7 +4,7 @@ import {
   loadFeed,
   loadIncidentsCollection,
   loadStats,
-} from './lib/pipeline-data';
+} from './lib/threatData';
 import {
   DepartmentBoundaryFeatureSchema,
   FeedSchema,

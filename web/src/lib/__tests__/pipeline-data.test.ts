@@ -10,12 +10,11 @@ import {
 } from '../incidents';
 import {
   formatUtcShort,
-  isDemoDataset,
   loadDepartmentsGeoJson,
   loadFeed,
   loadIncidentsCollection,
   loadStats,
-} from '../pipeline-data';
+} from '../threatData';
 import { formatClaimAttribution, getVerificationMeta } from '../schemas';
 import { loadGovernedSources } from '../sources';
 
@@ -30,10 +29,9 @@ describe('Pont de données Python -> Astro (Zod & chargeurs)', () => {
     expect(incidents.features.length).toBe(stats.incidents_total);
     expect(incidents.disclaimer.length).toBeGreaterThan(10);
 
-    expect(feed.incidents.length).toBe(stats.incidents_total);
+    expect(feed.incidents.length).toBe(Math.min(200, stats.incidents_total));
     expect(departments.type).toBe('FeatureCollection');
     expect(departments.features.length).toBe(109);
-    expect(typeof isDemoDataset()).toBe('boolean');
   });
 
   it('impose la mention "claimed by " et distingue les statuts de vérification', () => {
@@ -50,6 +48,12 @@ describe('Pont de données Python -> Astro (Zod & chargeurs)', () => {
       'claimed by Akira · démenti',
     );
 
+    expect(getVerificationMeta('confirmed', [
+      { type: 'official_authority', url: 'https://cert.cyber.gouv.fr/alerte/' },
+    ]).label).toBe('CONFIRMÉ ANSSI / CERT');
+    expect(getVerificationMeta('confirmed', [
+      { type: 'press', url: 'https://example.org/' },
+    ]).label).not.toContain('ANSSI');
     const claimedMeta = getVerificationMeta('claimed');
     const confirmedMeta = getVerificationMeta('confirmed');
     expect(claimedMeta.institutionalBadge).toContain('non vérifiée');
@@ -90,15 +94,15 @@ describe('Pont de données Python -> Astro (Zod & chargeurs)', () => {
   });
 
   it('produit des slugs sûrs, bloque les URL non HTTP et unifie les événements', () => {
-    expect(getIncidentSlug('demo-0001')).toBe('demo-0001');
-    expect(getIncidentHref('demo-0001')).toBe('/incidents/demo-0001/');
+    expect(getIncidentSlug('inc-0001')).toBe('inc-0001');
+    expect(getIncidentHref('inc-0001')).toBe('/incidents/inc-0001/');
 
     const unsafeSlug = getIncidentSlug('inc/../../xss?x=1');
     expect(unsafeSlug).toMatch(/^[a-z0-9_-]+-[0-9a-f]{12}$/);
     expect(getIncidentHref('inc/../../xss?x=1')).toBe(`/incidents/${unsafeSlug}/`);
 
     expect(isSafeHttpUrl('https://www.cert.ssi.gouv.fr/alerte/')).toBe(true);
-    expect(isSafeHttpUrl('http://demo.invalid/1')).toBe(true);
+    expect(isSafeHttpUrl('http://example.org/1')).toBe(true);
     expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
     expect(isSafeHttpUrl('data:text/html,xss')).toBe(false);
 
@@ -106,9 +110,12 @@ describe('Pont de données Python -> Astro (Zod & chargeurs)', () => {
     const feed = loadFeed();
     const events = buildUnifiedEvents(incidents.features, feed);
     expect(events.length).toBeGreaterThanOrEqual(incidents.features.length);
-    const firstIncidentEvent = events.find((ev) => ev.kind === 'incident');
-    expect(firstIncidentEvent?.attribution).toContain('claimed by ');
-    expect(firstIncidentEvent?.href).toMatch(/^\/incidents\/.+\/$/);
+    const claims = events.filter(ev => ev.kind === 'incident');
+    expect(claims).toHaveLength(incidents.features.length);
+    for (const event of claims) {
+      expect(event.attribution).toContain('claimed by ');
+      expect(event.href).toMatch(/^\/incidents\/.+\/$/);
+    }
   });
 
   it('parse correctement la gouvernance des sources dans SOURCES.md', () => {

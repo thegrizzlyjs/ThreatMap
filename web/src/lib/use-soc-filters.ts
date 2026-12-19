@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import { $socFilters, type SocFilterState } from './soc-store';
+import { $socFilters, type SocFilterState } from './filterStore';
 
 /**
- * Abonnement Preact minimaliste au micro-store SOC sans dépendance externe.
+ * Abonnement Preact minimaliste au store partagé Nano Stores.
  */
 export function useSocFilters(): SocFilterState {
   const [filters, setFilters] = useState<SocFilterState>(() => $socFilters.get());

@@ -1,14 +1,14 @@
 ---
+import { incidentEntriesForBuild } from '@lib/collections';
 import { getCollection, getEntry } from 'astro:content';
 import SocLayout from '@layouts/SocLayout.astro';
 import { buildUnifiedEvents } from '@lib/incidents';
-import { isDemoDataset } from '@lib/pipeline-data';
 import { getVerificationMeta, type VerificationStatus } from '@lib/schemas';
 import { computeIncidentSeverity } from '@lib/soc-filters';
 
 const statsEntry = await getEntry('stats', 'current');
 const feedEntry = await getEntry('feed', 'current');
-const incidentEntries = await getCollection('incidents');
+const incidentEntries = await incidentEntriesForBuild();
 
 if (!statsEntry || !feedEntry) {
   throw new Error('Collections stats ou feed introuvables lors du build Astro.');
@@ -16,20 +16,13 @@ if (!statsEntry || !feedEntry) {
 
 const stats = statsEntry.data;
 const feed = feedEntry.data;
-const isDemo = isDemoDataset();
 
 const events = buildUnifiedEvents(
   incidentEntries.map((entry) => entry.data),
   feed,
 );
 
-const departmentCodes = Array.from(
-  new Set(
-    events
-      .map((ev) => ev.department)
-      .filter((dept): dept is string => typeof dept === 'string' && dept.length > 0),
-  ),
-).sort((a, b) => a.localeCompare(b));
+const departmentCodes = (await getCollection('departments')).map(e => e.data.properties.code).sort();
 
 const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed', 'denied'];
 ---
@@ -40,9 +33,7 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
   activeRoute="evenements"
   layoutMode="document"
   interactiveTheme={true}
-  generatedAt={stats.generated_at}
   disclaimer={feed.disclaimer}
-  isDemo={isDemo}
 >
   <section
     class="soc-page-container"
@@ -51,9 +42,10 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
   >
     <h1 id="events-heading">Événements en direct &amp; Journal chronologique</h1>
     <p>
-      Flux chronologique unifié des signalements publics, avis institutionnels (CERT-FR) et
-      vulnérabilités activement exploitées (CISA KEV). Les filtres opèrent instantanément côté
-      client et se synchronisent dans l&apos;URL sans cookie ni session.
+      Dernier export du <time datetime={stats.generated_at}>{stats.generated_at.slice(0, 10)}</time>.
+      Le journal rassemble les revendications et les 200 dernières entrées au maximum de chaque
+      flux institutionnel. {stats.cert_kev_cves.length} CVE citées par le CERT-FR figurent aussi
+      dans le catalogue KEV complet. Ce recoupement ne confirme aucun incident.
     </p>
 
     <form
@@ -75,11 +67,14 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
 
       <div class="soc-filter-field">
         <label for="events-kind">Type d&apos;événement</label>
-        <select id="events-kind" name="kind" class="soc-select">
+        <select id="events-kind" name="vecteur" class="soc-select">
           <option value="all">Tous les types</option>
-          <option value="incident">Incidents revendiqués</option>
-          <option value="advisory">Avis de sécurité</option>
-          <option value="vulnerability">Vulnérabilités KEV</option>
+          <option value="ransomware">Incidents revendiqués</option>
+          <option value="certfr">Avis CERT-FR</option>
+          <option value="kev">Vulnérabilités KEV</option>
+          <option value="oiv">Secteurs critiques</option>
+          <option value="euvd">EUVD</option>
+          <option value="misp">MISP</option>
         </select>
       </div>
 
@@ -139,7 +134,7 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
                 : undefined;
               const severity = ev.status
                 ? computeIncidentSeverity(ev.status, deptSummary?.status)
-                : 'critique';
+                : '';
               const searchBlob = [
                 ev.title,
                 ev.attribution,
@@ -181,7 +176,10 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
                     )}
                     {ev.excerpt && <div class="soc-incident-meta">{ev.excerpt}</div>}
                   </td>
-                  <td>{ev.attribution}</td>
+                  <td>{ev.attribution}
+                    {ev.cves.filter(cve => stats.cert_kev_cves.includes(cve)).map(cve =>
+                      <div class="soc-incident-meta">{cve} · CERT-FR et KEV</div>)}
+                  </td>
                   <td>
                     {ev.statusMeta ? (
                       <span
@@ -218,132 +216,52 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
       </table>
     </div>
 
-    <p id="events-empty-state" class="soc-empty-state" hidden>
+    <p id="events-empty-state" class="soc-empty-state" hidden={events.length > 0}>
       Aucun événement ne correspond aux filtres actifs.
     </p>
   </section>
 
   <script>
-    import { isWithinPeriod, SECTOR_TO_NAF } from '@lib/soc-filters';
-    import type { PeriodWindow } from '@lib/soc-store';
+    import { matchesIncidentFilter } from '@lib/soc-filters';
+    import { $socFilters, hydrateSocFiltersFromUrl, resetSocFilters, updateSocFilters } from '@lib/filterStore';
+    import type { VectorId } from '@lib/vectors';
 
-    const container = document.querySelector<HTMLElement>('.soc-page-container');
-    const generatedAt = container?.dataset['generatedAt'] ?? '';
-
-    const qInput = document.getElementById('events-q');
-    const eventsForm = document.getElementById('soc-events-filters');
-    const kindSelect = document.getElementById('events-kind');
-    const statusSelect = document.getElementById('events-status');
-    const deptSelect = document.getElementById('events-dept');
-    const resetBtn = document.getElementById('events-reset');
-    const counterEl = document.getElementById('events-counter');
-    const emptyEl = document.getElementById('events-empty-state');
-
+    const generatedAt = document.querySelector<HTMLElement>('.soc-page-container')!.dataset['generatedAt'];
+    const form = document.querySelector<HTMLFormElement>('#soc-events-filters')!;
+    const q = form.querySelector<HTMLInputElement>('#events-q')!;
+    const vector = form.querySelector<HTMLSelectElement>('#events-kind')!;
+    const status = form.querySelector<HTMLSelectElement>('#events-status')!;
+    const dept = form.querySelector<HTMLSelectElement>('#events-dept')!;
     const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('[data-event-row]'));
+    const kinds = { incident: 'ransomware', vulnerability: 'kev', advisory: 'certfr' };
 
-    const setSelectIfValid = (el: HTMLSelectElement | null, value: string | null): void => {
-      if (!el || !value) return;
-      const exists = Array.from(el.options).some((opt) => opt.value === value);
-      if (exists) el.value = value;
-    };
-
-    const params = new URLSearchParams(window.location.search);
-    if (qInput instanceof HTMLInputElement && params.get('q')) {
-      qInput.value = params.get('q') ?? '';
-    }
-    if (kindSelect instanceof HTMLSelectElement) setSelectIfValid(kindSelect, params.get('kind'));
-    if (statusSelect instanceof HTMLSelectElement) {
-      setSelectIfValid(statusSelect, params.get('statut') ?? params.get('status'));
-    }
-    if (deptSelect instanceof HTMLSelectElement) setSelectIfValid(deptSelect, params.get('dept'));
-
-    let extraPeriode = (params.get('periode') ?? params.get('period') ?? 'all') as PeriodWindow;
-    let extraSecteur = params.get('secteur') ?? params.get('sector') ?? 'all';
-    let extraGroupe = params.get('groupe') ?? params.get('group') ?? 'all';
-    let extraSeverite = params.get('severite') ?? 'all';
-
-    const applyEventFilters = (syncUrl: boolean): void => {
-      const q = qInput instanceof HTMLInputElement ? qInput.value.trim().toLowerCase() : '';
-      const kind = kindSelect instanceof HTMLSelectElement ? kindSelect.value : 'all';
-      const status = statusSelect instanceof HTMLSelectElement ? statusSelect.value : 'all';
-      const dept = deptSelect instanceof HTMLSelectElement ? deptSelect.value : 'all';
-
+    hydrateSocFiltersFromUrl();
+    $socFilters.subscribe(state => {
+      q.value = state.q;
+      vector.value = state.vecteur;
+      status.value = state.statut;
+      dept.value = state.dept;
       let visible = 0;
       for (const row of rows) {
-        const rowKind = row.dataset['kind'] ?? '';
-        const rowStatus = row.dataset['status'] ?? '';
-        const rowDept = row.dataset['dept'] ?? '';
-        const rowSector = row.dataset['sector'] ?? '';
-        const rowGroup = row.dataset['group'] ?? '';
-        const rowSeverity = row.dataset['severity'] ?? '';
-        const rowDate = row.dataset['date'] ?? '';
-        const rowSearch = row.dataset['search'] ?? '';
-
-        const allowedNaf = SECTOR_TO_NAF[extraSecteur];
-        const sectorMatches =
-          extraSecteur === 'all' ||
-          (allowedNaf ? allowedNaf.includes(rowSector) : rowSector === extraSecteur);
-
-        const matches =
-          (!q || rowSearch.includes(q)) &&
-          (kind === 'all' || rowKind === kind) &&
-          (status === 'all' || rowStatus === status) &&
-          (dept === 'all' || rowDept === dept) &&
-          isWithinPeriod(rowDate, extraPeriode, generatedAt) &&
-          sectorMatches &&
-          (extraGroupe === 'all' || rowGroup === extraGroupe) &&
-          (extraSeverite === 'all' || rowSeverity === extraSeverite);
-
-        row.hidden = !matches;
-        if (matches) visible++;
+        const d = row.dataset;
+        const kind = kinds[d['kind'] as keyof typeof kinds];
+        const oiv = state.vecteur === 'oiv';
+        const selected = state.vecteur === 'all' || (oiv ? kind === 'ransomware' : state.vecteur === kind);
+        row.hidden = !selected || !matchesIncidentFilter({
+          date: d['date'] ?? '', status: d['status'] ?? '', department: d['dept'] ?? '',
+          nafSection: d['sector'] ?? '', group: d['group'] ?? '', severity: d['severity'] ?? '',
+          searchBlob: d['search'] ?? '',
+        }, oiv ? { ...state, secteur: 'oiv' } : state, generatedAt);
+        if (!row.hidden) visible++;
       }
-
-      if (counterEl) {
-        counterEl.textContent = `${visible} / ${rows.length} événements affichés`;
-      }
-      if (emptyEl) {
-        emptyEl.hidden = visible > 0;
-      }
-
-      if (syncUrl) {
-        const nextUrl = new URL(window.location.href);
-        const setOrDelete = (key: string, val: string): void => {
-          if (!val || val === 'all') nextUrl.searchParams.delete(key);
-          else nextUrl.searchParams.set(key, val);
-        };
-        for (const legacy of ['status', 'period', 'sector', 'group']) {
-          nextUrl.searchParams.delete(legacy);
-        }
-        setOrDelete('q', q);
-        setOrDelete('kind', kind);
-        setOrDelete('statut', status);
-        setOrDelete('dept', dept);
-        setOrDelete('periode', extraPeriode);
-        setOrDelete('secteur', extraSecteur);
-        setOrDelete('groupe', extraGroupe);
-        setOrDelete('severite', extraSeverite);
-        window.history.replaceState(null, '', nextUrl.toString());
-      }
-    };
-
-    eventsForm?.addEventListener('submit', (event) => event.preventDefault());
-    qInput?.addEventListener('input', () => applyEventFilters(true));
-    kindSelect?.addEventListener('change', () => applyEventFilters(true));
-    statusSelect?.addEventListener('change', () => applyEventFilters(true));
-    deptSelect?.addEventListener('change', () => applyEventFilters(true));
-
-    resetBtn?.addEventListener('click', () => {
-      if (qInput instanceof HTMLInputElement) qInput.value = '';
-      if (kindSelect instanceof HTMLSelectElement) kindSelect.value = 'all';
-      if (statusSelect instanceof HTMLSelectElement) statusSelect.value = 'all';
-      if (deptSelect instanceof HTMLSelectElement) deptSelect.value = 'all';
-      extraPeriode = 'all';
-      extraSecteur = 'all';
-      extraGroupe = 'all';
-      extraSeverite = 'all';
-      applyEventFilters(true);
+      document.getElementById('events-counter')!.textContent = visible + ' / ' + rows.length + ' événements affichés';
+      document.getElementById('events-empty-state')!.hidden = visible > 0;
     });
-
-    applyEventFilters(false);
+    form.addEventListener('submit', event => event.preventDefault());
+    q.addEventListener('input', () => updateSocFilters({q: q.value}));
+    vector.addEventListener('change', () => updateSocFilters({vecteur: vector.value as VectorId | 'all'}));
+    status.addEventListener('change', () => updateSocFilters({statut: status.value}));
+    dept.addEventListener('change', () => updateSocFilters({dept: dept.value}));
+    document.getElementById('events-reset')!.addEventListener('click', () => resetSocFilters());
   </script>
 </SocLayout>

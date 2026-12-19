@@ -24,11 +24,7 @@ function attachStrictMonitors(page: Page): {
   });
   page.on('request', (req) => {
     const url = req.url();
-    if (
-      !url.startsWith(ORIGIN) &&
-      !url.startsWith('data:') &&
-      !url.startsWith('blob:')
-    ) {
+    if (!url.startsWith(ORIGIN) && !url.startsWith('data:') && !url.startsWith('blob:')) {
       externalRequests.push(url);
     }
   });
@@ -64,7 +60,6 @@ test.describe('ThreatMap France — Intégration SOC, HUD, CSP & Accessibilité 
     const routes = [
       '/',
       '/evenements/',
-      '/incidents/demo-0001/',
       '/sources/',
       '/methodologie/',
       '/a-propos/',
@@ -102,7 +97,7 @@ test.describe('ThreatMap France — Intégration SOC, HUD, CSP & Accessibilité 
     const monitors = attachStrictMonitors(page);
     await page.goto('/', { waitUntil: 'networkidle' });
 
-    const vectorIds = ['ransomware', 'cve_kev', 'cert_fr', 'euvd', 'misp', 'oiv_sectors'];
+    const vectorIds = ['ransomware', 'kev', 'certfr', 'euvd', 'misp', 'oiv'];
     for (const id of vectorIds) {
       await expect(page.locator(`[data-vector-btn="${id}"]`)).toBeVisible();
     }
@@ -124,7 +119,7 @@ test.describe('ThreatMap France — Intégration SOC, HUD, CSP & Accessibilité 
     await expect(dialog).toBeHidden();
 
     // Ouvre OIV / SECTEURS et applique le filtre OIV depuis le HUD
-    await page.click('[data-vector-btn="oiv_sectors"]');
+    await page.click('[data-vector-btn="oiv"]');
     await expect(dialog).toContainText('OIV / SECTEURS');
     await dialog.getByRole('button', { name: 'Filtrer secteurs OIV' }).click();
     await expect(dialog).toBeHidden();
@@ -142,11 +137,11 @@ test.describe('ThreatMap France — Intégration SOC, HUD, CSP & Accessibilité 
 
     await page.selectOption('#filter-periode', '30d');
     await page.selectOption('#filter-secteur', 'sante');
-    await page.selectOption('#filter-groupe', 'groupe-delta');
+    await page.selectOption('#filter-severite', 'elevee');
 
     await expect.poll(() => new URL(page.url()).searchParams.get('periode')).toBe('30d');
     await expect.poll(() => new URL(page.url()).searchParams.get('secteur')).toBe('sante');
-    await expect.poll(() => new URL(page.url()).searchParams.get('groupe')).toBe('groupe-delta');
+    await expect.poll(() => new URL(page.url()).searchParams.get('severite')).toBe('elevee');
 
     const filteredCountText = await page.locator('#feed-visible-count').textContent();
 
@@ -154,7 +149,7 @@ test.describe('ThreatMap France — Intégration SOC, HUD, CSP & Accessibilité 
     await page.reload({ waitUntil: 'networkidle' });
     await expect(page.locator('#filter-periode')).toHaveValue('30d');
     await expect(page.locator('#filter-secteur')).toHaveValue('sante');
-    await expect(page.locator('#filter-groupe')).toHaveValue('groupe-delta');
+    await expect(page.locator('#filter-severite')).toHaveValue('elevee');
     await expect(page.locator('#feed-visible-count')).toHaveText(filteredCountText ?? '');
 
     // Vérification vie privée stricte : 0 cookie, 0 localStorage
@@ -176,12 +171,13 @@ test.describe('ThreatMap France — Intégration SOC, HUD, CSP & Accessibilité 
     await page.goto('/', { waitUntil: 'networkidle' });
 
     await expect(page.locator('[data-map-ready="true"]')).toBeVisible();
+    await page.screenshot({path: test.info().outputPath("carte.png")});
     const canvasBox = await page.locator('canvas.maplibregl-canvas').boundingBox();
     expect(canvasBox?.width ?? 0).toBeGreaterThan(200);
     expect(canvasBox?.height ?? 0).toBeGreaterThan(200);
 
     await page.click('[data-territory-btn="974"]');
-    await expect.poll(() => new URL(page.url()).searchParams.get('territoire')).toBe('974');
+    await expect.poll(() => new URL(page.url()).searchParams.get('zone')).toBe('re');
     await expect.poll(() => new URL(page.url()).searchParams.get('dept')).toBe('974');
 
     await page.click('[data-territory-btn="metro"]');
@@ -197,7 +193,6 @@ test.describe('ThreatMap France — Intégration SOC, HUD, CSP & Accessibilité 
     const routes = [
       '/',
       '/evenements/',
-      '/incidents/demo-0001/',
       '/sources/',
       '/methodologie/',
       '/a-propos/',
@@ -224,24 +219,44 @@ test.describe('ThreatMap France — Intégration SOC, HUD, CSP & Accessibilité 
     await assertCleanRuntime(page, monitors);
   });
 
-  test('valide l’étanchéité éthique des fiches incidents (revendiqué, confirmé, démenti)', async ({
-    page,
-  }) => {
+  test('contrôle le journal et les fiches réellement publiées', async ({ page }) => {
     const monitors = attachStrictMonitors(page);
-
-    await page.goto('/incidents/demo-0001/', { waitUntil: 'networkidle' });
-    await expect(page.locator('body')).toContainText("Revendiqué n'est pas confirmé");
-    await expect(page.locator('body')).toContainText('claimed by');
-    await expect(page.locator('body')).toContainText('Revendiqué (non confirmé)');
-
-    await page.goto('/incidents/demo-0022/', { waitUntil: 'networkidle' });
-    await expect(page.locator('body')).toContainText('Confirmé publiquement');
-    await expect(page.locator('body')).toContainText('claimed by');
-
-    await page.goto('/incidents/demo-0017/', { waitUntil: 'networkidle' });
-    await expect(page.locator('body')).toContainText('Démenti publiquement');
-    await expect(page.locator('body')).toContainText('claimed by');
-
+    await page.goto('/evenements/?vecteur=kev', { waitUntil: 'networkidle' });
+    await expect(page.locator('#events-kind')).toHaveValue('kev');
+    await expect(page.locator('[data-kind="advisory"]:visible')).toHaveCount(0);
+    await page.selectOption('#events-kind', 'ransomware');
+    const reports = page.locator('[data-kind="incident"]');
+    if (await reports.count()) {
+      await reports.first().getByText('Fiche rapport').click();
+      await expect(page.locator('.soc-report-claim')).toContainText('claimed by ');
+      await expect(page.locator('.soc-report-header .soc-badge')).toBeVisible();
+    } else {
+      await expect(page.locator('#events-empty-state')).toBeVisible();
+      await page.goto('/');
+      await expect(page.locator('#feed-empty-state')).toBeVisible();
+    }
     await assertCleanRuntime(page, monitors);
   });
+});
+
+test('restaure les filtres par historique et conserve une carte mobile utilisable', async ({
+  page,
+}) => {
+  await page.goto('/?zone=gf&periode=7d&theme=light', { waitUntil: 'networkidle' });
+  await expect(page.locator('#filter-dept')).toHaveValue('973');
+  await page.evaluate(() => {
+    history.pushState(null, '', '/?zone=yt&periode=24h');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.locator('#filter-dept')).toHaveValue('976');
+  await page.goBack();
+  await expect(page.locator('#filter-periode')).toHaveValue('7d');
+  await expect(page.locator('[data-territory-btn="973"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.goto('/?vecteur=certfr', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
 });
