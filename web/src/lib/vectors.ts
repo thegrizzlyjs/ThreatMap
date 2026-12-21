@@ -1,8 +1,9 @@
 import type { Feed, IncidentFeature, Stats } from './schemas';
 import { computeIncidentSeverity, SECTOR_TO_NAF } from './soc-filters';
 import type { GovernedSource } from './sources';
+import type { VectorId } from './vector-ids';
 
-export type VectorId = 'ransomware' | 'kev' | 'certfr' | 'euvd' | 'misp' | 'oiv';
+export type { VectorId } from './vector-ids';
 
 export interface VectorDistributionItem {
   readonly label: string;
@@ -71,6 +72,7 @@ const NAF_LABELS: Record<string, string> = {
 
 const OIV_SET = new Set(SECTOR_TO_NAF['oiv'] ?? []);
 
+/** Convertit les effectifs par catégorie en répartition avec pourcentages. */
 function toDistribution(
   counts: Map<string, number>,
   total: number,
@@ -87,6 +89,7 @@ function toDistribution(
     }));
 }
 
+/** Extrait les champs nécessaires au filtrage des incidents par vecteur. */
 export function buildCompactVectorIncidents(
   incidents: readonly IncidentFeature[],
   stats: Stats,
@@ -119,6 +122,7 @@ export function buildCompactVectorIncidents(
   });
 }
 
+/** Prépare les indicateurs des vecteurs indépendants du filtrage interactif. */
 export function buildStaticVectorContext(
   stats: Stats,
   feed: Feed,
@@ -158,6 +162,7 @@ export function buildStaticVectorContext(
   };
 }
 
+/** Calcule les synthèses par vecteur pour la sélection courante. */
 export function computeVectorSummaries(
   filteredIncidents: readonly CompactVectorIncident[],
   staticContext: StaticVectorContext,
