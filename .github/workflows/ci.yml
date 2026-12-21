@@ -61,11 +61,6 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Collecte publique avant les tests hors ligne
-        run: |
-          uv sync --all-groups --locked
-          uv run python -m pipeline actualiser
-
       - name: Configuration de Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -73,20 +68,21 @@ jobs:
           cache: "npm"
           cache-dependency-path: "web/package-lock.json"
 
-      - name: Installation des dépendances Astro
-        run: npm --prefix web ci
+      - name: Compiler comme sur Heroku-24 depuis un dépôt sans exports
+        run: |
+          test ! -e web/data
+          test ! -e web/public/data
+          uv sync --locked --no-default-groups
+          source .venv/bin/activate
+          NODE_ENV=production npm run heroku-postbuild
+          test -s web/dist/data/stats.json
+          grep -Fx 'web: node web/scripts/serve-dist.mjs' Procfile
 
       - name: Vérification Astro et TypeScript
         run: npm --prefix web run check
 
       - name: Exécution des tests unitaires frontend
         run: npm --prefix web run test
-
-      - name: Compilation statique Astro
-        run: npm --prefix web run build
-
-      - name: Audit CSP, taille du store et étanchéité éthique
-        run: npm --prefix web run audit
 
       - name: Contrôler le paquet statique Heroku
         run: bash scripts/release.sh --check
@@ -96,3 +92,11 @@ jobs:
 
       - name: Tests d'intégration Playwright & Accessibilité Axe-core
         run: npm --prefix web run test:e2e
+
+      - name: Vérifier le démarrage du serveur après nettoyage Heroku
+        run: |
+          npm run heroku-cleanup
+          DYNO=web.1 PORT=4322 node web/scripts/serve-dist.mjs &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4322/data/stats.json | cmp - web/data/stats.json

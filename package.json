@@ -1,8 +1,10 @@
 {
   "name": "threatmap",
   "private": true,
-  "engines": { "node": ">=22.12" },
+  "engines": { "node": "22.x" },
   "scripts": {
+    "heroku-postbuild": "bash scripts/heroku-build.sh",
+    "heroku-cleanup": "rm -rf web/node_modules web/.astro",
     "build": "npm --prefix web run build && npm --prefix web run audit",
     "refresh": "uv run python -m pipeline actualiser && npm run build"
   }
