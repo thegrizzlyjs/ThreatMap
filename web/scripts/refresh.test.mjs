@@ -7,7 +7,6 @@ import { createRefreshHandler } from './refresh.mjs';
 const key = () => randomBytes(32).toString('hex');
 const webhookKey = key();
 const scheduleKey = key();
-const revision = randomBytes(20).toString('hex');
 const now = Math.floor(Date.now() / 1000);
 const registry = {
   ref: 'refs/heads/main',
@@ -27,8 +26,8 @@ function request(payload, secret = webhookKey, route = 'registry', event = 'push
   });
 }
 
-function handler(send) {
-  return createRefreshHandler({ revision, token: key(), webhookKey, scheduleKey, send });
+function handler(enqueue) {
+  return createRefreshHandler({ webhookKey, scheduleKey, enqueue });
 }
 
 test('rejects invalid signatures, cross-use, stale requests and unrelated commits', async () => {
@@ -44,29 +43,58 @@ test('rejects invalid signatures, cross-use, stale requests and unrelated commit
   assert.equal(await refresh(request({ ...registry, extra: 'x'.repeat(1048576) })), 413);
 });
 
-test('both triggers rebuild only the running revision and deduplicate deliveries', async () => {
-  const builds = [];
-  const refresh = handler(async (url, opts) => {
-    builds.push([url, JSON.parse(opts.body).source_blob]);
-    return { ok: true };
-  });
+test('only a fixed trigger name is forwarded, once per signed delivery', async () => {
+  const events = [];
+  const refresh = handler((reason) => events.push(reason));
   assert.equal(await refresh(request(registry)), 202);
   assert.equal(await refresh(request(registry)), 204);
   assert.equal(await refresh(request({ ...schedule, url: 'invalid' }, scheduleKey, 'refresh')), 202);
-  assert.equal(builds.length, 2);
-  for (const [url, source] of builds) {
-    assert.equal(url, 'https://api.heroku.com/apps/threatmap/builds');
-    assert.equal(source.version, revision);
-    assert.equal(source.url, 'https://github.com/thegrizzlyjs/ThreatMap/archive/' + revision + '.tar.gz');
-  }
+  assert.deepEqual(events, ['registry', 'schedule']);
 });
 
-test('an upstream error does not acknowledge the event', async () => {
+test('a queue failure does not acknowledge the event', async () => {
   let first = true;
-  const refresh = handler(async () => {
+  const refresh = handler(() => {
     if (first) { first = false; throw new Error(); }
-    return { ok: true };
   });
-  assert.equal(await refresh(request(registry)), 502);
+  assert.equal(await refresh(request(registry)), 503);
   assert.equal(await refresh(request(registry)), 202);
+});
+
+test('serializes refreshes and discards a build superseded by a withdrawal', async () => {
+  const { createQueue } = await import('./runtime.mjs');
+  const completions = [];
+  const state = [];
+  const enqueue = createQueue({
+    compile: () => new Promise((resolve) => completions.push(resolve)),
+    publish: () => state.push('published'),
+    pause: () => state.push('paused'),
+    report: (reason, ok) => state.push([reason, ok]),
+  });
+  enqueue('schedule');
+  enqueue('registry');
+  enqueue('registry');
+  assert.equal(completions.length, 1);
+  completions.shift()();
+  await Promise.resolve();
+  assert.deepEqual(state, ['paused', 'paused']);
+  completions.shift()();
+  await Promise.resolve();
+  assert.deepEqual(state.slice(2), ['published', ['registry', true]]);
+});
+
+test('never publishes failed builds and accepts a later retry', async () => {
+  const { createQueue } = await import('./runtime.mjs');
+  const state = [];
+  const enqueue = createQueue({
+    compile: async () => { if (!state.length) throw new Error(); },
+    publish: () => state.push('published'),
+    pause: () => {},
+    report: (_, ok) => state.push(ok),
+  });
+  enqueue('startup');
+  await Promise.resolve();
+  enqueue('schedule');
+  await Promise.resolve();
+  assert.deepEqual(state, [false, 'published', true]);
 });

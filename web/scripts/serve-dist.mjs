@@ -2,10 +2,14 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build, createQueue, retire, stage } from './runtime.mjs';
 import { createRefreshHandler } from './refresh.mjs';
 
 const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const DIST_DIR = path.resolve(SCRIPTS_DIR, '../dist');
+const webRoot = path.resolve(SCRIPTS_DIR, '..');
+const onDyno = Boolean(process.env.DYNO && process.env.THREATMAP_REGISTRY_KEY);
+let live = onDyno ? stage(webRoot) : { published: path.join(webRoot, 'dist') };
+let paused = false;
 const PORT = Number.parseInt(process.env['PORT'] ?? '4322', 10);
 const HOST = process.env['HOST'] ?? (process.env['DYNO'] ? '0.0.0.0' : '127.0.0.1');
 
@@ -68,26 +72,50 @@ function resolveFilePath(pathname) {
     return null;
   }
   const safePath = path.normalize(decoded).replace(/^(\.\.[/\\])+/, '');
-  let candidate = path.join(DIST_DIR, safePath);
+  let candidate = path.join(live.published, safePath);
   if (existsSync(candidate) && statSync(candidate).isDirectory()) {
     candidate = path.join(candidate, 'index.html');
   } else if (!existsSync(candidate) && existsSync(`${candidate}.html`)) {
     candidate = `${candidate}.html`;
   }
-  const insideDist = candidate === DIST_DIR || candidate.startsWith(`${DIST_DIR}${path.sep}`);
+  const insideDist = candidate === live.published || candidate.startsWith(`${live.published}${path.sep}`);
   if (!insideDist || !existsSync(candidate) || statSync(candidate).isDirectory()) {
     return null;
   }
   return candidate;
 }
 
-const headerRules = parseHeadersFile(path.join(DIST_DIR, '_headers'));
-const sourceFile = path.resolve(SCRIPTS_DIR, '../../.deployed-revision');
+function loadGeneration(dir) {
+  const rules = parseHeadersFile(path.join(dir, '_headers'));
+  const stats = JSON.parse(readFileSync(path.join(dir, 'data/stats.json'), 'utf8'));
+  if (!rules.length || !stats.generated_at) throw new Error('Invalid generation');
+  return { rules, stats };
+}
+let { rules: headerRules, stats } = loadGeneration(live.published);
+
+const enqueue = onDyno ? createQueue({
+  compile: () => build(webRoot),
+  pause: () => {
+    // At boot or upon withdrawal, never serve old claims until the registry is checked.
+    if (stats.incidents_total > 0) paused = true;
+  },
+  publish: () => {
+    const next = stage(webRoot);
+    const previous = live;
+    ({ rules: headerRules, stats } = loadGeneration(next.published));
+    live = next;
+    paused = false;
+    retire(previous);
+  },
+  report: (reason, success, err) => {
+    if (success) console.log('Published', reason, stats.generated_at);
+    else console.error('Refresh failed', reason, err?.code ?? 'validation');
+  },
+}) : undefined;
 const refresh = createRefreshHandler({
-  revision: existsSync(sourceFile) ? readFileSync(sourceFile, 'utf8').trim() : '',
-  token: process.env.THREATMAP_HEROKU_TOKEN,
   webhookKey: process.env.THREATMAP_WEBHOOK_SECRET,
   scheduleKey: process.env.THREATMAP_REFRESH_SECRET,
+  enqueue,
 });
 
 const server = http.createServer((req, res) => {
@@ -105,6 +133,11 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (paused) {
+    res.writeHead(503, { 'Retry-After': '30', 'Cache-Control': 'no-store' });
+    res.end();
+    return;
+  }
   let url;
   try {
     url = new URL(req.url ?? '/', `http://${HOST}:${PORT}`);
@@ -116,13 +149,14 @@ const server = http.createServer((req, res) => {
 
   const filePath = resolveFilePath(url.pathname);
 
-  const responseHeaders = {};
+  const responseHeaders = { 'Cache-Control': 'no-cache' };
   for (const rule of headerRules) {
     if (matchPattern(rule.pattern, url.pathname)) {
       Object.assign(responseHeaders, rule.headers);
     }
   }
 
+  if (url.pathname.startsWith('/map-data/')) responseHeaders['Cache-Control'] = 'no-cache';
   if (!filePath) {
     res.writeHead(404, { ...responseHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
     res.end(method === 'HEAD' ? undefined : '404 Not Found');
@@ -141,5 +175,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
+  enqueue?.('startup');
   process.stdout.write(`ThreatMap static CSP server listening on http://${HOST}:${PORT}/\n`);
 });
