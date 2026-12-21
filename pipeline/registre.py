@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import argparse
-import getpass
 import os
 import sys
-import warnings
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -107,15 +105,16 @@ def principal() -> int:
         else:
             registre = lire(args.file, securite)
             if args.action == "exclude":
-                with warnings.catch_warnings():
-                    warnings.simplefilter("error", getpass.GetPassWarning)
-                    cible = getpass.getpass("Identifiant à exclure (saisie masquée) : ")
+                # La commande d'administration privée assure la saisie masquée.
+                if sys.stdin.isatty():
+                    raise ValueError("Utiliser la commande privée de saisie")
+                cible = sys.stdin.readline().strip()
                 registre = ajouter(registre, securite, args.type, cible, args.reason, args.expires)
                 ecrire(args.file, registre, securite)
                 print("UUID :", registre.rules[-1].id)
             elif args.action == "revoke":
                 ecrire(args.file, revoquer(registre, securite, args.id), securite)
-    except (ValueError, OSError, ErreurSchema, getpass.GetPassWarning):
+    except (ValueError, OSError, ErreurSchema):
         print("Opération refusée. Vérifier la clé, la cible et le registre privé.", file=sys.stderr)
         return 1
     print("Registre authentifié.")

@@ -72,3 +72,35 @@ def test_filtrage_domaine_et_revocation(tmp_path: Path) -> None:
     hier = datetime.now(UTC) - timedelta(days=1)
     expire = regle.model_copy(update={"created_at": hier - timedelta(days=1), "expires_at": hier})
     verifier(signer((expire,), cle), False)
+
+
+def test_commande_privee(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Vérifie le cycle de retrait privé sans recopier la cible ni dans Git ni dans les logs."""
+    import io
+    import sys
+
+    from pipeline.registre import principal
+
+    fichier = tmp_path / "registre.json"
+    cle = uuid4().hex
+    monkeypatch.setenv("THREATMAP_HMAC_KEY", cle)
+    commande = ["registre", "--file", str(fichier)]
+    monkeypatch.setattr(sys, "argv", [*commande, "init"])
+    assert principal() == 0
+    assert principal() == 1
+    cible = "Exemple Industrie"
+    monkeypatch.setattr(sys, "stdin", io.StringIO(cible + "\n"))
+    monkeypatch.setattr(
+        sys, "argv", [*commande, "exclude", "--type", "organization", "--reason", "privacy"]
+    )
+    assert principal() == 0
+    identifiant = lire(fichier, SecuriteDonnees(cle.encode())).rules[0].id
+    monkeypatch.setattr(sys, "argv", [*commande, "revoke", str(identifiant)])
+    assert principal() == 0
+    assert lire(fichier, SecuriteDonnees(cle.encode())).rules[0].status == "revoked"
+    sorties = capsys.readouterr()
+    for texte in [sorties.out, sorties.err, fichier.read_text()]:
+        assert cible not in texte
+        assert cle not in texte
