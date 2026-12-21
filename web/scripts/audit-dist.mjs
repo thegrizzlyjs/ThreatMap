@@ -68,6 +68,21 @@ const incidentHtmlFiles = htmlFiles.filter((file) =>
 );
 assert.equal(incidentHtmlFiles.length, stats.incidents_total);
 
+// Aucun ancien identifiant ne doit subsister après un retrait.
+const readJson = (relative) => JSON.parse(readFileSync(path.join(DIST_DIR, relative), 'utf8'));
+const published = readJson('data/incidents.geojson').features;
+const allowedIds = new Set(published.map((incident) => incident.id));
+const map = readJson('map-data/incidents.geojson');
+const vectors = readJson('map-data/vectors-data.json');
+assert.equal(allowedIds.size, stats.incidents_total);
+for (const item of [...map.features, ...map.unlocated, ...vectors.incidents, ...readJson('data/feed.json').incidents]) {
+  assert.ok(allowedIds.has(item.id), 'Incident absent des exports filtrés');
+}
+for (const id of allowedIds) {
+  assert.match(id, /^inc-[0-9a-f]{16}$/);
+  assert.ok(statSync(path.join(DIST_DIR, 'incidents', id, 'index.html')).isFile());
+}
+
 const zeroJsHtmlFiles = htmlFiles.filter(
   (file) =>
     file.endsWith(`${path.sep}sources${path.sep}index.html`) ||

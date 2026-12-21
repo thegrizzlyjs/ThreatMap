@@ -68,13 +68,17 @@ jobs:
           cache: "npm"
           cache-dependency-path: "web/package-lock.json"
 
-      - name: Compiler comme sur Heroku-24 depuis un dépôt sans exports
+      - name: Compiler pour Heroku-26 sans registre privé ni revendications
         run: |
           test ! -e web/data
           test ! -e web/public/data
           uv sync --locked --no-default-groups
           source .venv/bin/activate
-          NODE_ENV=production npm run heroku-postbuild
+          if npm run heroku-postbuild; then
+            echo "Compilation de production acceptée sans registre privé"
+            exit 1
+          fi
+          THREATMAP_PUBLIC_CI=1 NODE_ENV=production npm run heroku-postbuild
           test -s web/dist/data/stats.json
           grep -Fx 'web: node web/scripts/serve-dist.mjs' Procfile
 

@@ -1,0 +1,103 @@
+{
+  "$defs": {
+    "Regle": {
+      "additionalProperties": false,
+      "description": "Retrait sign\u00e9 dans le registre, sans identifiant en clair ni motif libre.",
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "organization",
+            "domain",
+            "siren",
+            "incident"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "fingerprint": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "right_of_reply",
+            "misidentification",
+            "privacy"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires At"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "revoked"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "fingerprint",
+        "reason",
+        "created_at",
+        "expires_at",
+        "status"
+      ],
+      "title": "Regle",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Instantan\u00e9 complet du registre, y compris les r\u00e9vocations.",
+  "properties": {
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/Regle"
+      },
+      "title": "Rules",
+      "type": "array"
+    },
+    "signature": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Signature",
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "rules",
+    "signature"
+  ],
+  "title": "Registre",
+  "type": "object"
+}

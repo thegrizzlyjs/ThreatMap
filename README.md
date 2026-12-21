@@ -28,26 +28,22 @@ Chaque revendication porte la mention `claimed by` et un statut. Un recoupement 
 
 ## Stockage et publication
 
-- `CYBERCARTE_DB_PATH` désigne la base SQLite WAL privée. Conserver cette base, ses migrations, le registre des exclusions et le journal d’audit entre exécutions. Conserver également la même clé secrète `THREATMAP_HMAC_KEY` pour retrouver les exclusions. La perte ou le remplacement de la clé nécessite une restauration avant reprise.
+- `CYBERCARTE_DB_PATH` désigne la base SQLite WAL privée. En local, conserver cette base et son journal d’audit. Sur Heroku, la base est temporaire et le registre privé fait autorité. Conserver également la même clé secrète `THREATMAP_HMAC_KEY` pour retrouver les exclusions. La perte ou le remplacement de la clé nécessite une restauration avant reprise.
 - `CYBERCARTE_DISABLED_SOURCES` permet de suspendre des collectes par noms séparés par des virgules. Les autres paramètres réseau figurent dans [.env.example](.env.example). Les réponses HTTP ne sont pas archivées. Le cache persistant des flux publics conserve leurs validateurs HTTP.
 - `CYBERCARTE_EXPORT_DIR` vaut `web/data` par défaut. Les quatre fichiers `incidents.geojson`, `feed.json`, `stats.json` et `departements.geojson` sont validés puis remplacés atomiquement fichier par fichier. Un horodatage commun permet de refuser un lot mélangé. Les limites administratives proviennent du référentiel versionné dans `web/geo`.
 - [sync_data.mjs](web/scripts/sync_data.mjs) valide les schémas, sources, identifiants, volumes et contours avant de remplacer `web/public/data`. Astro valide ensuite les collections avec Zod. Une absence de revendications produit une carte sans marqueurs et aucune fiche. Les tests hors ligne disposent seuls de réponses HTTP simulées.
 
-## Déploiement direct sur Heroku-24
+## Déploiement sur Heroku-26 et registre des retraits
 
-L’application `threatmap` utilise les buildpacks classiques `heroku/python` puis `heroku/nodejs`, dans cet ordre. Déployer la racine du dépôt. Python installe les dépendances verrouillées. Le [script de compilation](scripts/heroku-build.sh) lancé par `heroku-postbuild` collecte CERT-FR et CISA KEV dans une base temporaire, valide les quatre exports, installe les dépendances de `web/`, compile Astro puis audite le résultat. Le [Procfile](Procfile) démarre le serveur statique sur le port fourni par Heroku.
+L’application `threatmap` utilise les buildpacks classiques `heroku/python` puis `heroku/nodejs`. Le [script de compilation](scripts/heroku-build.sh) télécharge uniquement la branche principale du registre privé par SSH avec une clé de déploiement en lecture seule. La variable Heroku `THREATMAP_REGISTRY_KEY` contient cette clé en base64. Les fichiers privés restent dans un dossier temporaire hors de l’application. Le [Procfile](Procfile) sert uniquement `web/dist/`.
 
-Chaque déploiement direct renouvelle les données. Le serveur lit uniquement `web/dist/`. La base temporaire disparaît après la compilation. Ne pas configurer `RANSOMWARE_LIVE_API_KEY` sur cette application. Le script refuse de publier des revendications sans registre des retraits persistant.
+Avant la collecte, le pipeline vérifie le [schéma du registre](schemas/registre.schema.json), l’unicité des entrées et le HMAC du document complet, y compris si la liste est vide. Il importe les règles dans une nouvelle base SQLite, applique les exclusions avant stockage et à l’export puis vérifie la cohérence du site généré. L’absence de clé, une erreur de lecture ou un changement de révision pendant la compilation bloque le déploiement. La CI publique teste séparément les flux institutionnels sans accès au registre. L’activation de Ransomware.live requiert en plus de la clé API une confirmation des droits de diffusion et `THREATMAP_CLAIMS_APPROVED=1`.
 
-## Déploiement planifié sur Heroku Fir
+La validation humaine d’un retrait précède son ajout dans le registre privé. Depuis ce dépôt, utiliser la commande privée documentée dans son README. Ne jamais saisir la cible dans un argument de commande ou dans Git. Choisir un identifiant présent dans les données. Un SIREN seul ne couvre pas une revendication sans rattachement. Si nécessaire, compléter par le domaine, la dénomination ou l’identifiant d’incident. Git conserve l’historique des empreintes et des révocations.
 
-Cette option nécessite une application Fir distincte de l’application classique Heroku-24. Le paquet statique ne contient ni le projet Python ni les scripts de compilation Node.js.
+Le workflow GitHub Actions du dépôt privé redéploie la révision courante de `main` via l’API Heroku à chaque modification du registre sur sa branche principale, à la minute 17 toutes les six heures UTC et sur déclenchement manuel. Vérifier la réussite de la publication et la disparition de la fiche après chaque retrait. Un échec laisse la version précédente en ligne. En cas d’urgence, activer le mode maintenance de Heroku jusqu’à la vérification d’une version corrigée. Ne jamais restaurer une ancienne version sans réappliquer les retraits.
 
-Le [workflow de publication](.github/workflows/actualiser.yml) cible la branche principale toutes les six heures à la minute 17 UTC et accepte un lancement manuel. Il nécessite un environnement GitHub protégé `production` et un runner Linux isolé portant le label `threatmap-production`. Réserver ce runner au workflow de confiance, sans accès depuis des pull requests, et conserver les données hors du répertoire de checkout. Le runner utilise Bash, curl, jq, tar et un volume privé persistant.
-
-1. Configurer les variables GitHub `HEROKU_APP_NAME` et `CYBERCARTE_DB_PATH` (chemin absolu du volume). Restaurer la base existante. Pour une première installation vierge seulement, initialiser le chemin avec `uv run python -m pipeline migrer`. Une base absente ou vide bloque la tâche planifiée.
-2. Configurer les secrets `HEROKU_API_KEY` et `THREATMAP_HMAC_KEY`. Ajouter `RANSOMWARE_LIVE_API_KEY` uniquement pour les revendications autorisées.
-3. Vérifier le paquet avec `bash scripts/release.sh --check`. Le workflow envoie seulement [project.toml](project.toml) et le contenu du build sous `dist/` à l’[API de build Heroku](https://devcenter.heroku.com/articles/build-and-release-using-the-api), puis attend son résultat. Le [buildpack statique](https://devcenter.heroku.com/articles/deploying-front-end-web) sert ce dossier.
+Le paquet Fir de [scripts/release.sh](scripts/release.sh) reste disponible pour contrôle local. La production Cedar utilise le projet complet.
 
 ## Vérifications
 
