@@ -12,6 +12,7 @@ htmlcov/
 # Environnement local (ne jamais committer de secrets)
 .env
 .env.*
+.deployed-revision
 !.env.example
 
 # Données générées localement

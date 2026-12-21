@@ -2,6 +2,7 @@
 # Heroku-26 classic buildpacks. All private material stays outside the slug.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+unset THREATMAP_HEROKU_TOKEN THREATMAP_REFRESH_SECRET THREATMAP_WEBHOOK_SECRET
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
 export CYBERCARTE_DB_PATH="$workdir/collecte.sqlite3"
@@ -11,6 +12,8 @@ export CYBERCARTE_EXPORT_DIR=web/data
 if [[ ${THREATMAP_PUBLIC_CI:-} == 1 && ${GITHUB_ACTIONS:-} == true && -z ${SOURCE_VERSION:-} ]]; then
   [[ -z ${RANSOMWARE_LIVE_API_KEY:-} && -z ${THREATMAP_REGISTRY_KEY:-} && -z ${THREATMAP_HMAC_KEY:-} ]]
 else
+  [[ ${SOURCE_VERSION:-} =~ ^[0-9a-f]{40}$ ]]
+  printf '%s\n' "$SOURCE_VERSION" > .deployed-revision
   : "${THREATMAP_REGISTRY_KEY:?}" "${THREATMAP_HMAC_KEY:?}"
   registry=ssh://git@ssh.github.com:443/thegrizzlyjs/ThreatMap-Registry.git
   printf '%s' "$THREATMAP_REGISTRY_KEY" | base64 -d > "$workdir/key"
