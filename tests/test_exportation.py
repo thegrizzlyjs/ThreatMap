@@ -168,3 +168,38 @@ def test_chronologie_ignore_les_features_invalides_sans_tronquer(repo: Depot) ->
     valides = json.loads(construire_exports(repo, NOW)["incidents.geojson"])["features"]
     invalides = [{"properties": {"id": "x"}}] * LIMITE_CHRONOLOGIE
     assert len(_incidents_flux(invalides + valides, None)) == len(valides)
+
+
+@pytest.mark.parametrize("genre", ["siren", "organization", "incident"])
+def test_registre_filtre_tous_les_exports(
+    repo: Depot, tmp_path: Path, genre: Literal["siren", "organization", "incident"]
+) -> None:
+    """Écarte les entités exclues de la carte, des agrégats et du journal."""
+    from uuid import uuid4
+
+    from pipeline.registre import ajouter, ecrire
+    from pipeline.securite import SecuriteDonnees
+    from pipeline.stockage.registre import importer, signer
+
+    cible = next(i for i in repo.lister_incidents() if i.victim_name == "Exemple Industrie")
+    identifiant = {
+        "siren": "123 456 789",
+        "organization": "EXEMPLE Industrie SAS",
+        "incident": cible.id,
+    }[genre]
+    cle = SecuriteDonnees(uuid4().bytes)
+    repo.securite = cle
+    registre = ajouter(signer((), cle), cle, genre, identifiant, "right_of_reply", None)
+    fichier = tmp_path / "registre.json"
+    ecrire(fichier, registre, cle)
+    importer(fichier, repo)
+    ecrire_exports(repo, tmp_path / "public", NOW)
+    valider_exports(tmp_path / "public")
+    for chemin in (tmp_path / "public").iterdir():
+        texte = chemin.read_text()
+        assert cible.id not in texte
+        assert "EXEMPLE INDUSTRIE" not in texte
+        assert registre.rules[0].fingerprint not in texte
+    stats = json.loads((tmp_path / "public/stats.json").read_text())
+    assert stats["incidents_total"] == 1
+    assert stats["incidents_located"] == 0

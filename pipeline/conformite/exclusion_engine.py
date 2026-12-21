@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
+from pipeline.conformite.cibles import TypeCible, cibles
 from pipeline.securite import SecuriteDonnees
 from pipeline.stockage.exclusions import GestionExclusions
 
@@ -164,6 +165,23 @@ class ExclusionEngine:
             valeur = payload.get(cle)
             if isinstance(valeur, str) and self.is_excluded(valeur):
                 return True
+        if self._depot is not None and self._securite is not None:
+            empreintes = self._depot.empreintes_exclusions_actives()
+            if not empreintes:
+                return False
+            champs: tuple[tuple[TypeCible, object], ...] = (
+                ("incident", external_id),
+                ("organization", payload.get("victim")),
+                ("organization", payload.get("organization")),
+                ("domain", payload.get("domain")),
+                ("domain", payload.get("website")),
+                ("siren", payload.get("siren")),
+            )
+            for genre, champ in champs:
+                if isinstance(champ, str):
+                    for cible in cibles(genre, champ):
+                        if self._securite.pseudonymiser_identifiant(cible) in empreintes:
+                            return True
         return False
 
     def enregistrer_droit_retrait(
