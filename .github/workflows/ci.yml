@@ -74,7 +74,7 @@ jobs:
           test ! -e web/public/data
           uv sync --locked --no-default-groups
           source .venv/bin/activate
-          if npm run heroku-postbuild; then
+          if SOURCE_VERSION="$GITHUB_SHA" npm run heroku-postbuild; then
             echo "Compilation de production acceptée sans registre privé"
             exit 1
           fi
@@ -86,7 +86,9 @@ jobs:
         run: npm --prefix web run check
 
       - name: Exécution des tests unitaires frontend
-        run: npm --prefix web run test
+        run: |
+          node --test web/scripts/refresh.test.mjs
+          npm --prefix web run test
 
       - name: Contrôler le paquet statique Heroku
         run: bash scripts/release.sh --check

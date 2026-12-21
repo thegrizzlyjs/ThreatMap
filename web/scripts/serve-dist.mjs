@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRefreshHandler } from './refresh.mjs';
 
 const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(SCRIPTS_DIR, '../dist');
@@ -81,9 +82,23 @@ function resolveFilePath(pathname) {
 }
 
 const headerRules = parseHeadersFile(path.join(DIST_DIR, '_headers'));
+const sourceFile = path.resolve(SCRIPTS_DIR, '../../.deployed-revision');
+const refresh = createRefreshHandler({
+  revision: existsSync(sourceFile) ? readFileSync(sourceFile, 'utf8').trim() : '',
+  token: process.env.THREATMAP_HEROKU_TOKEN,
+  webhookKey: process.env.THREATMAP_WEBHOOK_SECRET,
+  scheduleKey: process.env.THREATMAP_REFRESH_SECRET,
+});
 
 const server = http.createServer((req, res) => {
   const method = (req.method ?? 'GET').toUpperCase();
+  if (method === 'POST' && (req.url === '/_ops/registry' || req.url === '/_ops/refresh')) {
+    void refresh(req).catch(() => 400).then((status) => {
+      res.writeHead(status, { 'Cache-Control': 'no-store' });
+      res.end();
+    });
+    return;
+  }
   if (method !== 'GET' && method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('405 Method Not Allowed');
