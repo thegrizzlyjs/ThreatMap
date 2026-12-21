@@ -1,18 +1,42 @@
 #!/usr/bin/env bash
-# Heroku-24 classic buildpacks: Python has already installed the locked dependencies.
+# Heroku-26 classic buildpacks. All private material stays outside the slug.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-
-# A fresh build has no persistent withdrawal register. Only collect public advisories.
-if [[ -n ${RANSOMWARE_LIVE_API_KEY:-} ]]; then
-  echo "Les revendications exigent le pipeline avec registre des retraits persistant." >&2
-  exit 1
-fi
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
 export CYBERCARTE_DB_PATH="$workdir/collecte.sqlite3"
 export CYBERCARTE_EXPORT_DIR=web/data
 
+# The public test job has neither private data nor permission to collect claims.
+if [[ ${THREATMAP_PUBLIC_CI:-} == 1 && ${GITHUB_ACTIONS:-} == true && -z ${SOURCE_VERSION:-} ]]; then
+  [[ -z ${RANSOMWARE_LIVE_API_KEY:-} && -z ${THREATMAP_REGISTRY_KEY:-} && -z ${THREATMAP_HMAC_KEY:-} ]]
+else
+  : "${THREATMAP_REGISTRY_KEY:?}" "${THREATMAP_HMAC_KEY:?}"
+  registry=ssh://git@ssh.github.com:443/thegrizzlyjs/ThreatMap-Registry.git
+  printf '%s' "$THREATMAP_REGISTRY_KEY" | base64 -d > "$workdir/key"
+  unset THREATMAP_REGISTRY_KEY
+  chmod 600 "$workdir/key"
+  # GitHub's published Ed25519 host key, pinned rather than trusting a first connection.
+  echo '[ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$workdir/hosts"
+  ssh_cmd="ssh -F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$workdir/hosts -i $workdir/key"
+  GIT_SSH_COMMAND="$ssh_cmd" git clone -q --depth=1 --no-tags --no-checkout -b main "$registry" "$workdir/repo"
+  revision=$(git -C "$workdir/repo" rev-parse HEAD)
+  git -C "$workdir/repo" show HEAD:exclusions.json > "$workdir/exclusions.json"
+  python -m pipeline.registre --file "$workdir/exclusions.json" import
+  if [[ -n ${RANSOMWARE_LIVE_API_KEY:-} && ${THREATMAP_CLAIMS_APPROVED:-} != 1 ]]; then
+    echo "Vérifier les droits de diffusion des revendications avant publication." >&2
+    exit 1
+  fi
+fi
+
 python -m pipeline actualiser
+unset THREATMAP_HMAC_KEY RANSOMWARE_LIVE_API_KEY
 npm --prefix web ci --include=dev --no-audit --no-fund
 npm run build
+if [[ -n ${revision:-} ]]; then
+  latest=$(GIT_SSH_COMMAND="$ssh_cmd" git ls-remote --exit-code "$registry" refs/heads/main | cut -f1)
+  if [[ "$latest" != "$revision" ]]; then
+    echo "Registre modifié pendant la compilation, publication interrompue." >&2
+    exit 1
+  fi
+fi
