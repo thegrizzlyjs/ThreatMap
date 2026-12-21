@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Protocol
 
 
-class _DepotAudit(Protocol):
+class DepotAudit(Protocol):
     """Contrat minimal d'écriture dans le journal d'audit relationnel."""
 
     def ajouter_evenement_audit(
@@ -15,14 +15,27 @@ class _DepotAudit(Protocol):
         type_operation: str,
         empreinte_enregistrement: str,
     ) -> int:
-        """Insère un événement dans le journal d'audit."""
+        """Insère un événement dans le journal d'audit.
+
+        Args:
+            identifiant_operateur: Identifiant pseudonyme de l'opérateur.
+            type_operation: Nature de l'opération à journaliser.
+            empreinte_enregistrement: Empreinte SHA-256 de l'enregistrement.
+
+        Returns:
+            Identifiant de la ligne insérée dans le journal.
+        """
 
 
 class JournalAudit:
     """Enregistre les opérations sensibles sans conserver leur identifiant source."""
 
-    def __init__(self, depot: _DepotAudit) -> None:
-        """Relie le journal d'audit au dépôt persistant."""
+    def __init__(self, depot: DepotAudit) -> None:
+        """Relie le journal d'audit au dépôt persistant.
+
+        Args:
+            depot: Dépôt utilisé pour la persistance.
+        """
         self._depot = depot
 
     def enregistrer(

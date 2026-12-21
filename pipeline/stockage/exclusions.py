@@ -4,21 +4,37 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import Protocol
 from uuid import uuid4
 
-from pipeline.audit import JournalAudit
+from pipeline.audit import DepotAudit, JournalAudit
 from pipeline.securite import SecuriteDonnees
 
-if TYPE_CHECKING:
-    from pipeline.stockage.depot import Depot
+
+class DepotExclusions(DepotAudit, Protocol):
+    """Expose les opérations nécessaires au retrait et à sa traçabilité."""
+
+    conn: sqlite3.Connection
+    securite: SecuriteDonnees | None
+
+    def empreintes_exclusions_actives(self) -> set[str]:
+        """Retourne les empreintes des retraits actifs et non expirés.
+
+        Returns:
+            Empreintes des retraits applicables à la publication.
+        """
 
 
 class GestionExclusions:
     """Inscrit les demandes de retrait sous forme de HMAC, sans stocker la cible."""
 
-    def __init__(self, repo: Depot, securite: SecuriteDonnees) -> None:
-        """Configure le dépôt et la clé de pseudonymisation des exclusions."""
+    def __init__(self, repo: DepotExclusions, securite: SecuriteDonnees) -> None:
+        """Configure le dépôt et la clé de pseudonymisation des exclusions.
+
+        Args:
+            repo: Dépôt SQLite du pipeline.
+            securite: Service de pseudonymisation des exclusions.
+        """
         self._repo = repo
         self._securite = securite
         self._repo.securite = securite
@@ -131,7 +147,17 @@ class GestionExclusions:
 
 
 def _formater_date(valeur: datetime | None) -> str | None:
-    """Convertit une expiration horodatée en UTC ou retourne None."""
+    """Convertit une expiration horodatée en UTC ou retourne None.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Date sérialisée ou None en l'absence d'échéance.
+
+    Raises:
+        ValueError: Si l'échéance ne précise aucun fuseau horaire.
+    """
     if valeur is None:
         return None
     if valeur.tzinfo is None:
@@ -140,17 +166,29 @@ def _formater_date(valeur: datetime | None) -> str | None:
 
 
 def _ouvrir_point_sauvegarde(connexion: sqlite3.Connection) -> None:
-    """Ouvre le point de sauvegarde transactionnel des exclusions."""
+    """Ouvre le point de sauvegarde transactionnel des exclusions.
+
+    Args:
+        connexion: Connexion SQLite portant le point de sauvegarde.
+    """
     connexion.execute("SAVEPOINT gestion_exclusion")
 
 
 def _fermer_point_sauvegarde(connexion: sqlite3.Connection) -> None:
-    """Valide et libère le point de sauvegarde des exclusions."""
+    """Valide et libère le point de sauvegarde des exclusions.
+
+    Args:
+        connexion: Connexion SQLite portant le point de sauvegarde.
+    """
     connexion.execute("RELEASE SAVEPOINT gestion_exclusion")
 
 
 def _annuler_point_sauvegarde(connexion: sqlite3.Connection) -> None:
-    """Annule les écritures effectuées depuis le point de sauvegarde."""
+    """Annule les écritures effectuées depuis le point de sauvegarde.
+
+    Args:
+        connexion: Connexion SQLite portant le point de sauvegarde.
+    """
     if connexion.in_transaction:
         connexion.execute("ROLLBACK TO SAVEPOINT gestion_exclusion")
         connexion.execute("RELEASE SAVEPOINT gestion_exclusion")

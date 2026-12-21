@@ -8,14 +8,11 @@ import logging
 from collections.abc import Mapping
 from ipaddress import IPv4Network, IPv6Network
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from urllib.parse import urlsplit
 
 from pipeline.securite import SecuriteDonnees
-from pipeline.stockage.exclusions import GestionExclusions
-
-if TYPE_CHECKING:
-    from pipeline.stockage.depot import Depot
+from pipeline.stockage.exclusions import DepotExclusions, GestionExclusions
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -43,7 +40,7 @@ class ExclusionEngine:
         self,
         allowlist_path: str | Path = CHEMIN_ALLOWLIST_DEFAUT,
         *,
-        depot: Depot | None = None,
+        depot: DepotExclusions | None = None,
         securite: SecuriteDonnees | None = None,
     ) -> None:
         """Initialise le moteur à partir du fichier allowlist et du dépôt éventuel.
@@ -62,7 +59,14 @@ class ExclusionEngine:
         self.allowlist: set[str] = self._load_allowlist(self._allowlist_path)
 
     def _load_allowlist(self, allowlist_path: str | Path) -> set[str]:
-        """Charge les indicateurs, domaines, plages CIDR et organisations exclus."""
+        """Charge les indicateurs, domaines, plages CIDR et organisations exclus.
+
+        Args:
+            allowlist_path: Chemin du fichier JSON des exclusions locales.
+
+        Returns:
+            Ensemble des entrées locales à exclure.
+        """
         chemin = Path(allowlist_path)
         if not chemin.exists():
             logger.warning("Fichier allowlist introuvable : %s", chemin)
@@ -200,7 +204,14 @@ class ExclusionEngine:
         return None
 
     def _is_private_subnet(self, indicator: str) -> bool:
-        """Indique si une chaîne représente une adresse IP ou plage CIDR non publique."""
+        """Indique si une chaîne représente une adresse IP ou plage CIDR non publique.
+
+        Args:
+            indicator: Indicateur réseau à contrôler.
+
+        Returns:
+            True si l'indicateur désigne une plage réservée ou privée.
+        """
         candidat = indicator.strip().split("%", 1)[0].strip("[]")
         if not candidat:
             return False
@@ -224,12 +235,26 @@ class ExclusionEngine:
 
 
 def _normaliser_indicateur_exclusion(valeur: str) -> str:
-    """Normalise une chaîne pour une comparaison déterministe avec l'allowlist."""
+    """Normalise une chaîne pour une comparaison déterministe avec l'allowlist.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Forme canonique utilisée pour vérifier les exclusions.
+    """
     return " ".join(valeur.strip().casefold().split())
 
 
 def _extraire_domaine(valeur: str) -> str | None:
-    """Extrait un nom de domaine normalisé depuis un hôte ou une URL."""
+    """Extrait un nom de domaine normalisé depuis un hôte ou une URL.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Domaine extrait ou None si la valeur ne fournit aucun hôte.
+    """
     texte = valeur.strip().casefold()
     if not texte or " " in texte:
         return None
