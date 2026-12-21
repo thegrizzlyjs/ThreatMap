@@ -25,7 +25,12 @@ class CacheHttp:
     """Garde les corps en mémoire et persiste les validateurs HTTP."""
 
     def __init__(self, depot: Depot, namespace: str = "http-validators") -> None:
-        """Configure le cache HTTP persistant et son espace de noms."""
+        """Configure le cache HTTP persistant et son espace de noms.
+
+        Args:
+            depot: Dépôt utilisé pour la persistance.
+            namespace: Espace de noms isolant les entrées du cache.
+        """
         self._depot = depot
         self._namespace = namespace
         self._pending: dict[str, EntreeCacheHttp] = {}
@@ -90,10 +95,24 @@ class CacheHttp:
 
 
 def _cle_cache(url: str) -> str:
-    """Produit une clé stable sans conserver l'URL en clair dans la table de cache."""
+    """Produit une clé stable sans conserver l'URL en clair dans la table de cache.
+
+    Args:
+        url: URL de la ressource distante.
+
+    Returns:
+        Clé de cache associée à l'URL.
+    """
     return hashlib.sha256(url.encode("utf-8")).hexdigest()
 
 
 def _option_str(valeur: Any) -> str | None:
-    """Retourne une valeur uniquement lorsqu'elle est déjà de type chaîne."""
+    """Retourne une valeur uniquement lorsqu'elle est déjà de type chaîne.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Chaîne optionnelle issue de la valeur en cache.
+    """
     return valeur if isinstance(valeur, str) else None

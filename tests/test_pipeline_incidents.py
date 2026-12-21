@@ -10,7 +10,18 @@ from pipeline.stockage import Depot, ouvrir_depot
 
 
 def claim(victim: str, group: str, day: str, website: str | None = None, **extra: str) -> str:
-    """Construit une revendication fictive pour le test."""
+    """Construit une revendication fictive pour le test.
+
+    Args:
+        victim: Nom d'organisation fictif.
+        group: Groupe à l'origine de la revendication.
+        day: Date de la revendication simulée.
+        website: Site web de l'organisation fictive.
+        **extra: Champs supplémentaires de la revendication.
+
+    Returns:
+        Représentation sérialisée de la revendication fictive.
+    """
     payload = {
         "victim": victim,
         "group": group,
@@ -26,12 +37,22 @@ def claim(victim: str, group: str, day: str, website: str | None = None, **extra
 
 @pytest.fixture
 def repo() -> Depot:
-    """Fournit un dépôt isolé pour les tests."""
+    """Fournit un dépôt isolé pour les tests.
+
+    Returns:
+        Dépôt SQLite réservé au scénario.
+    """
     return ouvrir_depot(":memory:")
 
 
 def add(repo: Depot, external_id: str, payload: str) -> None:
-    """Ajoute un incident de test au dépôt."""
+    """Ajoute un incident de test au dépôt.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        external_id: Identifiant attribué par la source simulée.
+        payload: Charge utile reçue de la source.
+    """
     repo.inserer_element_brut(source="ransomware.live", external_id=external_id, payload=payload)
 
 
@@ -39,7 +60,15 @@ class FakeResolver:
     """Fournit le type FakeResolver utilisé par les tests."""
 
     def resoudre(self, victim_name: str, domain: str | None) -> Resolution | None:
-        """Retourne le résultat de résolution configuré pour le test."""
+        """Retourne le résultat de résolution configuré pour le test.
+
+        Args:
+            victim_name: Nom de l'organisation mentionnée dans la revendication.
+            domain: Domaine associé à l'organisation.
+
+        Returns:
+            Résolution configurée pour ce scénario ou None.
+        """
         if victim_name != "Exemple Industrie":
             return None
         candidate = CandidatEntreprise(
@@ -50,7 +79,11 @@ class FakeResolver:
 
 
 def test_creates_claimed_incidents_and_never_duplicates(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le scénario."""
+    """Vérifie le comportement attendu par le scénario.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     add(repo, "a", claim("Exemple Industrie", "groupe-a", "2026-10-01", "exemple-industrie.fr"))
     add(repo, "b", claim("Autre SA", "groupe-b", "2026-10-02"))
     first = construire_incidents(repo)
@@ -65,7 +98,11 @@ def test_creates_claimed_incidents_and_never_duplicates(repo: Depot) -> None:
 
 
 def test_same_victim_within_window_is_merged(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le test same victim within window is merged."""
+    """Vérifie le comportement attendu par le test same victim within window is merged.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     add(repo, "a", claim("Exemple Industrie", "groupe-a", "2026-10-05", "exemple-industrie.fr"))
     add(
         repo,
@@ -87,7 +124,11 @@ def test_same_victim_within_window_is_merged(repo: Depot) -> None:
 
 
 def test_reprocessing_same_payload_does_not_add_sources(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le scénario."""
+    """Vérifie le comportement attendu par le scénario.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     payload = claim("Exemple Industrie", "groupe-a", "2026-10-05")
     add(repo, "a", payload)
     add(repo, "a-bis", payload)
@@ -97,7 +138,11 @@ def test_reprocessing_same_payload_does_not_add_sources(repo: Depot) -> None:
 
 
 def test_resolution_links_organization(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le test resolution links organization."""
+    """Vérifie le comportement attendu par le test resolution links organization.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     add(repo, "a", claim("Exemple Industrie", "groupe-a", "2026-10-05", activity="Manufacturing"))
     add(repo, "b", claim("Inconnue", "groupe-a", "2026-10-05"))
     report = construire_incidents(repo, FakeResolver())  # type: ignore[arg-type]
@@ -109,7 +154,11 @@ def test_resolution_links_organization(repo: Depot) -> None:
 
 
 def test_invalid_payload_is_rejected(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le test invalid payload is rejected."""
+    """Vérifie le comportement attendu par le test invalid payload is rejected.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     add(repo, "x", json.dumps({"victim": "Sans date"}))
     report = construire_incidents(repo)
     assert report.rejected == 1

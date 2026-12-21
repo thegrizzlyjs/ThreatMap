@@ -72,7 +72,14 @@ _STATUTS_SOURCES_VALIDES: frozenset[str] = frozenset({"validated", "to verify", 
 
 
 def _est_ipv6_valide(candidat: str) -> bool:
-    """Indique si un jeton contenant deux-points correspond à une adresse IPv6 réelle."""
+    """Indique si un jeton contenant deux-points correspond à une adresse IPv6 réelle.
+
+    Args:
+        candidat: Chaîne susceptible de représenter une adresse IPv6.
+
+    Returns:
+        True si la chaîne représente une adresse IPv6 valide.
+    """
     if ":" not in candidat or candidat.count(":") < 2:
         return False
     # Écarte les horodatages de type HH:MM:SS.
@@ -86,7 +93,14 @@ def _est_ipv6_valide(candidat: str) -> bool:
 
 
 def _caviarder_ipv6_si_valide(correspondance: re.Match[str]) -> str:
-    """Remplace une adresse IPv6 détectée dans du texte libre par une balise de caviardage."""
+    """Remplace une adresse IPv6 détectée dans du texte libre par une balise de caviardage.
+
+    Args:
+        correspondance: Fragment repéré par l'expression régulière.
+
+    Returns:
+        Texte masqué ou fragment original en l'absence d'adresse valide.
+    """
     jeton = correspondance.group(1)
     if _est_ipv6_valide(jeton):
         return "[REDACTED_SENSITIVE_DATA]"
@@ -113,7 +127,14 @@ def purger_pii_texte(texte: str | None) -> str:
 
 
 def _chaine_contient_pii(texte: str) -> bool:
-    """Détecte la présence d'au moins un motif de donnée sensible dans une chaîne."""
+    """Détecte la présence d'au moins un motif de donnée sensible dans une chaîne.
+
+    Args:
+        texte: Texte à examiner avant publication.
+
+    Returns:
+        True si un motif de donnée personnelle est détecté.
+    """
     if any(motif.search(texte) for motif in MOTIFS_DONNEES_SENSIBLES):
         return True
     for correspondance in MOTIF_CARTE_BANCAIRE.finditer(texte):
@@ -133,7 +154,14 @@ def _chaine_contient_pii(texte: str) -> bool:
 
 
 def _luhn_valide(chiffres: str) -> bool:
-    """Vérifie la clé de contrôle de Luhn sur une suite de chiffres."""
+    """Vérifie la clé de contrôle de Luhn sur une suite de chiffres.
+
+    Args:
+        chiffres: Suite de chiffres à vérifier.
+
+    Returns:
+        True si la somme de contrôle est valide.
+    """
     total = 0
     for position, caractere in enumerate(reversed(chiffres)):
         valeur = int(caractere)
@@ -169,7 +197,14 @@ def contient_pii(valeur: object) -> bool:
 
 
 def _minimiser_valeur(valeur: Any) -> Any:
-    """Applique récursivement la suppression des clés PII et la purge des chaînes."""
+    """Applique récursivement la suppression des clés PII et la purge des chaînes.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Valeur filtrée selon les règles de minimisation.
+    """
     if isinstance(valeur, str):
         return purger_pii_texte(valeur)
     if isinstance(valeur, Mapping):

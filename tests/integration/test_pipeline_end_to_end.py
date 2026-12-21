@@ -60,7 +60,12 @@ def test_end_to_end_collect_correlate_export_and_serve_without_network(
     tmp_path: Path,
     flux_http: dict[str, Any],
 ) -> None:
-    """Valide toute la chaîne du pipeline via les flux HTTP simulés hors ligne."""
+    """Valide toute la chaîne du pipeline via les flux HTTP simulés hors ligne.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        flux_http: Réponses HTTP locales des sources simulées.
+    """
     sources_md = tmp_path / "SOURCES.md"
     sources_md.write_text(_SOURCES_VALIDEES, encoding="utf-8")
     chemin_bd = tmp_path / "threatmap.sqlite3"
@@ -76,7 +81,17 @@ def test_end_to_end_collect_correlate_export_and_serve_without_network(
     )
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Retourne les charges utiles statiques simulées pour chaque source."""
+        """Retourne les charges utiles statiques simulées pour chaque source.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+
+        Raises:
+            AssertionError: Si la requête ne correspond à aucune source simulée.
+        """
         hote = (request.url.host or "").casefold()
         if hote in {"api-pro.ransomware.live", "api.ransomware.live", "www.ransomware.live"}:
             return httpx.Response(200, json=flux_http["ransomware_live"])
@@ -101,10 +116,22 @@ def test_end_to_end_collect_correlate_export_and_serve_without_network(
         ]
 
         async def _exec(collecteur: Any, depot_cible: Depot) -> Any:
-            """Exécute un collecteur avec transport hermétique et attente nulle."""
+            """Exécute un collecteur avec transport hermétique et attente nulle.
+
+            Args:
+                collecteur: Collecteur à exécuter.
+                depot_cible: Dépôt de destination du scénario.
+
+            Returns:
+                Résultat de l'exécution du collecteur simulé.
+            """
 
             async def _no_sleep(_: float) -> None:
-                """Évite toute attente réelle entre requêtes simulées."""
+                """Évite toute attente réelle entre requêtes simulées.
+
+                Args:
+                    _: Argument imposé par l'interface et ignoré ici.
+                """
                 return None
 
             client = ClientHttpAsync(
@@ -206,7 +233,12 @@ def test_offline_cli_workflow(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Valide les commandes CLI hors ligne."""
+    """Valide les commandes CLI hors ligne.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        monkeypatch: Fixture pytest qui restaure les substitutions après le test.
+    """
     chemin_bd = tmp_path / "cli.sqlite3"
     dossier_export = tmp_path / "export"
     sources_md = tmp_path / "SOURCES.md"

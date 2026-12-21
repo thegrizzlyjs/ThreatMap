@@ -103,7 +103,14 @@ def est_source_validee(nom: str, chemin: Path | None = None) -> bool:
 
 
 def _cle_colonne(cellule: str) -> str:
-    """Normalise le nom d'une colonne de tableau Markdown."""
+    """Normalise le nom d'une colonne de tableau Markdown.
+
+    Args:
+        cellule: Libellé de colonne du tableau des sources.
+
+    Returns:
+        Nom canonique de la colonne.
+    """
     # Extrait le premier mot de la cellule en minuscules
     mot: str = cellule.lower().split(" ", 1)[0]
     # Mappe les alias français / anglais vers les clés standard

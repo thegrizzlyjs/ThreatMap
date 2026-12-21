@@ -29,11 +29,22 @@ def test_parse_feed_keeps_short_extract_only() -> None:
 
 
 def test_collector_and_build(tmp_path: Path) -> None:
-    """Vérifie le scénario : collector and build."""
+    """Vérifie le scénario : collector and build.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Répond au transport factice du collecteur CERT-FR."""
+        """Répond au transport factice du collecteur CERT-FR.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         requests.append(request)
         return httpx.Response(200, content=FIXTURE.read_bytes())
 

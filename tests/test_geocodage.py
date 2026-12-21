@@ -16,7 +16,11 @@ from pipeline.stockage import Depot, ouvrir_depot
 
 @pytest.fixture
 def repo() -> Depot:
-    """Fournit un dépôt isolé pour les tests."""
+    """Fournit un dépôt isolé pour les tests.
+
+    Returns:
+        Dépôt SQLite réservé au scénario.
+    """
     return ouvrir_depot(":memory:")
 
 
@@ -43,20 +47,39 @@ def repo() -> Depot:
 def test_normalise_les_codes_departementaux(
     commune: str | None, departement: str | None, code_postal: str | None, attendu: str | None
 ) -> None:
-    """Vérifie le comportement attendu par le test normalise les codes departementaux."""
+    """Vérifie le comportement attendu par le test normalise les codes departementaux.
+
+    Args:
+        commune: Commune du siège fictif.
+        departement: Département du siège fictif.
+        code_postal: Code postal du siège fictif.
+        attendu: Résultat attendu par le test paramétré.
+    """
     assert normaliser_code_departement(departement, commune, code_postal) == attendu
 
 
 def test_geocode_adresse_en_l1_sans_persister_ladresse(
     repo: Depot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Vérifie le comportement attendu par le test geocode adresse en l1 sans persister ladresse."""
+    """Vérifie le comportement attendu par le test geocode adresse en l1 sans persister ladresse.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        monkeypatch: Fixture pytest qui restaure les substitutions après le test.
+    """
     monkeypatch.setattr("pipeline.enrichissement.geocodage.est_source_validee", lambda _: True)
     adresse = "1 RUE FICTIVE 69001 LYON"
     calls: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
+        """Simule une réponse HTTP contrôlée par le scénario de test.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         calls.append(request)
         return httpx.Response(
             200,
@@ -106,12 +129,24 @@ def test_geocode_adresse_en_l1_sans_persister_ladresse(
 def test_un_resultat_non_adresse_retombe_au_niveau_commune(
     repo: Depot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Vérifie le comportement attendu par le scénario."""
+    """Vérifie le comportement attendu par le scénario.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        monkeypatch: Fixture pytest qui restaure les substitutions après le test.
+    """
     monkeypatch.setattr("pipeline.enrichissement.geocodage.est_source_validee", lambda _: True)
     requetes: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
+        """Simule une réponse HTTP contrôlée par le scénario de test.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         requetes.append(request)
         q = request.url.params["q"]
         code = "69123"
@@ -151,7 +186,12 @@ def test_un_resultat_non_adresse_retombe_au_niveau_commune(
 
 
 def test_fallback_departemental_et_national(repo: Depot, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Vérifie le comportement attendu par le test fallback departemental et national."""
+    """Vérifie le comportement attendu par le test fallback departemental et national.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        monkeypatch: Fixture pytest qui restaure les substitutions après le test.
+    """
     monkeypatch.setattr("pipeline.enrichissement.geocodage.est_source_validee", lambda _: False)
     fetcher = ClientHttp(
         agent_utilisateur="test",
@@ -183,7 +223,11 @@ def test_fallback_departemental_et_national(repo: Depot, monkeypatch: pytest.Mon
     ],
 )
 def test_coordonnees_hors_wgs84_ou_invalides_sont_rejetees(coordinates: list[float]) -> None:
-    """Vérifie le comportement attendu par le scénario."""
+    """Vérifie le comportement attendu par le scénario.
+
+    Args:
+        coordinates: Coordonnées de l'entité de test.
+    """
     data = {
         "features": [
             {

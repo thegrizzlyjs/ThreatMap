@@ -93,7 +93,14 @@ async def executer_collecteurs(
     semaphore = asyncio.Semaphore(limite_concurrence)
 
     async def _executer_un(collecteur: Collecteur) -> ResultatExecution:
-        """Exécute un collecteur après obtention d'un créneau de concurrence."""
+        """Exécute un collecteur après obtention d'un créneau de concurrence.
+
+        Args:
+            collecteur: Collecteur à exécuter.
+
+        Returns:
+            Résultat du collecteur après exécution.
+        """
         async with semaphore:
             try:
                 return await executeur(collecteur, depot)

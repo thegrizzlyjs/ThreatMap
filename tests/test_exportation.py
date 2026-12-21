@@ -23,7 +23,15 @@ class FakeResolver:
     """Fournit le type FakeResolver utilisé par les tests."""
 
     def resoudre(self, victim_name: str, domain: str | None) -> Resolution | None:
-        """Retourne le résultat de résolution configuré pour le test."""
+        """Retourne le résultat de résolution configuré pour le test.
+
+        Args:
+            victim_name: Nom de l'organisation mentionnée dans la revendication.
+            domain: Domaine associé à l'organisation.
+
+        Returns:
+            Résolution configurée pour ce scénario ou None.
+        """
         if victim_name != "Exemple Industrie":
             return None
         candidate = CandidatEntreprise(
@@ -35,7 +43,15 @@ class FakeResolver:
 
 
 def claim(victim: str, day: str) -> str:
-    """Construit une revendication fictive pour le test."""
+    """Construit une revendication fictive pour le test.
+
+    Args:
+        victim: Nom d'organisation fictif.
+        day: Date de la revendication simulée.
+
+    Returns:
+        Représentation sérialisée de la revendication fictive.
+    """
     return json.dumps(
         {
             "victim": victim,
@@ -50,7 +66,11 @@ def claim(victim: str, day: str) -> str:
 
 @pytest.fixture
 def repo() -> Depot:
-    """Fournit un dépôt isolé pour les tests."""
+    """Fournit un dépôt isolé pour les tests.
+
+    Returns:
+        Dépôt SQLite réservé au scénario.
+    """
     repo = ouvrir_depot(":memory:")
     for victim, day in (("Exemple Industrie", "2026-10-05"), ("Inconnue", "2026-09-30")):
         repo.inserer_element_brut(
@@ -65,7 +85,12 @@ def repo() -> Depot:
 
 
 def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
-    """Vérifie le comportement attendu par le test exports are valid and cautious."""
+    """Vérifie le comportement attendu par le test exports are valid and cautious.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     ecrire_exports(repo, tmp_path, NOW)
     contours = json.loads((tmp_path / "departements.geojson").read_text())
     assert len(contours["features"]) == 109
@@ -94,7 +119,12 @@ def test_exports_are_valid_and_cautious(repo: Depot, tmp_path: Path) -> None:
 
 
 def test_invalid_export_fails_validation(repo: Depot, tmp_path: Path) -> None:
-    """Vérifie le comportement attendu par le test invalid export fails validation."""
+    """Vérifie le comportement attendu par le test invalid export fails validation.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     ecrire_exports(repo, tmp_path)
     geo = json.loads((tmp_path / "incidents.geojson").read_text())
     geo["features"][0]["properties"]["status"] = "certain"
@@ -104,7 +134,12 @@ def test_invalid_export_fails_validation(repo: Depot, tmp_path: Path) -> None:
 
 
 def test_unknown_field_is_rejected(repo: Depot, tmp_path: Path) -> None:
-    """Vérifie le comportement attendu par le test unknown field is rejected."""
+    """Vérifie le comportement attendu par le test unknown field is rejected.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     ecrire_exports(repo, tmp_path)
     stats = json.loads((tmp_path / "stats.json").read_text())
     stats["raw_payload"] = "interdit"
@@ -125,7 +160,16 @@ def test_export_limite_les_points_aux_centroides_communaux(
     latitude: float | None,
     longitude: float | None,
 ) -> None:
-    """Vérifie le comportement attendu par le scénario."""
+    """Vérifie le comportement attendu par le scénario.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        tmp_path: Répertoire temporaire isolé du test.
+        precision: Niveau de précision géographique.
+        department: Code départemental de l'incident.
+        latitude: Latitude en degrés décimaux.
+        longitude: Longitude en degrés décimaux.
+    """
     repo.enregistrer_organisation(
         name="EXEMPLE INDUSTRIE",
         normalized_name="exemple industrie",
@@ -149,7 +193,11 @@ def test_export_limite_les_points_aux_centroides_communaux(
 
 
 def test_exports_are_deterministic(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le test exports are deterministic."""
+    """Vérifie le comportement attendu par le test exports are deterministic.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     assert construire_exports(repo, NOW) == construire_exports(repo, NOW)
 
 
@@ -162,7 +210,11 @@ def test_committed_schemas_are_up_to_date() -> None:
 
 
 def test_chronologie_ignore_les_features_invalides_sans_tronquer(repo: Depot) -> None:
-    """Des features invalides en tête ne tronquent pas les incidents valides."""
+    """Des features invalides en tête ne tronquent pas les incidents valides.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     from pipeline.data_engine import LIMITE_CHRONOLOGIE, _incidents_flux
 
     valides = json.loads(construire_exports(repo, NOW)["incidents.geojson"])["features"]

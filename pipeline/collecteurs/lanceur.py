@@ -181,14 +181,28 @@ async def executer_collecteur(
 
 
 def _identifiant_source(nom: str) -> str:
-    """Transforme un nom de source en identifiant compatible avec un chemin de fichier."""
+    """Transforme un nom de source en identifiant compatible avec un chemin de fichier.
+
+    Args:
+        nom: Nom du collecteur.
+
+    Returns:
+        Nom compatible avec les chemins de fichiers.
+    """
     return "".join(caractere if caractere.isalnum() else "-" for caractere in nom.lower()).strip(
         "-"
     )
 
 
 def _type_source(nom: str) -> str:
-    """Associe les connecteurs connus à un type de données borné pour les métriques."""
+    """Associe les connecteurs connus à un type de données borné pour les métriques.
+
+    Args:
+        nom: Nom du collecteur.
+
+    Returns:
+        Catégorie de données utilisée dans les métriques.
+    """
     identifiant = _identifiant_source(nom)
     if "cisa" in identifiant or "nvd" in identifiant:
         return "vulnerability"
@@ -200,7 +214,16 @@ def _type_source(nom: str) -> str:
 
 
 def _motif_cadence(depot: Depot, source: str, intervalle_secondes: int) -> str | None:
-    """Détermine si la cadence minimale interdit temporairement une nouvelle collecte."""
+    """Détermine si la cadence minimale interdit temporairement une nouvelle collecte.
+
+    Args:
+        depot: Dépôt utilisé pour la persistance.
+        source: Source dont la dernière collecte est consultée.
+        intervalle_secondes: Délai minimal entre collectes, en secondes.
+
+    Returns:
+        Motif du report ou None si la collecte peut démarrer.
+    """
     executions = depot.lister_executions_collecteurs(source)
     precedente = next((run for run in reversed(executions) if run.status != "skipped"), None)
     if precedente is None:

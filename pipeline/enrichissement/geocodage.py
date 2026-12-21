@@ -118,7 +118,18 @@ class GeocodeurCommunes:
         department_code: str | None,
         postal_code: str | None,
     ) -> LocalisationCommune | None:
-        """Tente le géocodage d'une adresse précise et valide le résultat au niveau L1."""
+        """Tente le géocodage d'une adresse précise et valide le résultat au niveau L1.
+
+        Args:
+            address: Adresse du siège à géocoder.
+            commune_code: Code INSEE de la commune.
+            commune_name: Nom de la commune.
+            department_code: Code du département.
+            postal_code: Code postal du siège.
+
+        Returns:
+            Localisation trouvée pour le siège.
+        """
         try:
             response = self._requete(address)
             return analyser_localisation(
@@ -140,7 +151,17 @@ class GeocodeurCommunes:
         department_code: str | None,
         postal_code: str | None,
     ) -> LocalisationCommune | None:
-        """Recherche le centroïde de la commune et valide le résultat au niveau L2."""
+        """Recherche le centroïde de la commune et valide le résultat au niveau L2.
+
+        Args:
+            commune_code: Code INSEE de la commune.
+            commune_name: Nom de la commune.
+            department_code: Code du département.
+            postal_code: Code postal du siège.
+
+        Returns:
+            Localisation à la précision de la commune.
+        """
         try:
             response = self._requete(commune_name)
             return analyser_localisation(
@@ -155,7 +176,14 @@ class GeocodeurCommunes:
             return None
 
     def _requete(self, query: str) -> Any:
-        """Appelle le service sans archiver l'URL ou le corps de la réponse."""
+        """Appelle le service sans archiver l'URL ou le corps de la réponse.
+
+        Args:
+            query: Termes de recherche transmis au géocodeur.
+
+        Returns:
+            Réponse HTTP du géocodeur, sans mise en cache du corps.
+        """
         maintenant = self.fetcher.clock()
         if self._dernier_appel is not None:
             attente = GEOCODING_MIN_INTERVAL - (maintenant - self._dernier_appel)
@@ -169,7 +197,14 @@ class GeocodeurCommunes:
         )
 
     def _lire_cache(self, cache_key: str) -> LocalisationCommune | None:
-        """Charge une localisation en cache après validation de son schéma et ses coordonnées."""
+        """Charge une localisation en cache après validation de son schéma et ses coordonnées.
+
+        Args:
+            cache_key: Clé identifiant la requête dans le cache.
+
+        Returns:
+            Localisation associée à la clé, si elle existe.
+        """
         cached = self.repo.obtenir_cache(CACHE_NAMESPACE, cache_key, max_age_days=CACHE_DAYS)
         if cached is None:
             return None
@@ -190,7 +225,12 @@ class GeocodeurCommunes:
             return None
 
     def _enregistrer_cache(self, cache_key: str | None, location: LocalisationCommune) -> None:
-        """Persiste une localisation validée lorsque sa clé de cache est disponible."""
+        """Persiste une localisation validée lorsque sa clé de cache est disponible.
+
+        Args:
+            cache_key: Clé identifiant la requête dans le cache.
+            location: Localisation obtenue pour la requête.
+        """
         if cache_key is not None:
             self.repo.enregistrer_cache(
                 CACHE_NAMESPACE,
@@ -310,7 +350,14 @@ def normaliser_code_departement(
 
 
 def _code_departement_direct(value: str | None) -> str | None:
-    """Valide et normalise un code départemental déclaré directement."""
+    """Valide et normalise un code départemental déclaré directement.
+
+    Args:
+        value: Valeur brute à examiner.
+
+    Returns:
+        Code départemental reconnu ou None.
+    """
     if value is None:
         return None
     code = value.strip().upper()
@@ -324,7 +371,14 @@ def _code_departement_direct(value: str | None) -> str | None:
 
 
 def _departement_depuis_commune(value: str | None) -> str | None:
-    """Déduit le département à partir d'un code INSEE de commune."""
+    """Déduit le département à partir d'un code INSEE de commune.
+
+    Args:
+        value: Valeur brute à examiner.
+
+    Returns:
+        Département déduit du code commune, si disponible.
+    """
     if value is None:
         return None
     code = value.strip().upper()
@@ -340,7 +394,14 @@ def _departement_depuis_commune(value: str | None) -> str | None:
 
 
 def _departement_depuis_code_postal(value: str | None) -> str | None:
-    """Déduit le département à partir d'un code postal français valide."""
+    """Déduit le département à partir d'un code postal français valide.
+
+    Args:
+        value: Valeur brute à examiner.
+
+    Returns:
+        Département déduit du code postal, si disponible.
+    """
     if value is None:
         return None
     code = value.strip()
@@ -356,7 +417,16 @@ def _departement_depuis_code_postal(value: str | None) -> str | None:
 def _repli_geographique(
     commune_code: str | None, commune_name: str | None, department_code: str | None
 ) -> LocalisationCommune:
-    """Construit une localisation de repli au niveau départemental ou national."""
+    """Construit une localisation de repli au niveau départemental ou national.
+
+    Args:
+        commune_code: Code INSEE de la commune.
+        commune_name: Nom de la commune.
+        department_code: Code du département.
+
+    Returns:
+        Localisation de repli selon les codes disponibles.
+    """
     if department_code is not None:
         return LocalisationCommune(
             commune_code=commune_code,
@@ -378,7 +448,15 @@ def _repli_geographique(
 
 
 def _coordonnees_wgs84(longitude: float, latitude: float) -> bool:
-    """Vérifie que les coordonnées sont finies et dans les bornes WGS-84."""
+    """Vérifie que les coordonnées sont finies et dans les bornes WGS-84.
+
+    Args:
+        longitude: Longitude en degrés décimaux.
+        latitude: Latitude en degrés décimaux.
+
+    Returns:
+        True si les deux coordonnées sont finies et dans les bornes WGS-84.
+    """
     return (
         math.isfinite(longitude)
         and math.isfinite(latitude)
@@ -388,7 +466,14 @@ def _coordonnees_wgs84(longitude: float, latitude: float) -> bool:
 
 
 def _texte(value: Any) -> str | None:
-    """Convertit une valeur textuelle ou numérique en chaîne non vide."""
+    """Convertit une valeur textuelle ou numérique en chaîne non vide.
+
+    Args:
+        value: Valeur brute à examiner.
+
+    Returns:
+        Texte non vide ou None en l'absence de valeur exploitable.
+    """
     if isinstance(value, str | int) and not isinstance(value, bool):
         text = str(value).strip()
         return text or None

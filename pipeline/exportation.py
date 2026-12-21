@@ -52,6 +52,14 @@ SCHEMA_DIR: Path = Path(__file__).resolve().parent.parent / "schemas"
 
 
 def _departements(now: datetime) -> Departements:
+    """Charge le référentiel GeoJSON des départements et actualise son horodatage.
+
+    Args:
+        now: Horodatage à inscrire dans le référentiel.
+
+    Returns:
+        Collection validée et datée pour l'export.
+    """
     reference = SCHEMA_DIR.parent / "web/geo/departements.geojson"
     return Departements.model_validate(
         {**json.loads(reference.read_text("utf-8")), "generated_at": now}
@@ -75,7 +83,16 @@ def _construire_element(
     incident: EnregistrementIncident,
     organisation: EnregistrementOrganisation | None = None,
 ) -> ElementIncident:
-    """Construit une Feature à partir d'un enregistrement d'incident."""
+    """Construit une Feature à partir d'un enregistrement d'incident.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        incident: Incident à traiter.
+        organisation: Organisation rattachée à l'incident.
+
+    Returns:
+        Entité GeoJSON de l'incident.
+    """
     # Récupère l'organisation rattachée si existante
     org = organisation
     if org is None and incident.organization_id:
@@ -247,7 +264,13 @@ def _ajouter_agregats(
     agregats: _AgregatsExport,
     incident_analytique: IncidentAnalytique,
 ) -> None:
-    """Ajoute un incident aux totaux, ventilations et listes d'export bornées."""
+    """Ajoute un incident aux totaux, ventilations et listes d'export bornées.
+
+    Args:
+        feature: Entité GeoJSON associée à l'incident.
+        agregats: Statistiques agrégées à intégrer.
+        incident_analytique: Incident enrichi pour les calculs statistiques.
+    """
     proprietes = feature.properties
     agregats.incidents_total += 1
     agregats.incidents_localises += int(feature.geometry is not None)
@@ -266,7 +289,14 @@ def _ajouter_agregats(
 
 
 def _construire_incidents_analytiques(repo: Depot) -> list[IncidentAnalytique]:
-    """Projette les incidents du dépôt sans exporter de données organisationnelles privées."""
+    """Projette les incidents du dépôt sans exporter de données organisationnelles privées.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+
+    Returns:
+        Incidents du dépôt préparés pour la synthèse.
+    """
     projections: list[IncidentAnalytique] = []
     for incident in repo.iterer_incidents():
         organisation = (
@@ -300,7 +330,16 @@ def _incident_analytique(
     feature: ElementIncident,
     organisation: EnregistrementOrganisation | None,
 ) -> IncidentAnalytique:
-    """Crée la projection analytique associée à une feature GeoJSON."""
+    """Crée la projection analytique associée à une feature GeoJSON.
+
+    Args:
+        incident: Incident à traiter.
+        feature: Entité GeoJSON associée à l'incident.
+        organisation: Organisation rattachée à l'incident.
+
+    Returns:
+        Représentation de l'incident destinée aux agrégations.
+    """
     secteur: str | None = incident.claimed_sector
     critical_sector_match = False
     if organisation is not None:
@@ -321,7 +360,15 @@ def _incident_analytique(
 def _champs_synthese_analytique(
     incidents: list[IncidentAnalytique], generated_at: datetime
 ) -> dict[str, Any]:
-    """Sérialise la synthèse typée pour l'intégrer aux statistiques publiques."""
+    """Sérialise la synthèse typée pour l'intégrer aux statistiques publiques.
+
+    Args:
+        incidents: Incidents pris en compte dans le calcul.
+        generated_at: Instant de génération de l'export.
+
+    Returns:
+        Champs statistiques à incorporer à l'export.
+    """
     synthese = calculer_synthese_analytique(incidents, generated_at)
     return {
         "departments_summary": {
@@ -334,7 +381,15 @@ def _champs_synthese_analytique(
 
 
 def _creer_fichier_temporaire(destination: Path, ecrire: Callable[[TextIO], None]) -> Path:
-    """Écrit et synchronise un fichier temporaire, en le supprimant en cas d'erreur."""
+    """Écrit et synchronise un fichier temporaire, en le supprimant en cas d'erreur.
+
+    Args:
+        destination: Chemin final de l'export.
+        ecrire: Fonction chargée de remplir le fichier temporaire.
+
+    Returns:
+        Chemin du fichier écrit avant publication.
+    """
     descripteur, nom_temporaire = tempfile.mkstemp(
         dir=destination.parent, prefix=f".{destination.name}.", suffix=".tmp"
     )
@@ -354,7 +409,16 @@ def _creer_fichier_temporaire(destination: Path, ecrire: Callable[[TextIO], None
 def _ecrire_geojson_temporaire(
     repo: Depot, destination: Path, generated_at: datetime
 ) -> tuple[Path, _AgregatsExport]:
-    """Écrit un GeoJSON validé dans un fichier temporaire et calcule ses agrégats."""
+    """Écrit un GeoJSON validé dans un fichier temporaire et calcule ses agrégats.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        destination: Chemin final de l'export.
+        generated_at: Instant de génération de l'export.
+
+    Returns:
+        Chemin du GeoJSON temporaire et agrégats calculés pendant l'écriture.
+    """
     schema_path = SCHEMA_DIR / "incidents.schema.json"
     entete = CollectionIncidents(
         type="FeatureCollection",
@@ -370,7 +434,11 @@ def _ecrire_geojson_temporaire(
     agregats = _AgregatsExport()
 
     def _ecrire(fichier: TextIO) -> None:
-        """Sérialise et valide chaque incident pendant l'écriture du GeoJSON."""
+        """Sérialise et valide chaque incident pendant l'écriture du GeoJSON.
+
+        Args:
+            fichier: Flux de sortie de l'export.
+        """
         fichier.write(prefixe)
         premiere_feature = True
         for incident in repo.iterer_incidents():
@@ -456,7 +524,12 @@ def ecrire_exports(repo: Depot, out_dir: Path, now: datetime | None = None) -> l
             def _ecrire_modele(
                 fichier: TextIO, contenu: str = model.model_dump_json(by_alias=True)
             ) -> None:
-                """Écrit le document JSON de modèle dans le flux fourni."""
+                """Écrit le document JSON de modèle dans le flux fourni.
+
+                Args:
+                    fichier: Flux de sortie de l'export.
+                    contenu: Modèle à sérialiser.
+                """
                 fichier.write(contenu)
 
             chemins_temporaires[name] = _creer_fichier_temporaire(out_dir / name, _ecrire_modele)
@@ -478,6 +551,9 @@ def valider_exports(out_dir: Path) -> None:
 
     Args:
         out_dir: Répertoire contenant les fichiers d'export à contrôler.
+
+    Raises:
+        ValueError: Si les exports proviennent de générations différentes.
     """
     # Valide chaque fichier par rapport à son modèle Pydantic
     dates = set()

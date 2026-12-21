@@ -65,13 +65,27 @@ class FiltresValides:
 
 
 def _sans_diacritiques(valeur: str) -> str:
-    """Normalise un libellé pour une comparaison sans casse ni accents."""
+    """Normalise un libellé pour une comparaison sans casse ni accents.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Texte sans signes diacritiques.
+    """
     decomposed = unicodedata.normalize("NFKD", valeur.casefold())
     return "".join(caractere for caractere in decomposed if not unicodedata.combining(caractere))
 
 
 def _secteur_depuis_texte(valeur: str | None) -> str | None:
-    """Classe un libellé explicite dans une catégorie de filtre connue."""
+    """Classe un libellé explicite dans une catégorie de filtre connue.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Secteur reconnu dans le libellé.
+    """
     if not valeur:
         return None
     texte = _sans_diacritiques(valeur.strip())
@@ -142,7 +156,14 @@ def normaliser_secteur(sector: str | None, naf_section: str | None) -> str | Non
 
 
 def _cle_departement(code: str) -> tuple[int, str]:
-    """Ordonne les codes territoriaux numériquement, puis les codes corses."""
+    """Ordonne les codes territoriaux numériquement, puis les codes corses.
+
+    Args:
+        code: Code départemental à vérifier.
+
+    Returns:
+        Clé de tri des départements.
+    """
     if code == "2A":
         return 2, code
     if code == "2B":
@@ -214,7 +235,16 @@ def construire_options_filtres(
 def _valeurs_valides(
     valeurs: Iterable[str] | None, options: tuple[OptionFiltre, ...], *, ignorer_casse: bool = False
 ) -> tuple[str, ...]:
-    """Conserve les valeurs autorisées dans l'ordre des options, sans doublons."""
+    """Conserve les valeurs autorisées dans l'ordre des options, sans doublons.
+
+    Args:
+        valeurs: Valeurs demandées par le filtre.
+        options: Choix autorisés pour ce filtre.
+        ignorer_casse: Active la comparaison sans distinction de casse.
+
+    Returns:
+        Valeurs compatibles avec les options proposées.
+    """
     by_value = {
         option.value.casefold() if ignorer_casse else option.value: option.value
         for option in options
@@ -267,7 +297,14 @@ def valider_filtres(
 
 
 def _jour_incident(proprietes: ProprietesIncident) -> date:
-    """Retourne la date civile validée de première revendication."""
+    """Retourne la date civile validée de première revendication.
+
+    Args:
+        proprietes: Propriétés GeoJSON de l'incident.
+
+    Returns:
+        Jour utilisé par le filtre temporel.
+    """
     return proprietes.first_claim_date
 
 

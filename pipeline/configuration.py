@@ -42,7 +42,11 @@ class Parametres:
     cle_hmac: str | None = None
 
     def __post_init__(self) -> None:
-        """Refuse les délais non bornés et les nombres de reprises invalides."""
+        """Refuse les délais non bornés et les nombres de reprises invalides.
+
+        Raises:
+            ValueError: Si les délais ou le nombre de reprises sortent des limites.
+        """
         if not (0 < self.delai_attente <= 300 and 0 <= self.delai_requete <= 300):
             raise ValueError("Délais HTTP hors limites")
         if not 0 <= self.tentatives_max <= 10:

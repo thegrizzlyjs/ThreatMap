@@ -18,7 +18,11 @@ from pipeline.stockage import (
 def test_migrations_disponibles_validates_filenames_duplicates_and_sequence(
     tmp_path: Path,
 ) -> None:
-    """Vérifie le rejet des scripts de migration mal nommés, dupliqués ou non contigus."""
+    """Vérifie le rejet des scripts de migration mal nommés, dupliqués ou non contigus.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     mauvais_nom = tmp_path / "mauvais_nom"
     mauvais_nom.mkdir()
     (mauvais_nom / "bad_migration.sql").write_text("SELECT 1;", encoding="utf-8")
@@ -40,7 +44,11 @@ def test_migrations_disponibles_validates_filenames_duplicates_and_sequence(
 
 
 def test_migration_engine_guards_and_sql_rollback(tmp_path: Path) -> None:
-    """Vérifie la détection d'instructions incomplètes et les gardes transactionnelles."""
+    """Vérifie la détection d'instructions incomplètes et les gardes transactionnelles.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     dossier = tmp_path / "migrations"
     dossier.mkdir()
     (dossier / "0001_incomplete.sql").write_text("CREATE TABLE demo (id INTEGER", encoding="utf-8")
@@ -76,12 +84,23 @@ def test_migration_engine_guards_and_sql_rollback(tmp_path: Path) -> None:
 
 
 def _echouer(message: str) -> None:
-    """Lève une erreur simulée pour vérifier le rollback des savepoints."""
+    """Lève une erreur simulée pour vérifier le rollback des savepoints.
+
+    Args:
+        message: Message attendu dans le scénario.
+
+    Raises:
+        RuntimeError: Systématiquement, afin de vérifier le retour arrière.
+    """
     raise RuntimeError(message)
 
 
 def test_depot_nested_savepoints_cache_ttl_and_lock_retry_errors(depot_isole: Depot) -> None:
-    """Vérifie savepoints imbriqués, expiration TTL cache et validation d'arguments."""
+    """Vérifie savepoints imbriqués, expiration TTL cache et validation d'arguments.
+
+    Args:
+        depot_isole: Dépôt SQLite en mémoire propre au test.
+    """
     with depot_isole.transaction():
         depot_isole.inserer_element_brut(source="s", external_id="outer", payload="{}")
         with pytest.raises(RuntimeError, match="rollback interne"):

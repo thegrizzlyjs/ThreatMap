@@ -18,14 +18,25 @@ def test_retry_after_is_a_minimum_delay() -> None:
     attentes: list[float] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
+        """Simule une réponse HTTP contrôlée par le scénario de test.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         demandes.append(request)
         if len(demandes) == 1:
             return httpx.Response(429, headers={"Retry-After": "5"})
         return httpx.Response(200, content=b"ok")
 
     async def sleep(delai: float) -> None:
-        """Mémorise le délai demandé sans attendre réellement."""
+        """Mémorise le délai demandé sans attendre réellement.
+
+        Args:
+            delai: Durée d'attente simulée en secondes.
+        """
         attentes.append(delai)
 
     async def run() -> None:
@@ -52,7 +63,14 @@ def test_conditional_cache_restores_body_after_304() -> None:
     demandes: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
+        """Simule une réponse HTTP contrôlée par le scénario de test.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         demandes.append(request)
         if len(demandes) == 1:
             return httpx.Response(
@@ -88,7 +106,14 @@ def test_circuit_opens_after_five_consecutive_server_errors() -> None:
     demandes: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
+        """Simule une réponse HTTP contrôlée par le scénario de test.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         demandes.append(request)
         return httpx.Response(503)
 

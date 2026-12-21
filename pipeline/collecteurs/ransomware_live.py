@@ -76,7 +76,15 @@ class CollecteurRansomwareLive(Collecteur):
         today: date | None = None,
         aujourdhui: date | None = None,
     ) -> None:
-        """Initialise le collecteur avec la fenêtre d'historique en mois."""
+        """Initialise le collecteur avec la fenêtre d'historique en mois.
+
+        Args:
+            parametres: Configuration du pipeline.
+            months: Profondeur historique en mois.
+            mois: Profondeur en mois prioritaire sur months.
+            today: Date de référence du collecteur.
+            aujourdhui: Date de référence fournie en français.
+        """
         super().__init__(parametres)
         self.mois: int = mois or months
         self.months: int = self.mois
@@ -342,12 +350,26 @@ def normaliser_domaine(valeur: str | None) -> str | None:
 
 
 def _nettoyer_secteur(valeur: str | None) -> str | None:
-    """Nettoie le libellé d'un secteur d'activité."""
+    """Nettoie le libellé d'un secteur d'activité.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Libellé de secteur nettoyé.
+    """
     if not valeur or valeur.strip().lower() in {"not found", "unknown", "n/a"}:
         return None
     return valeur.strip()
 
 
 def _analyser_date(valeur: str) -> date:
-    """Parse une chaîne ISO 8601 en objet date."""
+    """Parse une chaîne ISO 8601 en objet date.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Date extraite de la source.
+    """
     return datetime.fromisoformat(valeur.replace("Z", "+00:00").replace(" ", "T")).date()

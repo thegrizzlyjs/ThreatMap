@@ -83,7 +83,15 @@ class CollecteurMispCertFr(CollecteurMispFeed):
 
 
 def _entetes_manifest(client: ClientHttpAsync, url: str) -> dict[str, str]:
-    """Revalide le manifest avec une marge de 24 heures sur Last-Modified."""
+    """Revalide le manifest avec une marge de 24 heures sur Last-Modified.
+
+    Args:
+        client: Client HTTP chargé de la requête.
+        url: URL de la ressource distante.
+
+    Returns:
+        En-têtes HTTP pour la lecture du manifeste.
+    """
     headers = {"Accept": "application/json"}
     cache = client.cache
     entry = cache.obtenir(url) if cache is not None else None
@@ -102,7 +110,14 @@ def _entetes_manifest(client: ClientHttpAsync, url: str) -> dict[str, str]:
 
 
 def _identifiants_manifest(document: object) -> list[str]:
-    """Extrait des noms de fichiers sûrs des variantes usuelles de manifest MISP."""
+    """Extrait des noms de fichiers sûrs des variantes usuelles de manifest MISP.
+
+    Args:
+        document: Document reçu de la source.
+
+    Returns:
+        Identifiants des événements retenus.
+    """
     candidates: list[object] = []
     if isinstance(document, list):
         candidates.extend(document)

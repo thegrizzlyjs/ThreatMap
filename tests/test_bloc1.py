@@ -27,7 +27,11 @@ from pipeline.validation import valider_donnees
 
 
 def test_connection_pragmas_are_applied(tmp_path: Path) -> None:
-    """Vérifie le scénario : connection pragmas are applied."""
+    """Vérifie le scénario : connection pragmas are applied.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     connection = connecter(tmp_path / "threatmap.sqlite3")
     try:
         assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
@@ -45,7 +49,11 @@ def test_connection_pragmas_are_applied(tmp_path: Path) -> None:
 
 
 def test_migrations_are_idempotent_and_check_checksums(tmp_path: Path) -> None:
-    """Vérifie le scénario : migrations are idempotent and check checksums."""
+    """Vérifie le scénario : migrations are idempotent and check checksums.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     migration_dir = tmp_path / "migrations"
     shutil.copytree(DOSSIER_MIGRATIONS, migration_dir)
     connection = connecter(tmp_path / "migration.sqlite3")
@@ -66,7 +74,11 @@ def test_migrations_are_idempotent_and_check_checksums(tmp_path: Path) -> None:
 
 
 def test_legacy_migration_history_is_converted(tmp_path: Path) -> None:
-    """Vérifie le scénario : legacy migration history is converted."""
+    """Vérifie le scénario : legacy migration history is converted.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     connection = connecter(tmp_path / "legacy.sqlite3")
     try:
         engine = MoteurMigration(connection)
@@ -93,7 +105,11 @@ def test_legacy_migration_history_is_converted(tmp_path: Path) -> None:
 
 
 def test_json_schema_validator_rejects_corrupted_schema(tmp_path: Path) -> None:
-    """Vérifie le scénario : json schema validator rejects corrupted schema."""
+    """Vérifie le scénario : json schema validator rejects corrupted schema.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     schema_path = tmp_path / "corrompu.schema.json"
     schema_path.write_text("[]", encoding="utf-8")
     with pytest.raises(ValueError, match="objet JSON"):
@@ -105,7 +121,11 @@ def test_json_schema_validator_rejects_corrupted_schema(tmp_path: Path) -> None:
 
 
 def test_json_schema_validator_rejects_broken_documents(tmp_path: Path) -> None:
-    """Vérifie le scénario : json schema validator rejects broken documents."""
+    """Vérifie le scénario : json schema validator rejects broken documents.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     schema_path = Path(__file__).resolve().parent.parent / "schemas" / "incidents.schema.json"
     valid_document: dict[str, object] = {
         "type": "FeatureCollection",
@@ -203,7 +223,12 @@ def test_exclusion_validation_expiration_and_revocation() -> None:
 
 
 def _insert_incident(depot: Depot, incident_id: str) -> None:
-    """Prépare un incident pour les scénarios de test."""
+    """Prépare un incident pour les scénarios de test.
+
+    Args:
+        depot: Dépôt utilisé pour la persistance.
+        incident_id: Identifiant de l'incident simulé.
+    """
     depot.creer_incident(
         identifiant_incident=incident_id,
         victim_name="Organisation Exemple",
@@ -250,7 +275,12 @@ def test_active_exclusion_is_applied_to_all_public_exports() -> None:
 def test_exports_are_written_using_atomic_replacement(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Vérifie le scénario : exports are written using atomic replacement."""
+    """Vérifie le scénario : exports are written using atomic replacement.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        monkeypatch: Fixture pytest qui restaure les substitutions après le test.
+    """
     repo = ouvrir_depot(":memory:")
     _insert_incident(repo, "incident-exported")
     replacements: list[tuple[Path, Path]] = []
@@ -259,7 +289,12 @@ def test_exports_are_written_using_atomic_replacement(
     original_replace = os.replace
 
     def recording_replace(source: str | Path, destination: str | Path) -> None:
-        """Enregistre le remplacement atomique observé par le test."""
+        """Enregistre le remplacement atomique observé par le test.
+
+        Args:
+            source: Source dont la dernière collecte est consultée.
+            destination: Chemin final de l'export.
+        """
         replacements.append((Path(source), Path(destination)))
         original_replace(source, destination)
 
@@ -279,7 +314,11 @@ def test_exports_are_written_using_atomic_replacement(
 
 
 def test_wal_readers_and_single_writer_complete_without_lock_errors(tmp_path: Path) -> None:
-    """Vérifie le scénario : wal readers and single writer complete without lock errors."""
+    """Vérifie le scénario : wal readers and single writer complete without lock errors.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     database = tmp_path / "concurrent.sqlite3"
     initial = connecter(database)
     engine = MoteurMigration(initial)
@@ -287,7 +326,11 @@ def test_wal_readers_and_single_writer_complete_without_lock_errors(tmp_path: Pa
     initial.close()
 
     def reader(_: int) -> None:
-        """Lit le dépôt pendant l'écriture concurrente du test."""
+        """Lit le dépôt pendant l'écriture concurrente du test.
+
+        Args:
+            _: Argument imposé par l'interface et ignoré ici.
+        """
         connection = connecter(database)
         try:
             for _ in range(20):

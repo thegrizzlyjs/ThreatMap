@@ -82,7 +82,11 @@ def verifier_redirection(reponse: httpx.Response) -> None:
 
 
 async def _verifier_redirection_async(reponse: httpx.Response) -> None:
-    """Adaptateur asynchrone de :func:`verifier_redirection` pour ``httpx.AsyncClient``."""
+    """Adaptateur asynchrone de :func:`verifier_redirection` pour ``httpx.AsyncClient``.
+
+    Args:
+        reponse: Réponse HTTP reçue du serveur.
+    """
     verifier_redirection(reponse)
 
 
@@ -110,7 +114,12 @@ class PolitiqueHttp:
     """Coordonne le circuit-breaker et le débit pour un groupe de clients async."""
 
     def __init__(self, seuil_echecs: int = 5, ouverture: float = 60.0) -> None:
-        """Initialise les seuils du disjoncteur et les états par hôte."""
+        """Initialise les seuils du disjoncteur et les états par hôte.
+
+        Args:
+            seuil_echecs: Nombre d'échecs déclenchant l'ouverture du circuit.
+            ouverture: Durée d'ouverture du circuit en secondes.
+        """
         self.seuil_echecs = seuil_echecs
         self.ouverture = ouverture
         self._disjoncteurs: dict[str, _Disjoncteur] = {}
@@ -295,11 +304,19 @@ class ClientHttp:
     _client: httpx.Client | None = None
 
     def __enter__(self) -> "ClientHttp":
-        """Entre dans le gestionnaire de contexte."""
+        """Entre dans le gestionnaire de contexte.
+
+        Returns:
+            Client synchrone utilisable dans le bloc de contexte.
+        """
         return self
 
     def __exit__(self, *_: object) -> None:
-        """Ferme les ressources à la sortie du gestionnaire de contexte."""
+        """Ferme les ressources à la sortie du gestionnaire de contexte.
+
+        Args:
+            *_: Informations d'exception transmises à la sortie du contexte.
+        """
         self.fermer()
 
     def fermer(self) -> None:
@@ -405,7 +422,14 @@ class ClientHttp:
         self._last_request = self.clock()
 
     def _temporisation(self, tentative: int) -> float:
-        """Calcule le délai d'attente exponentiel selon le rang de la tentative."""
+        """Calcule le délai d'attente exponentiel selon le rang de la tentative.
+
+        Args:
+            tentative: Numéro de la tentative de requête.
+
+        Returns:
+            Durée d'attente en secondes avant la tentative suivante.
+        """
         return float(min(60.0, max(self.delai, 1.0) * 2 ** (tentative - 1)))
 
 
@@ -428,11 +452,19 @@ class ClientHttpAsync:
     _client: httpx.AsyncClient | None = None
 
     async def __aenter__(self) -> "ClientHttpAsync":
-        """Entre dans le gestionnaire de contexte asynchrone."""
+        """Entre dans le gestionnaire de contexte asynchrone.
+
+        Returns:
+            Client asynchrone utilisable dans le bloc de contexte.
+        """
         return self
 
     async def __aexit__(self, *_: object) -> None:
-        """Ferme le client à la sortie du gestionnaire de contexte asynchrone."""
+        """Ferme le client à la sortie du gestionnaire de contexte asynchrone.
+
+        Args:
+            *_: Informations d'exception transmises à la sortie du contexte.
+        """
         await self.fermer()
 
     async def fermer(self) -> None:
@@ -482,6 +514,7 @@ class ClientHttpAsync:
             NetworkTransientError: Si l'erreur réseau persiste après toutes les reprises.
             httpx.HTTPStatusError: Pour tout autre statut HTTP d'erreur non réessayable.
             RuntimeError: Si la boucle s'interrompt anormalement ou sans corps pour 304.
+            RedirectionRefuseeError: Si la redirection enfreint la politique HTTP.
         """
         url_requete = str(httpx.Request("GET", url, params=params).url)
         hote = httpx.URL(url_requete).host or ""
@@ -613,7 +646,14 @@ class ClientHttpAsync:
         raise RuntimeError("La boucle de reprise HTTP s'est terminée de façon inattendue")
 
     def _temporisation(self, tentative: int) -> float:
-        """Calcule le délai exponentiel de reprise avec une variation aléatoire."""
+        """Calcule le délai exponentiel de reprise avec une variation aléatoire.
+
+        Args:
+            tentative: Numéro de la tentative de requête.
+
+        Returns:
+            Durée d'attente en secondes avant la tentative suivante.
+        """
         base: float = min(60.0, max(self.delai, 1.0) * 2.0 ** (tentative - 1))
         bruit: float = random.uniform(-self.jitter, self.jitter)
         return max(0.0, base + bruit)
@@ -662,7 +702,14 @@ async def executer_avec_reprise_reseau(
 
 
 def _attendre_apres(reponse: httpx.Response) -> float | None:
-    """Extrait et valide la valeur de l'en-tête Retry-After d'une réponse."""
+    """Extrait et valide la valeur de l'en-tête Retry-After d'une réponse.
+
+    Args:
+        reponse: Réponse HTTP reçue du serveur.
+
+    Returns:
+        Délai de reprise en secondes, ou None en l'absence de délai exploitable.
+    """
     valeur: str | None = reponse.headers.get("retry-after")
     if valeur is None:
         return None

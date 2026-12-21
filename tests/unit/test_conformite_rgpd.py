@@ -28,7 +28,11 @@ RACINE = Path(__file__).resolve().parents[2]
 
 
 def test_sources_md_audit_passes_for_all_registered_collectors(tmp_path: Path) -> None:
-    """Vérifie la validation croisée de SOURCES.md et la détection de fiches incomplètes."""
+    """Vérifie la validation croisée de SOURCES.md et la détection de fiches incomplètes.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     noms_collecteurs = [
         collecteur.nom_source for collecteur in construire_collecteurs(Parametres())
     ]
@@ -53,7 +57,11 @@ def test_sources_md_audit_passes_for_all_registered_collectors(tmp_path: Path) -
 def test_exclusion_engine_blocks_allowlist_private_ranges_and_right_of_reply(
     tmp_path: Path,
 ) -> None:
-    """Vérifie le blocage allowlist, plages privées/IPv6 et droit de suppression HMAC."""
+    """Vérifie le blocage allowlist, plages privées/IPv6 et droit de suppression HMAC.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     moteur = ExclusionEngine(CHEMIN_ALLOWLIST_DEFAUT)
     assert moteur.is_excluded(None) is False
     assert moteur.is_excluded("   ") is False
@@ -142,7 +150,11 @@ def test_rgpd_filter_purges_accidental_pii_and_preserves_public_metadata() -> No
 
 
 def test_collector_runner_applies_exclusion_engine_and_pii_purge(tmp_path: Path) -> None:
-    """Vérifie le blocage allowlist et la purge PII avant enregistrement en base."""
+    """Vérifie le blocage allowlist et la purge PII avant enregistrement en base.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     sources_md = tmp_path / "SOURCES.md"
     sources_md.write_text(
         """# SOURCES
@@ -164,7 +176,14 @@ def test_collector_runner_applies_exclusion_engine_and_pii_purge(tmp_path: Path)
         nom_source = "CISA KEV"
 
         async def collecter(self, client_http: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
-            """Émet des éléments mixtes sans appel réseau."""
+            """Émet des éléments mixtes sans appel réseau.
+
+            Args:
+                client_http: Client HTTP du collecteur.
+
+            Yields:
+                Éléments produits à partir de la réponse simulée.
+            """
             yield ElementCollecte(
                 external_id="https://safelist.invalid/incident",
                 payload={"victim": "Organisation Safelist", "domain": "safelist.invalid"},

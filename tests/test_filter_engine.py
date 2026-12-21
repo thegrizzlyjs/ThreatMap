@@ -28,7 +28,20 @@ def _incident(
     claimed_by: str | None,
     status: str,
 ) -> ElementIncident:
-    """Construit un incident d'export valide pour les scénarios de filtre."""
+    """Construit un incident d'export valide pour les scénarios de filtre.
+
+    Args:
+        identifiant: Identifiant de la donnée simulée.
+        jour: Date de référence du scénario.
+        department: Code départemental de l'incident.
+        sector: Secteur d'activité simulé.
+        naf_section: Section de la nomenclature NAF.
+        claimed_by: Groupe revendiquant l'incident.
+        status: Statut de la résolution.
+
+    Returns:
+        Entité GeoJSON du scénario de filtrage.
+    """
     statut_labels = {
         "claimed": "Revendiqué (non confirmé)",
         "corroborated": "Corroboré",
@@ -65,7 +78,11 @@ def _incident(
 
 
 def _stats() -> Statistiques:
-    """Fournit des niveaux Bloc 3 indépendants du statut de vérification."""
+    """Fournit des niveaux Bloc 3 indépendants du statut de vérification.
+
+    Returns:
+        Statistiques servant à construire les options du filtre.
+    """
     return Statistiques(
         generated_at=datetime(2026, 12, 6, tzinfo=UTC),
         incidents_total=3,
@@ -110,6 +127,11 @@ def _stats() -> Statistiques:
 
 
 def _incidents() -> tuple[ElementIncident, ...]:
+    """Prépare un jeu d’incidents pour tester les combinaisons de filtres.
+
+    Returns:
+        Incidents de référence couvrant plusieurs dates et secteurs.
+    """
     return (
         _incident(
             "sante-recent",
@@ -142,6 +164,14 @@ def _incidents() -> tuple[ElementIncident, ...]:
 
 
 def _ids(incidents: tuple[ElementIncident, ...]) -> set[str]:
+    """Extrait les identifiants pour comparer les résultats indépendamment de leur ordre.
+
+    Args:
+        incidents: Incidents pris en compte dans le calcul.
+
+    Returns:
+        Ensemble des identifiants présents dans la sélection.
+    """
     return {incident.id for incident in incidents}
 
 

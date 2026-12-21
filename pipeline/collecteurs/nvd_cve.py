@@ -33,7 +33,14 @@ class CollecteurNvdCve(Collecteur):
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         maintenant: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
-        """Configure la clé API facultative et les dépendances temporelles injectables."""
+        """Configure la clé API facultative et les dépendances temporelles injectables.
+
+        Args:
+            parametres: Configuration du pipeline.
+            api_key: Clé d'accès à l'API.
+            sleep: Fonction d'attente injectable pour les reprises.
+            maintenant: Horloge utilisée pour dater les requêtes.
+        """
         super().__init__(parametres)
         self._api_key = api_key if api_key is not None else os.environ.get("NVD_API_KEY")
         self._sleep = sleep

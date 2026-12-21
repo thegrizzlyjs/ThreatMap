@@ -37,12 +37,24 @@ def test_metrics_wsgi_endpoint_serves_metrics_and_rejects_other_paths() -> None:
     application = creer_application_metrics(registry)
 
     def request(path: str) -> tuple[str, dict[str, str], bytes]:
-        """Construit une requête WSGI factice pour le test."""
+        """Construit une requête WSGI factice pour le test.
+
+        Args:
+            path: Chemin de la ressource de test.
+
+        Returns:
+            Statut, en-têtes et corps de la réponse WSGI.
+        """
         status = ""
         headers: dict[str, str] = {}
 
         def start_response(value: str, response_headers: list[tuple[str, str]]) -> None:
-            """Capture le statut et les en-têtes de la réponse WSGI."""
+            """Capture le statut et les en-têtes de la réponse WSGI.
+
+            Args:
+                value: Valeur brute à examiner.
+                response_headers: En-têtes de réponse simulés.
+            """
             nonlocal status, headers
             status = value
             headers = dict(response_headers)

@@ -61,7 +61,14 @@ _SOURCES_VALIDES = """# SOURCES
 
 
 def _snapshot_tables(depot: Depot) -> dict[str, list[tuple[object, ...]]]:
-    """Capture l'état exact des tables métier pour vérifier l'idempotence."""
+    """Capture l'état exact des tables métier pour vérifier l'idempotence.
+
+    Args:
+        depot: Dépôt utilisé pour la persistance.
+
+    Returns:
+        Lignes des tables métier indexées par nom de table.
+    """
     tables = (
         "raw_items",
         "incidents",
@@ -89,14 +96,25 @@ def _snapshot_tables(depot: Depot) -> dict[str, list[tuple[object, ...]]]:
 
 
 def test_sqlite_concurrent_wal_batch_inserts_without_lock_errors(tmp_path: Path) -> None:
-    """Vérifie l'absence totale d'erreurs de verrouillage lors d'écritures WAL concurrentes."""
+    """Vérifie l'absence totale d'erreurs de verrouillage lors d'écritures WAL concurrentes.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     chemin_bd = tmp_path / "concurrent_batch.sqlite3"
     conn_init = connecter(chemin_bd)
     migrer(conn_init)
     conn_init.close()
 
     def ecrivain(worker_id: int) -> int:
-        """Exécute des insertions en masse concurrentes sur sa propre connexion WAL."""
+        """Exécute des insertions en masse concurrentes sur sa propre connexion WAL.
+
+        Args:
+            worker_id: Identifiant du processus de test.
+
+        Returns:
+            Nombre de lignes créées par cet écrivain.
+        """
         depot = ouvrir_depot(str(chemin_bd))
         try:
             total_nouveaux = 0
@@ -129,7 +147,14 @@ def test_sqlite_concurrent_wal_batch_inserts_without_lock_errors(tmp_path: Path)
 
 
 def _echouer(message: str) -> None:
-    """Déclenche une erreur simulée pour tester le rollback transactionnel."""
+    """Déclenche une erreur simulée pour tester le rollback transactionnel.
+
+    Args:
+        message: Message attendu dans le scénario.
+
+    Raises:
+        RuntimeError: Systématiquement, afin de vérifier le retour arrière.
+    """
     raise RuntimeError(message)
 
 
@@ -147,7 +172,14 @@ def test_sqlite_transaction_rollback_and_lock_retry_helper() -> None:
     tentatives = 0
 
     def operation_instable() -> str:
-        """Simule deux verrous SQLite transitoires avant de réussir."""
+        """Simule deux verrous SQLite transitoires avant de réussir.
+
+        Returns:
+            Marqueur de réussite après les échecs transitoires.
+
+        Raises:
+            sqlite3.OperationalError: Lors des deux premières tentatives d'écriture.
+        """
         nonlocal tentatives
         tentatives += 1
         if tentatives < 3:
@@ -261,7 +293,11 @@ def test_hundred_percent_idempotent_ingestion_and_consolidation() -> None:
 
 
 def test_continuous_60_cycle_network_disconnection_simulation(tmp_path: Path) -> None:
-    """Simule 60 cycles d'ingestion avec pannes réseau transitoires sans corruption."""
+    """Simule 60 cycles d'ingestion avec pannes réseau transitoires sans corruption.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     sources_md = tmp_path / "SOURCES.md"
     sources_md.write_text(_SOURCES_VALIDES, encoding="utf-8")
     chemin_bd = tmp_path / "soak.sqlite3"
@@ -278,12 +314,24 @@ def test_continuous_60_cycle_network_disconnection_simulation(tmp_path: Path) ->
         nom_source = "CISA KEV"
 
         def __init__(self, params: Parametres, cycle: int) -> None:
-            """Associe le numéro de cycle courant au collecteur de test."""
+            """Associe le numéro de cycle courant au collecteur de test.
+
+            Args:
+                params: Paramètres de la requête HTTP.
+                cycle: Numéro du cycle simulé.
+            """
             super().__init__(params)
             self._cycle = cycle
 
         async def collecter(self, client_http: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
-            """Récupère les données simulées d'un cycle via le client résilient."""
+            """Récupère les données simulées d'un cycle via le client résilient.
+
+            Args:
+                client_http: Client HTTP du collecteur.
+
+            Yields:
+                Éléments produits à partir de la réponse simulée.
+            """
             donnees = (
                 await client_http.recuperer(f"https://example.test/cycle/{self._cycle}")
             ).json()
@@ -293,7 +341,18 @@ def test_continuous_60_cycle_network_disconnection_simulation(tmp_path: Path) ->
     appels_par_cycle: dict[int, int] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Injecte des pannes socket, timeouts, 408, 429 et 503 avant de réussir."""
+        """Injecte des pannes socket, timeouts, 408, 429 et 503 avant de réussir.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+
+        Raises:
+            httpx.ConnectTimeout: Lors de la simulation du délai de connexion dépassé.
+            httpx.RemoteProtocolError: Lors de la fermeture distante simulée.
+        """
         cycle = int(request.url.path.rsplit("/", 1)[-1])
         essai = appels_par_cycle.get(cycle, 0) + 1
         appels_par_cycle[cycle] = essai
@@ -314,7 +373,11 @@ def test_continuous_60_cycle_network_disconnection_simulation(tmp_path: Path) ->
         return httpx.Response(200, json={"items": [{"id": cle_stable, "cycle": cycle % 20}]})
 
     async def no_async_sleep(_: float) -> None:
-        """Évite toute attente réelle pendant la simulation de 60 cycles."""
+        """Évite toute attente réelle pendant la simulation de 60 cycles.
+
+        Args:
+            _: Argument imposé par l'interface et ignoré ici.
+        """
         return None
 
     depot = ouvrir_depot(str(chemin_bd))
@@ -338,7 +401,16 @@ def test_continuous_60_cycle_network_disconnection_simulation(tmp_path: Path) ->
                     depot_cible: Depot,
                     http_courant: ClientHttpAsync = client,
                 ) -> ResultatExecution:
-                    """Exécute le collecteur du cycle avec le client de panne injecté."""
+                    """Exécute le collecteur du cycle avec le client de panne injecté.
+
+                    Args:
+                        collecteur: Collecteur à exécuter.
+                        depot_cible: Dépôt de destination du scénario.
+                        http_courant: Client HTTP du scénario.
+
+                    Returns:
+                        Résultat de l'exécution du collecteur simulé.
+                    """
                     return await executer_collecteur(
                         collecteur, depot_cible, client_http=http_courant
                     )
@@ -371,11 +443,22 @@ def test_http_transient_backoff_and_half_open_probe_release() -> None:
     compteur = 0
 
     async def sleep_trace(delai: float) -> None:
-        """Enregistre chaque temporisation de backoff demandée."""
+        """Enregistre chaque temporisation de backoff demandée.
+
+        Args:
+            delai: Durée d'attente simulée en secondes.
+        """
         attentes.append(delai)
 
     async def coroutine_instable() -> dict[str, str]:
-        """Échoue deux fois sur coupure socket avant de retourner un JSON valide."""
+        """Échoue deux fois sur coupure socket avant de retourner un JSON valide.
+
+        Returns:
+            Données reçues après la reprise de la connexion.
+
+        Raises:
+            ConnectionResetError: Pendant les deux premières tentatives.
+        """
         nonlocal compteur
         compteur += 1
         if compteur < 3:
@@ -395,7 +478,11 @@ def test_http_transient_backoff_and_half_open_probe_release() -> None:
         assert attentes == [2.0, 2.0]
 
         async def toujours_en_panne() -> None:
-            """Lève systématiquement un timeout réseau transitoire."""
+            """Lève systématiquement un timeout réseau transitoire.
+
+            Raises:
+                TimeoutError: À chaque tentative de connexion simulée.
+            """
             raise TimeoutError("timed out")
 
         with pytest.raises(NetworkTransientError):
@@ -426,7 +513,14 @@ def test_http_transient_backoff_and_half_open_probe_release() -> None:
     maintenant = [0.0]
 
     def handler_circuit(request: httpx.Request) -> httpx.Response:
-        """Échoue jusqu'à t=100 puis répond 200 OK."""
+        """Échoue jusqu'à t=100 puis répond 200 OK.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse simulée en fonction de l'horloge du test.
+        """
         if maintenant[0] < 100.0:
             return httpx.Response(503, request=request)
         return httpx.Response(200, content=b"recovered", request=request)

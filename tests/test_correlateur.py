@@ -24,7 +24,18 @@ def incident(
     groupe: str = "Autre",
     cves: tuple[str, ...] = (),
 ) -> Incident:
-    """Construit un incident de test."""
+    """Construit un incident de test.
+
+    Args:
+        identifiant: Identifiant de la donnée simulée.
+        secteur: Secteur d'activité de l'organisation.
+        jour: Date de référence du scénario.
+        groupe: Groupe à l'origine de la revendication.
+        cves: Identifiants CVE cités dans l'avis.
+
+    Returns:
+        Incident avec les attributs du scénario.
+    """
     return Incident(
         id=identifiant,
         organization=f"Organisation {identifiant}",
@@ -46,7 +57,17 @@ def avis(
     titre: str = "Avis CERT-FR",
     cves: tuple[str, ...] = (),
 ) -> AvisSecurite:
-    """Construit un avis de sécurité de test."""
+    """Construit un avis de sécurité de test.
+
+    Args:
+        identifiant: Identifiant de la donnée simulée.
+        jour: Date de référence du scénario.
+        titre: Titre de l'avis simulé.
+        cves: Identifiants CVE cités dans l'avis.
+
+    Returns:
+        Avis de sécurité fictif.
+    """
     return AvisSecurite(
         source_name="CERT-FR",
         kind="alerte",
@@ -61,7 +82,14 @@ def avis(
 
 
 def vulnerabilite(cve: str) -> Vulnerabilite:
-    """Construit une vulnérabilité de test."""
+    """Construit une vulnérabilité de test.
+
+    Args:
+        cve: Identifiant de vulnérabilité du scénario.
+
+    Returns:
+        Fiche de vulnérabilité du catalogue de test.
+    """
     return Vulnerabilite(
         cve_id=cve,
         vendor_project="Citrix",
@@ -186,7 +214,21 @@ def analytique(
     sector: str | None = "Santé",
     critical: bool = False,
 ) -> IncidentAnalytique:
-    """Construit un incident analytique de test."""
+    """Construit un incident analytique de test.
+
+    Args:
+        identifiant: Identifiant de la donnée simulée.
+        jour: Date de référence du scénario.
+        department: Code départemental de l'incident.
+        threat_type: Type de menace simulé.
+        group: Groupe à l'origine de la revendication.
+        status: Statut de la résolution.
+        sector: Secteur d'activité simulé.
+        critical: Indique si le secteur est critique.
+
+    Returns:
+        Incident utilisable dans les calculs statistiques.
+    """
     return IncidentAnalytique(
         id=identifiant,
         department=department,

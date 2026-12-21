@@ -97,12 +97,27 @@ def migrations_disponibles(
 
 
 def _checksum(chemin: Path) -> str:
-    """Calcule l'empreinte SHA-256 du contenu d'un fichier de migration."""
+    """Calcule l'empreinte SHA-256 du contenu d'un fichier de migration.
+
+    Args:
+        chemin: Chemin du fichier à lire.
+
+    Returns:
+        Empreinte du contenu du fichier.
+    """
     return hashlib.sha256(chemin.read_bytes()).hexdigest()
 
 
 def _assurer_table_migrations(conn: sqlite3.Connection, dossier: Path = DOSSIER_MIGRATIONS) -> None:
-    """Crée ou convertit la table de suivi des migrations vers son schéma courant."""
+    """Crée ou convertit la table de suivi des migrations vers son schéma courant.
+
+    Args:
+        conn: Connexion SQLite du pipeline.
+        dossier: Répertoire des migrations SQL.
+
+    Raises:
+        RuntimeError: Si la table ou la transaction empêche la reprise de l'historique.
+    """
     table = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'"
     ).fetchone()
@@ -169,7 +184,12 @@ class MoteurMigration:
     """Applique chaque migration dans une transaction immédiate et vérifie son empreinte."""
 
     def __init__(self, conn: sqlite3.Connection, dossier: str | Path = DOSSIER_MIGRATIONS) -> None:
-        """Configure le moteur avec sa connexion et son répertoire de scripts SQL."""
+        """Configure le moteur avec sa connexion et son répertoire de scripts SQL.
+
+        Args:
+            conn: Connexion SQLite du pipeline.
+            dossier: Répertoire des migrations SQL.
+        """
         self.conn = conn
         self.dossier = Path(dossier)
 
@@ -247,7 +267,17 @@ def migrer(conn: sqlite3.Connection) -> list[int]:
 
 
 def _decouper_instructions(script: str) -> list[str]:
-    """Découpe un script SQL en instructions complètes individuelles."""
+    """Découpe un script SQL en instructions complètes individuelles.
+
+    Args:
+        script: Texte SQL de la migration.
+
+    Returns:
+        Instructions SQL dans leur ordre d'exécution.
+
+    Raises:
+        ValueError: Si la dernière instruction SQL est incomplète.
+    """
     instructions: list[str] = []
     tampon = ""
     for ligne in script.splitlines(keepends=True):
@@ -301,6 +331,7 @@ def executer_avec_reprise_verrou(
     Raises:
         ValueError: Si ``tentatives_max`` est strictement négatif.
         sqlite3.OperationalError: Si le verrouillage persiste après toutes les reprises.
+        RuntimeError: Si la boucle de reprise se termine sans résultat.
     """
     if tentatives_max < 0:
         raise ValueError("tentatives_max doit être positif ou nul.")

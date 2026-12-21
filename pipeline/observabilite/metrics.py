@@ -162,7 +162,13 @@ class RegistrePrometheus:
         return "\n".join(lines) + "\n"
 
     def _incrementer(self, name: str, labels: Labels, amount: int = 1) -> None:
-        """Incrémente un compteur sous le verrou du registre."""
+        """Incrémente un compteur sous le verrou du registre.
+
+        Args:
+            name: Nom de la métrique.
+            labels: Étiquettes associées à la métrique.
+            amount: Quantité à ajouter au compteur.
+        """
         with self._lock:
             values = self._counters.setdefault(name, {})
             values[labels] = values.get(labels, 0.0) + amount
@@ -182,7 +188,15 @@ def creer_application_metrics(registre: RegistrePrometheus) -> WSGIApplication:
         environ: WSGIEnvironment,
         start_response: StartResponse,
     ) -> Iterable[bytes]:
-        """Répond au point /metrics et rejette les chemins ou méthodes non pris en charge."""
+        """Répond au point /metrics et rejette les chemins ou méthodes non pris en charge.
+
+        Args:
+            environ: Variables de la requête WSGI.
+            start_response: Fonction WSGI recevant le statut et les en-têtes.
+
+        Returns:
+            Corps de la réponse WSGI.
+        """
         if environ.get("PATH_INFO") != "/metrics":
             body = b"Not Found\n"
             start_response(
@@ -236,14 +250,28 @@ def servir_metrics(
 
 
 def _formater_labels(labels: Labels) -> str:
-    """Sérialise les étiquettes Prometheus avec échappement JSON des valeurs."""
+    """Sérialise les étiquettes Prometheus avec échappement JSON des valeurs.
+
+    Args:
+        labels: Étiquettes associées à la métrique.
+
+    Returns:
+        Étiquettes encodées pour Prometheus.
+    """
     if not labels:
         return ""
     return "{" + ",".join(f"{name}={json.dumps(value)}" for name, value in labels) + "}"
 
 
 def _formater_nombre(value: float) -> str:
-    """Formate un nombre en évitant les décimales inutiles."""
+    """Formate un nombre en évitant les décimales inutiles.
+
+    Args:
+        value: Valeur brute à examiner.
+
+    Returns:
+        Représentation numérique au format Prometheus.
+    """
     return str(int(value)) if value.is_integer() else repr(value)
 
 

@@ -35,7 +35,14 @@ from pipeline.stockage import Depot
 
 
 def _http_sync(handler: Any) -> ClientHttp:
-    """Construit un ClientHttp synchrone sans attente ni accès réseau réel."""
+    """Construit un ClientHttp synchrone sans attente ni accès réseau réel.
+
+    Args:
+        handler: Fonction simulant les réponses HTTP.
+
+    Returns:
+        Client HTTP synchrone configuré pour le test.
+    """
     return ClientHttp(
         agent_utilisateur="ThreatMap-test",
         delai=0.0,
@@ -48,7 +55,11 @@ def _http_sync(handler: Any) -> ClientHttp:
 def test_insee_client_oauth_caching_and_normalization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Vérifie l'authentification OAuth2 INSEE, la mise en cache du jeton et les cas limites."""
+    """Vérifie l'authentification OAuth2 INSEE, la mise en cache du jeton et les cas limites.
+
+    Args:
+        monkeypatch: Fixture pytest qui restaure les substitutions après le test.
+    """
     with pytest.raises(ValueError, match="vides"):
         ClientInseeSirene(" ", "secret")
 
@@ -69,7 +80,14 @@ def test_insee_client_oauth_caching_and_normalization(
     appels_api = 0
 
     def transport_handler(request: httpx.Request) -> httpx.Response:
-        """Simule les endpoints OAuth2 et Sirene v3 sans socket."""
+        """Simule les endpoints OAuth2 et Sirene v3 sans socket.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse simulée du service OAuth2 ou Sirene.
+        """
         nonlocal appels_token, appels_api
         if request.url.path == "/token":
             appels_token += 1
@@ -111,7 +129,14 @@ def test_insee_client_oauth_caching_and_normalization(
     original_client = httpx.Client
 
     def _client_usine(**kwargs: Any) -> httpx.Client:
-        """Injecte le MockTransport dans httpx.Client."""
+        """Injecte le MockTransport dans httpx.Client.
+
+        Args:
+            **kwargs: Arguments nommés de l'appel intercepté.
+
+        Returns:
+            Client HTTP équipé du transport simulé.
+        """
         kwargs["transport"] = transport
         return original_client(**kwargs)
 
@@ -130,7 +155,14 @@ def test_insee_client_oauth_caching_and_normalization(
 
     # Jeton absent dans la réponse OAuth2 -> ValueError.
     def bad_token_handler(request: httpx.Request) -> httpx.Response:
-        """Retourne une réponse OAuth2 sans access_token."""
+        """Retourne une réponse OAuth2 sans access_token.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse OAuth2 dépourvue de jeton exploitable.
+        """
         return httpx.Response(200, json={"expires_in": 3600})
 
     bad_transport = httpx.MockTransport(bad_token_handler)
@@ -144,11 +176,22 @@ def test_insee_client_oauth_caching_and_normalization(
 
 
 def test_repertoire_entreprises_fallback_cache_and_address_extraction(depot_isole: Depot) -> None:
-    """Vérifie le repli INSEE, la tolérance au cache corrompu et l'extraction d'adresse."""
+    """Vérifie le repli INSEE, la tolérance au cache corrompu et l'extraction d'adresse.
+
+    Args:
+        depot_isole: Dépôt SQLite en mémoire propre au test.
+    """
     appels: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule des réponses Recherche d'entreprises vides ou partielles."""
+        """Simule des réponses Recherche d'entreprises vides ou partielles.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         appels.append(request.url.path)
         if request.url.path == "/search":
             return httpx.Response(
@@ -190,7 +233,14 @@ def test_repertoire_entreprises_fallback_cache_and_address_extraction(depot_isol
         """Simule un repli INSEE retournant un candidat diffusible puis un masqué."""
 
         def rechercher_siren(self, siren: str) -> dict[str, Any] | None:
-            """Retourne une réponse Sirene simulée selon le SIREN."""
+            """Retourne une réponse Sirene simulée selon le SIREN.
+
+            Args:
+                siren: Identifiant de l'unité légale.
+
+            Returns:
+                Fiche Sirene simulée ou None si la recherche échoue.
+            """
             if siren == "555555555":
                 return {
                     "siren": "555555555",
@@ -253,7 +303,12 @@ def test_repertoire_entreprises_fallback_cache_and_address_extraction(depot_isol
 def test_geocoder_handles_corrupt_cache_http_errors_and_fallbacks(
     depot_isole: Depot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Vérifie le géocodage L1->L4, la tolérance aux pannes HTTP et les garde-fous WGS84."""
+    """Vérifie le géocodage L1->L4, la tolérance aux pannes HTTP et les garde-fous WGS84.
+
+    Args:
+        depot_isole: Dépôt SQLite en mémoire propre au test.
+        monkeypatch: Fixture pytest qui restaure les substitutions après le test.
+    """
     monkeypatch.setattr("pipeline.enrichissement.geocodage.est_source_validee", lambda _: True)
     depot_isole.enregistrer_cache("geoplateforme-geocodage", "siret:123", "{cassé")
     depot_isole.enregistrer_cache(
@@ -272,7 +327,17 @@ def test_geocoder_handles_corrupt_cache_http_errors_and_fallbacks(
     )
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse L1 invalide puis une erreur réseau sur L2."""
+        """Simule une réponse L1 invalide puis une erreur réseau sur L2.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+
+        Raises:
+            httpx.ConnectError: Lorsque le service simulé est indisponible.
+        """
         q = request.url.params.get("q", "")
         if "adresse" in q:
             return httpx.Response(500, request=request)
@@ -354,7 +419,12 @@ def test_geocoder_handles_corrupt_cache_http_errors_and_fallbacks(
 def test_resoluteur_edge_cases_ambiguity_and_provisional(
     depot_isole: Depot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Vérifie la résolution directe par SIREN/SIRET, les rejets et les cas provisoires."""
+    """Vérifie la résolution directe par SIREN/SIRET, les rejets et les cas provisoires.
+
+    Args:
+        depot_isole: Dépôt SQLite en mémoire propre au test.
+        monkeypatch: Fixture pytest qui restaure les substitutions après le test.
+    """
     monkeypatch.setattr("pipeline.enrichissement.geocodage.est_source_validee", lambda _: False)
 
     def _candidat(
@@ -367,7 +437,20 @@ def test_resoluteur_edge_cases_ambiguity_and_provisional(
         sigle: str | None = None,
         site: str | None = None,
     ) -> CandidatEntreprise:
-        """Construit un candidat d'entreprise de test."""
+        """Construit un candidat d'entreprise de test.
+
+        Args:
+            siren: Identifiant de l'unité légale.
+            nom: Nom du collecteur.
+            siret: Identifiant de l'établissement.
+            naf: Code NAF de l'entreprise fictive.
+            dept: Code du département simulé.
+            sigle: Sigle de l'entreprise simulée.
+            site: Site de l'organisation fictive.
+
+        Returns:
+            Entreprise fictive utilisée pour le rapprochement.
+        """
         return CandidatEntreprise(
             siren=siren,
             name=nom,
@@ -450,7 +533,14 @@ def test_resoluteur_edge_cases_ambiguity_and_provisional(
 
         # Entité non diffusible -> statut dédié.
         def _non_diff(_: str) -> list[CandidatEntreprise]:
-            """Simule un répertoire signalant un statut non diffusible."""
+            """Simule un répertoire signalant un statut non diffusible.
+
+            Args:
+                _: Argument imposé par l'interface et ignoré ici.
+
+            Returns:
+                Liste vide indiquant l'absence de candidat publiable.
+            """
             rep.dernier_statut_non_diffusible = True
             return []
 

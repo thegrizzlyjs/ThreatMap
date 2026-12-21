@@ -28,7 +28,14 @@ from pipeline.modeles import (
 
 
 def _url(chemin: str) -> HttpUrl:
-    """Valide une URL HTTPS de test sans accès réseau."""
+    """Valide une URL HTTPS de test sans accès réseau.
+
+    Args:
+        chemin: Chemin du fichier à lire.
+
+    Returns:
+        URL validée pour le scénario.
+    """
     return TypeAdapter(HttpUrl).validate_python(chemin)
 
 

@@ -188,7 +188,19 @@ class ResouteurOrganisations:
         siren_operateurs_regules: frozenset[str] = frozenset(),
         commune_uniquement: bool = False,
     ) -> None:
-        """Configure les seuils et les dépendances de résolution des organisations."""
+        """Configure les seuils et les dépendances de résolution des organisations.
+
+        Args:
+            directory: Répertoire des entreprises interrogé.
+            geocoder: Service de localisation des sièges.
+            threshold: Seuil de confiance du rapprochement.
+            fuzzy_threshold: Seuil de similarité pour un rapprochement approximatif.
+            siren_operateurs_regules: SIREN des opérateurs soumis à régulation.
+            commune_uniquement: Limite la précision géographique à la commune.
+
+        Raises:
+            ValueError: Si un seuil de rapprochement est hors limites.
+        """
         if not 0.0 <= threshold <= 1.0:
             raise ValueError("Le seuil de résolution doit être compris entre 0 et 1.")
         if not 0.0 < fuzzy_threshold < 1.0:
@@ -275,7 +287,16 @@ class ResouteurOrganisations:
         siren: str | None,
         siret: str | None,
     ) -> tuple[CandidatEntreprise, str] | None:
-        """Retourne l'unique candidat correspondant exactement au SIREN ou au SIRET."""
+        """Retourne l'unique candidat correspondant exactement au SIREN ou au SIRET.
+
+        Args:
+            candidates: Entreprises candidates au rapprochement.
+            siren: Identifiant de l'unité légale.
+            siret: Identifiant de l'établissement.
+
+        Returns:
+            Candidat unique ou None en cas d'absence ou d'ambiguïté.
+        """
         expected_siren = siren.strip() if siren else siret[:9].strip() if siret else None
         matching = [candidate for candidate in candidates if candidate.siren == expected_siren]
         if siret:
@@ -294,7 +315,17 @@ class ResouteurOrganisations:
         confidence: float,
         status: str = STATUT_RESOLU,
     ) -> Resolution:
-        """Construit une résolution avec métadonnées légales et localisation vérifiées."""
+        """Construit une résolution avec métadonnées légales et localisation vérifiées.
+
+        Args:
+            candidate: Entreprise candidate au rapprochement.
+            method: Méthode de rapprochement utilisée.
+            confidence: Score de confiance de la résolution.
+            status: Statut de la résolution.
+
+        Returns:
+            Résolution enrichie de l'identité légale et de la localisation.
+        """
         code_naf = candidate.naf_code or candidate.naf_code_2025
         naf_version = NAF_ACTIVE_VERSION if candidate.naf_code else "naf_2025"
         macro = classer_secteur_macro(code_naf, naf_version) or "Autre"
@@ -343,7 +374,18 @@ def _choisir_provisoire(
     region: str | None,
     fuzzy_threshold: float,
 ) -> tuple[CandidatEntreprise, str] | None:
-    """Sélectionne un seul meilleur candidat provisoire, sans résolution automatique."""
+    """Sélectionne un seul meilleur candidat provisoire, sans résolution automatique.
+
+    Args:
+        victim_name: Nom de l'organisation mentionnée dans la revendication.
+        domain: Domaine associé à l'organisation.
+        candidates: Entreprises candidates au rapprochement.
+        region: Région déclarée par la source.
+        fuzzy_threshold: Seuil de similarité pour un rapprochement approximatif.
+
+    Returns:
+        Meilleure correspondance provisoire en l'absence d'ambiguïté.
+    """
     provisional: list[tuple[CandidatEntreprise, str, float]] = []
     for candidate in candidates:
         match = trouver_candidat(
@@ -367,7 +409,15 @@ def _choisir_provisoire(
 
 
 def _resolution_rejet(status: str, method: str) -> Resolution:
-    """Construit un résultat explicite sans organisation ni localisation."""
+    """Construit un résultat explicite sans organisation ni localisation.
+
+    Args:
+        status: Statut de la résolution.
+        method: Méthode de rapprochement utilisée.
+
+    Returns:
+        Résolution dépourvue d'identité légale et de localisation.
+    """
     return Resolution(
         candidate=None,
         method=method,
@@ -382,7 +432,14 @@ def _resolution_rejet(status: str, method: str) -> Resolution:
 
 
 def _identite_complete(candidate: CandidatEntreprise) -> bool:
-    """Vérifie la présence et le format du SIREN, du SIRET et du code NAF."""
+    """Vérifie la présence et le format du SIREN, du SIRET et du code NAF.
+
+    Args:
+        candidate: Entreprise candidate au rapprochement.
+
+    Returns:
+        True si les identifiants légaux et le code NAF sont valides.
+    """
     return bool(
         re.fullmatch(r"\d{9}", candidate.siren)
         and candidate.siret_siege
@@ -392,7 +449,15 @@ def _identite_complete(candidate: CandidatEntreprise) -> bool:
 
 
 def _jaro_winkler(left: str, right: str) -> float:
-    """Calcule la similarité Jaro-Winkler entre deux noms normalisés."""
+    """Calcule la similarité Jaro-Winkler entre deux noms normalisés.
+
+    Args:
+        left: Premier libellé à comparer.
+        right: Second libellé à comparer.
+
+    Returns:
+        Score de similarité compris entre zéro et un.
+    """
     if left == right:
         return 1.0
     if not left or not right:
@@ -426,7 +491,15 @@ def _jaro_winkler(left: str, right: str) -> float:
 
 
 def _levenshtein_ponderee(left: str, right: str) -> float:
-    """Calcule une similarité normalisée fondée sur une distance pondérée."""
+    """Calcule une similarité normalisée fondée sur une distance pondérée.
+
+    Args:
+        left: Premier libellé à comparer.
+        right: Second libellé à comparer.
+
+    Returns:
+        Similarité normalisée des deux libellés.
+    """
     insertion_weight = 0.8
     deletion_weight = 1.0
     substitution_weight = 1.0
@@ -452,7 +525,14 @@ def _levenshtein_ponderee(left: str, right: str) -> float:
 
 
 def _domaine_enregistre(domain: str | None) -> str | None:
-    """Extrait le domaine enregistrable d'une URL ou d'un nom d'hôte."""
+    """Extrait le domaine enregistrable d'une URL ou d'un nom d'hôte.
+
+    Args:
+        domain: Domaine associé à l'organisation.
+
+    Returns:
+        Domaine enregistrable ou None si absent.
+    """
     if not domain:
         return None
     parsed = urlsplit(domain if "://" in domain else f"//{domain}")
@@ -464,7 +544,14 @@ def _domaine_enregistre(domain: str | None) -> str | None:
 
 
 def _tld_fr(domain: str | None) -> bool:
-    """Indique si le domaine déclaré utilise une terminaison française."""
+    """Indique si le domaine déclaré utilise une terminaison française.
+
+    Args:
+        domain: Domaine associé à l'organisation.
+
+    Returns:
+        True si la terminaison du domaine est française.
+    """
     if not domain:
         return False
     parsed = urlsplit(domain if "://" in domain else f"//{domain}")
@@ -474,7 +561,15 @@ def _tld_fr(domain: str | None) -> bool:
 
 
 def _requetes(victim_name: str, domain: str | None) -> list[str]:
-    """Prépare des termes de recherche uniques à partir du nom et du domaine."""
+    """Prépare des termes de recherche uniques à partir du nom et du domaine.
+
+    Args:
+        victim_name: Nom de l'organisation mentionnée dans la revendication.
+        domain: Domaine associé à l'organisation.
+
+    Returns:
+        Termes de recherche sans doublons.
+    """
     queries = [normaliser_nom(victim_name)]
     label = libelle_domaine(domain)
     if domain and label and label not in queries[0].replace(" ", ""):

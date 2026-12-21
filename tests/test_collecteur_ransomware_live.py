@@ -23,7 +23,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def parametres(**remplacements: object) -> Parametres:
-    """Construit les paramètres de configuration du test."""
+    """Construit les paramètres de configuration du test.
+
+    Args:
+        **remplacements: Paramètres remplaçant les valeurs de test par défaut.
+
+    Returns:
+        Paramètres du pipeline adaptés au scénario.
+    """
     values: dict[str, object] = {
         "cle_api_ransomware_live": "cle-de-test",
         "delai_requete": 0.0,
@@ -34,11 +41,25 @@ def parametres(**remplacements: object) -> Parametres:
 
 
 def transport(requests: list[httpx.Request]) -> httpx.MockTransport:
-    """Construit un transport HTTP factice."""
+    """Construit un transport HTTP factice.
+
+    Args:
+        requests: Requêtes capturées pendant le scénario.
+
+    Returns:
+        Transport HTTP limité aux réponses simulées.
+    """
     body = FIXTURE.read_bytes()
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
+        """Simule une réponse HTTP contrôlée par le scénario de test.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         requests.append(request)
         return httpx.Response(200, content=body, headers={"content-type": "application/json"})
 
@@ -46,11 +67,22 @@ def transport(requests: list[httpx.Request]) -> httpx.MockTransport:
 
 
 def collecter(requetes: list[httpx.Request]) -> list[dict[str, str]]:
-    """Exécute le collecteur avec les réponses factices du test."""
+    """Exécute le collecteur avec les réponses factices du test.
+
+    Args:
+        requetes: Requêtes capturées pendant le scénario.
+
+    Returns:
+        Éléments produits à partir de la réponse simulée.
+    """
     collector = CollecteurRansomwareLive(parametres(), months=1, today=date(2026, 10, 17))
 
     async def run() -> list[dict[str, str]]:
-        """Exécute le scénario asynchrone du test."""
+        """Exécute le scénario asynchrone du test.
+
+        Returns:
+            Données collectées auprès du transport de test.
+        """
         fetcher = ClientHttpAsync(
             agent_utilisateur="test", delai=0.0, transport=transport(requetes)
         )
@@ -110,7 +142,11 @@ def test_missing_api_key_skips_without_request() -> None:
 
 
 def test_runner_stores_items(tmp_path: Path) -> None:
-    """Vérifie le comportement attendu par le test runner stores items."""
+    """Vérifie le comportement attendu par le test runner stores items.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     requests: list[httpx.Request] = []
     collector = CollecteurRansomwareLive(parametres(), months=2, today=date(2026, 1, 5))
     repo = ouvrir_depot(":memory:")

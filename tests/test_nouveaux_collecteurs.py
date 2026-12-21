@@ -40,7 +40,14 @@ def test_nvd_paginates_120_day_window_and_keeps_only_public_metadata() -> None:
     )
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
+        """Simule une réponse HTTP contrôlée par le scénario de test.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         requests.append(request)
         return httpx.Response(
             200,
@@ -48,11 +55,19 @@ def test_nvd_paginates_120_day_window_and_keeps_only_public_metadata() -> None:
         )
 
     async def sleep(delay: float) -> None:
-        """Mémorise le délai demandé sans attendre réellement."""
+        """Mémorise le délai demandé sans attendre réellement.
+
+        Args:
+            delay: Délai demandé en secondes.
+        """
         waits.append(delay)
 
     async def run() -> list[dict[str, Any]]:
-        """Exécute le scénario asynchrone du test."""
+        """Exécute le scénario asynchrone du test.
+
+        Returns:
+            Données collectées auprès du transport de test.
+        """
         collector = CollecteurNvdCve(
             Parametres.depuis_env({}),
             sleep=sleep,
@@ -85,7 +100,14 @@ def test_misp_manifest_revalidates_with_one_day_margin_and_ignores_event_payload
     manifest_requests = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
+        """Simule une réponse HTTP contrôlée par le scénario de test.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         nonlocal manifest_requests
         calls.append(request)
         if request.url.path.endswith("manifest.json"):
@@ -109,7 +131,11 @@ def test_misp_manifest_revalidates_with_one_day_margin_and_ignores_event_payload
         )
 
     async def run() -> list[dict[str, Any]]:
-        """Exécute le scénario asynchrone du test."""
+        """Exécute le scénario asynchrone du test.
+
+        Returns:
+            Données collectées auprès du transport de test.
+        """
         collector = CollecteurMispCircl(Parametres.depuis_env({}))
         async with ClientHttpAsync(
             "test", delai=0, tentatives_max=0, transport=httpx.MockTransport(handler), cache=cache
@@ -134,7 +160,15 @@ def test_euvd_and_cert_eu_parsers_drop_free_text_and_filter_links() -> None:
     """Vérifie le comportement attendu par le scénario."""
 
     async def collect(collector: Any, response: httpx.Response) -> list[dict[str, Any]]:
-        """Prépare collect pour les tests."""
+        """Exécute le collecteur sur une réponse HTTP prédéfinie.
+
+        Args:
+            collector: Collecteur du scénario.
+            response: Réponse simulée du service.
+
+        Returns:
+            Charges utiles extraites de la réponse.
+        """
         async with ClientHttpAsync(
             "test",
             delai=0,
@@ -190,7 +224,14 @@ def test_new_collectors_remain_disabled_until_sources_are_validated() -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
+        """Simule une réponse HTTP contrôlée par le scénario de test.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         requests.append(request)
         return httpx.Response(200, json={})
 

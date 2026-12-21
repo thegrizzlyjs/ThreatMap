@@ -76,7 +76,17 @@ class CollecteurCisaKev(Collecteur):
                 yield ElementCollecte(external_id=entree["cveID"], payload=charge_utile)
 
     async def _telecharger(self, client_http: ClientHttpAsync) -> dict[str, Any]:
-        """Tente de télécharger le catalogue sur l'URL principale puis sur le miroir."""
+        """Tente de télécharger le catalogue sur l'URL principale puis sur le miroir.
+
+        Args:
+            client_http: Client HTTP du collecteur.
+
+        Returns:
+            Catalogue JSON ou liste de vulnérabilités vide en cas de réponse 304.
+
+        Raises:
+            RuntimeError: Si ni la source principale ni le miroir ne fournissent le catalogue.
+        """
         erreur: Exception | None = None
         for url in URLS_FLUX:
             try:

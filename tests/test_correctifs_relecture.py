@@ -57,7 +57,15 @@ def test_system_en_debut_de_ligne_caviarde() -> None:
 
 
 def _redirection(location: str, origine: str = "https://source.example/flux") -> httpx.Response:
-    """Construit une réponse 302 rattachée à une requête d'origine."""
+    """Construit une réponse 302 rattachée à une requête d'origine.
+
+    Args:
+        location: Localisation obtenue pour la requête.
+        origine: Source de l'enregistrement de test.
+
+    Returns:
+        Réponse HTTP 302 liée à la requête de test.
+    """
     return httpx.Response(
         302, headers={"location": location}, request=httpx.Request("GET", origine)
     )
@@ -76,21 +84,41 @@ def _redirection(location: str, origine: str = "https://source.example/flux") ->
     ],
 )
 def test_redirection_non_sure_refusee(location: str) -> None:
-    """Les redirections internes, rétrogradées ou hors HTTP(S) sont refusées."""
+    """Les redirections internes, rétrogradées ou hors HTTP(S) sont refusées.
+
+    Args:
+        location: Localisation obtenue pour la requête.
+    """
     with pytest.raises(RedirectionRefuseeError):
         verifier_redirection(_redirection(location))
 
 
 @pytest.mark.parametrize("location", ["/autre", "https://cdn.example/flux", "https://8.8.8.8/"])
 def test_redirection_publique_acceptee(location: str) -> None:
-    """Les redirections HTTPS vers un hôte public restent autorisées."""
+    """Les redirections HTTPS vers un hôte public restent autorisées.
+
+    Args:
+        location: Localisation obtenue pour la requête.
+    """
     verifier_redirection(_redirection(location))
 
 
 def _transport_redirigeant() -> httpx.MockTransport:
-    """Transport simulant une source qui redirige vers un service interne."""
+    """Transport simulant une source qui redirige vers un service interne.
+
+    Returns:
+        Transport HTTP simulant une redirection interne.
+    """
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """Simule une redirection vers une adresse de bouclage.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         if request.url.host == "source.example":
             return httpx.Response(302, headers={"location": "http://127.0.0.1/"})
         return httpx.Response(200, text="interne")
@@ -119,6 +147,10 @@ async def _recuperer_async() -> None:
 def test_client_asynchrone_bloque_redirection_interne(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Le client asynchrone ne suit pas une redirection vers une adresse interne."""
+    """Le client asynchrone ne suit pas une redirection vers une adresse interne.
+
+    Args:
+        monkeypatch: Fixture pytest qui restaure les substitutions après le test.
+    """
     with pytest.raises(RedirectionRefuseeError):
         asyncio.run(_recuperer_async())

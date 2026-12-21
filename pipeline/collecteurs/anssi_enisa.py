@@ -113,7 +113,14 @@ class CollecteurCertEu(Collecteur):
 
 
 def _lignes_euvd(document: object) -> list[Mapping[str, Any]]:
-    """Normalise les variantes usuelles de la liste de résultats EUVD."""
+    """Normalise les variantes usuelles de la liste de résultats EUVD.
+
+    Args:
+        document: Document reçu de la source.
+
+    Returns:
+        Objets EUVD extraits de la réponse.
+    """
     if isinstance(document, list):
         values: object = document
     else:
@@ -134,7 +141,15 @@ def _lignes_euvd(document: object) -> list[Mapping[str, Any]]:
 
 
 def _premier_texte(mapping: Mapping[str, Any], keys: tuple[str, ...]) -> str | None:
-    """Retourne la première valeur textuelle non vide parmi les clés indiquées."""
+    """Retourne la première valeur textuelle non vide parmi les clés indiquées.
+
+    Args:
+        mapping: Champs fournis par la source.
+        keys: Clés à examiner par ordre de priorité.
+
+    Returns:
+        Texte retenu ou None si aucune clé ne convient.
+    """
     for key in keys:
         value = mapping.get(key)
         if isinstance(value, str) and value.strip():
@@ -143,6 +158,13 @@ def _premier_texte(mapping: Mapping[str, Any], keys: tuple[str, ...]) -> str | N
 
 
 def _lien_cert_eu(value: str) -> bool:
-    """Vérifie qu'un lien HTTPS pointe exactement vers le domaine officiel CERT-EU."""
+    """Vérifie qu'un lien HTTPS pointe exactement vers le domaine officiel CERT-EU.
+
+    Args:
+        value: Valeur brute à examiner.
+
+    Returns:
+        True pour une URL HTTPS du domaine autorisé.
+    """
     parsed = urlsplit(value)
     return parsed.scheme == "https" and parsed.hostname == "cert.europa.eu"

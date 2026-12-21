@@ -39,7 +39,12 @@ class Depot:
     """Gestionnaire de persistance et d'accès aux données relationnelles."""
 
     def __init__(self, conn: sqlite3.Connection, securite: SecuriteDonnees | None = None) -> None:
-        """Initialise le dépôt avec une connexion de base de données."""
+        """Initialise le dépôt avec une connexion de base de données.
+
+        Args:
+            conn: Connexion SQLite du pipeline.
+            securite: Service de pseudonymisation des exclusions.
+        """
         # Conserve la référence à la connexion SQLite
         self.conn: sqlite3.Connection = conn
         self.securite: SecuriteDonnees | None = securite
@@ -47,7 +52,14 @@ class Depot:
         self._profondeur_savepoint: int = 0
 
     def _executer_ecriture(self, operation: Callable[[], _T]) -> _T:
-        """Sérialise une écriture via verrou réentrant et reprises sur contention SQLite."""
+        """Sérialise une écriture via verrou réentrant et reprises sur contention SQLite.
+
+        Args:
+            operation: Écriture à exécuter avec reprise sur verrou SQLite.
+
+        Returns:
+            Valeur renvoyée par l'opération après succès.
+        """
         with self._verrou:
             return executer_avec_reprise_verrou(operation)
 
@@ -210,6 +222,14 @@ class Depot:
         if siren:
 
             def _upsert_par_siren() -> int:
+                """Crée ou actualise l'organisation correspondant au SIREN dans la transaction.
+
+                Returns:
+                    Identifiant de l'organisation créée ou mise à jour.
+
+                Raises:
+                    RuntimeError: Si la relecture par SIREN échoue après l'écriture.
+                """
                 self.conn.execute(
                     "INSERT INTO organizations (name, normalized_name, domain, siren, sector, "
                     "naf_code, commune_code, commune_name, department_code, latitude, longitude, "
@@ -315,6 +335,14 @@ class Depot:
         empreinte = sha256_texte(payload)
 
         def _inserer() -> tuple[int, bool]:
+            """Insère l'élément brut ou retrouve son identifiant en cas de doublon.
+
+            Returns:
+                Identifiant de la ligne et booléen indiquant sa création.
+
+            Raises:
+                RuntimeError: Si la ligne en conflit reste introuvable.
+            """
             curseur = self.conn.execute(
                 "INSERT INTO raw_items (source, external_id, payload, payload_sha256, "
                 "collected_at) VALUES (?, ?, ?, ?, ?) "
@@ -498,6 +526,7 @@ class Depot:
 
         Raises:
             ValueError: Si ``taille_page`` est inférieur à un.
+            RuntimeError: Si des exclusions sont actives sans clé HMAC.
         """
         if taille_page < 1:
             raise ValueError("La taille de page doit être positive.")
@@ -1017,14 +1046,31 @@ _COLONNES_INCIDENTS: str = (
 
 
 def _dernier_id_insere(curseur: sqlite3.Cursor) -> int:
-    """Extrait l'identifiant auto-incrémenté généré par une insertion SQL."""
+    """Extrait l'identifiant auto-incrémenté généré par une insertion SQL.
+
+    Args:
+        curseur: Curseur utilisé pour l'insertion.
+
+    Returns:
+        Identifiant SQLite de la dernière insertion.
+
+    Raises:
+        RuntimeError: Si SQLite ne fournit aucun identifiant après insertion.
+    """
     if curseur.lastrowid is None:
         raise RuntimeError("L'insertion n'a pas renvoyé d'identifiant.")
     return curseur.lastrowid
 
 
 def _organisation_depuis_ligne(ligne: sqlite3.Row) -> EnregistrementOrganisation:
-    """Convertit les colonnes d'organisation enregistrement, y compris les booléens SQLite."""
+    """Convertit les colonnes d'organisation enregistrement, y compris les booléens SQLite.
+
+    Args:
+        ligne: Enregistrement SQLite de l'organisation.
+
+    Returns:
+        Organisation typée issue de la ligne.
+    """
     valeurs: dict[str, Any] = dict(ligne)
     valeurs["critical_sector_match"] = bool(valeurs["critical_sector_match"])
     return EnregistrementOrganisation(**valeurs)

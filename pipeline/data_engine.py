@@ -76,7 +76,14 @@ def identifiant_page(identifiant: str) -> str:
 def _evenements_incidents(
     incidents: Sequence[ProprietesIncident],
 ) -> list[EvenementChronologie]:
-    """Prépare les revendications récentes avec leur attribution obligatoire."""
+    """Prépare les revendications récentes avec leur attribution obligatoire.
+
+    Args:
+        incidents: Incidents pris en compte dans le calcul.
+
+    Returns:
+        Événements de la chronologie issus des incidents.
+    """
     evenements: list[EvenementChronologie] = []
     for incident in incidents:
         source = incident.sources[0].name if incident.sources else "Source publique"
@@ -102,7 +109,16 @@ def _incidents_flux(
     feed: Flux | None,
     incidents_filtres: Sequence[ProprietesIncident] | None = None,
 ) -> list[ProprietesIncident]:
-    """Retourne la sélection explicite, sinon le flux ou le GeoJSON local."""
+    """Retourne la sélection explicite, sinon le flux ou le GeoJSON local.
+
+    Args:
+        features: Entités GeoJSON du jeu de données.
+        feed: Flux des événements publiés.
+        incidents_filtres: Incidents retenus après filtrage.
+
+    Returns:
+        Propriétés des incidents retenus pour le flux.
+    """
     if incidents_filtres is not None:
         return list(incidents_filtres)
     if feed is not None:
@@ -122,7 +138,15 @@ def _incidents_flux(
 
 
 def _evenements_flux(feed: Flux | None, stats: Statistiques | None) -> list[EvenementChronologie]:
-    """Construit les cartes d'avis, de CVE KEV et d'alertes statistiques."""
+    """Construit les cartes d'avis, de CVE KEV et d'alertes statistiques.
+
+    Args:
+        feed: Flux des événements publiés.
+        stats: Statistiques du dernier export.
+
+    Returns:
+        Événements de la chronologie reconstruits à partir des exports.
+    """
     cves_kev = {item.cve_id.upper() for item in feed.vulnerabilities} if feed is not None else set()
     cves_avis = (
         {cve.upper() for avis in feed.advisories for cve in avis.cves}

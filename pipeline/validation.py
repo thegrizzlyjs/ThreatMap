@@ -13,7 +13,17 @@ JsonSchema: TypeAlias = dict[str, object]
 
 @lru_cache(maxsize=16)
 def _charger_schema(chemin: Path) -> JsonSchema:
-    """Charge et vérifie une fois un schéma JSON local."""
+    """Charge et vérifie une fois un schéma JSON local.
+
+    Args:
+        chemin: Chemin du fichier à lire.
+
+    Returns:
+        Schéma JSON décodé.
+
+    Raises:
+        ValueError: Si le document ne décrit pas un schéma JSON valide.
+    """
     donnees = json.loads(chemin.read_text(encoding="utf-8"))
     if not isinstance(donnees, dict):
         raise ValueError(f"Le schéma {chemin.name} doit être un objet JSON.")

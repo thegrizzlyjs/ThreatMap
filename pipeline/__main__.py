@@ -129,7 +129,11 @@ def principal(argv: list[str] | None = None) -> int:
             parser.error("--metrics-port doit être compris entre 1 et 65535")
 
         def _executer() -> list[ResultatExecution]:
-            """Lance les collecteurs sélectionnés avec la concurrence configurée."""
+            """Lance les collecteurs sélectionnés avec la concurrence configurée.
+
+            Returns:
+                Résultats des collecteurs sélectionnés.
+            """
             return asyncio.run(
                 executer_collecteurs(collecteurs, repo, limite_concurrence=args.concurrency)
             )

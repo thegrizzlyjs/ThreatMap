@@ -26,26 +26,57 @@ FIXTURES = Path(__file__).parent / "fixtures" / "enrichment"
 
 @pytest.fixture(autouse=True)
 def autoriser_la_fixture_geoplateforme(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Active la source de géocodage uniquement pour ce test."""
+    """Active la source de géocodage uniquement pour ce test.
+
+    Args:
+        monkeypatch: Fixture pytest qui restaure les substitutions après le test.
+    """
     monkeypatch.setattr(geocodage, "est_source_validee", lambda _: True)
 
 
 def candidate(siren: str, name: str, sigle: str | None = None) -> CandidatEntreprise:
-    """Construit un candidat entreprise valide pour le test."""
+    """Construit un candidat entreprise valide pour le test.
+
+    Args:
+        siren: Identifiant de l'unité légale.
+        name: Nom de la métrique.
+        sigle: Sigle de l'entreprise simulée.
+
+    Returns:
+        Entreprise candidate pour les tests de résolution.
+    """
     return CandidatEntreprise(siren, name, sigle, None, None, "69123", "LYON", "69")
 
 
 @pytest.fixture
 def repo() -> Depot:
-    """Fournit un dépôt isolé pour les tests."""
+    """Fournit un dépôt isolé pour les tests.
+
+    Returns:
+        Dépôt SQLite réservé au scénario.
+    """
     return ouvrir_depot(":memory:")
 
 
 def fake_api(calls: list[httpx.Request]) -> httpx.MockTransport:
-    """Construit un transport HTTP factice pour les tests."""
+    """Construit un transport HTTP factice pour les tests.
+
+    Args:
+        calls: Journal des requêtes émises par le client.
+
+    Returns:
+        Transport de test du répertoire des entreprises.
+    """
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Simule une réponse HTTP contrôlée par le scénario de test."""
+        """Simule une réponse HTTP contrôlée par le scénario de test.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         calls.append(request)
         if request.url.host == "recherche-entreprises.api.gouv.fr":
             if request.url.path.startswith(("/siren/", "/siret/")):
@@ -83,7 +114,16 @@ def resoluteur(
     *,
     siren_operateurs_regules: frozenset[str] = frozenset(),
 ) -> ResouteurOrganisations:
-    """Construit un résolveur adossé aux dépendances factices."""
+    """Construit un résolveur adossé aux dépendances factices.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+        calls: Journal des requêtes émises par le client.
+        siren_operateurs_regules: SIREN des opérateurs soumis à régulation.
+
+    Returns:
+        Résolveur configuré pour le scénario.
+    """
     fetcher = ClientHttp(
         agent_utilisateur="test", delai=0.0, transport=fake_api(calls), sleep=lambda _: None
     )
@@ -115,7 +155,11 @@ def test_parse_results_excludes_persons_closed_and_private_fields() -> None:
 
 
 def test_resolves_and_locates_at_address_level(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le test resolves and locates at address level."""
+    """Vérifie le comportement attendu par le test resolves and locates at address level.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     calls: list[httpx.Request] = []
     result = resoluteur(repo, calls).resoudre("Exemple Industrie", "exemple-industrie.fr")
     assert result is not None
@@ -134,7 +178,11 @@ def test_resolves_and_locates_at_address_level(repo: Depot) -> None:
 
 
 def test_cache_avoids_second_call(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le test cache avoids second call."""
+    """Vérifie le comportement attendu par le test cache avoids second call.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     calls: list[httpx.Request] = []
     resoluteur(repo, calls).resoudre("Exemple Industrie", None)
     count = len(calls)
@@ -143,7 +191,11 @@ def test_cache_avoids_second_call(repo: Depot) -> None:
 
 
 def test_unknown_victim_stays_unlocated(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le test unknown victim stays unlocated."""
+    """Vérifie le comportement attendu par le test unknown victim stays unlocated.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     result = resoluteur(repo, []).resoudre("Société Inconnue", "inconnue.fr")
     assert result.status == STATUT_NON_RESOLU
     assert result.candidate is None
@@ -216,7 +268,11 @@ def test_fuzzy_match_is_provisional_and_below_automatic_threshold() -> None:
 
 
 def test_direct_siren_lookup_uses_official_endpoint(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le test direct siren lookup uses official endpoint."""
+    """Vérifie le comportement attendu par le test direct siren lookup uses official endpoint.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     calls: list[httpx.Request] = []
     directory = RepertoireEntreprises(
         ClientHttp(agent_utilisateur="test", transport=fake_api(calls), sleep=lambda _: None),
@@ -230,7 +286,11 @@ def test_direct_siren_lookup_uses_official_endpoint(repo: Depot) -> None:
 
 
 def test_non_diffusible_result_is_reported_without_persisting_masked_fields(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le scénario."""
+    """Vérifie le comportement attendu par le scénario.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     calls: list[httpx.Request] = []
     directory = RepertoireEntreprises(
         ClientHttp(agent_utilisateur="test", transport=fake_api(calls), sleep=lambda _: None),
@@ -245,7 +305,11 @@ def test_non_diffusible_result_is_reported_without_persisting_masked_fields(repo
 
 
 def test_resolution_metadata_is_persisted(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le test resolution metadata is persisted."""
+    """Vérifie le comportement attendu par le test resolution metadata is persisted.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     calls: list[httpx.Request] = []
     result = resoluteur(repo, calls).resoudre("Exemple Industrie", "exemple-industrie.fr")
     assert result.status == "RESOLU"
@@ -284,7 +348,11 @@ def test_resolution_metadata_is_persisted(repo: Depot) -> None:
 def test_regulated_operator_is_critical_outside_priority_sectors(
     repo: Depot,
 ) -> None:
-    """Vérifie le comportement attendu par le scénario."""
+    """Vérifie le comportement attendu par le scénario.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     resolver = resoluteur(repo, [], siren_operateurs_regules=frozenset({"123456789"}))
     company = CandidatEntreprise(
         siren="123456789",
@@ -305,7 +373,11 @@ def test_regulated_operator_is_critical_outside_priority_sectors(
 
 
 def test_cache_hit_extends_its_ttl(repo: Depot) -> None:
-    """Vérifie le comportement attendu par le test cache hit extends its ttl."""
+    """Vérifie le comportement attendu par le test cache hit extends its ttl.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     from datetime import UTC, datetime, timedelta
 
     repo.enregistrer_cache("sliding", "company", "value")

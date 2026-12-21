@@ -142,7 +142,11 @@ def test_security_sanitization() -> None:
 
 
 def test_source_validation_check(tmp_path: Path) -> None:
-    """Vérifie le scénario : source validation check."""
+    """Vérifie le scénario : source validation check.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     sources_file = tmp_path / "SOURCES.md"
     sources_file.write_text(
         """| name | URL | type | license | reuse | attribution | status | check date |

@@ -84,7 +84,14 @@ def assainir_texte_brut(texte: str | None) -> str:
 
 
 def _luhn_valide(chiffres: str) -> bool:
-    """Indique si une suite de chiffres respecte la clé de contrôle de Luhn."""
+    """Indique si une suite de chiffres respecte la clé de contrôle de Luhn.
+
+    Args:
+        chiffres: Suite de chiffres à vérifier.
+
+    Returns:
+        True si la somme de contrôle est valide.
+    """
     total = 0
     for position, caractere in enumerate(reversed(chiffres)):
         valeur = int(caractere)
@@ -97,7 +104,14 @@ def _luhn_valide(chiffres: str) -> bool:
 
 
 def _caviarder_si_luhn(correspondance: re.Match[str]) -> str:
-    """Caviarde un candidat numéro de carte seulement si sa clé de Luhn est valide."""
+    """Caviarde un candidat numéro de carte seulement si sa clé de Luhn est valide.
+
+    Args:
+        correspondance: Fragment repéré par l'expression régulière.
+
+    Returns:
+        Fragment masqué si la somme de contrôle est valide.
+    """
     chiffres = re.sub(r"\D", "", correspondance.group(0))
     if _luhn_valide(chiffres):
         return "[REDACTED_SENSITIVE_DATA]"
@@ -132,7 +146,14 @@ class SecuriteDonnees:
     """Pseudonymisation HMAC nécessitant une clé fournie par l'environnement d'exécution."""
 
     def __init__(self, sel_maitre: bytes) -> None:
-        """Valide et conserve une clé maîtresse suffisamment longue pour HMAC."""
+        """Valide et conserve une clé maîtresse suffisamment longue pour HMAC.
+
+        Args:
+            sel_maitre: Secret de pseudonymisation des identifiants.
+
+        Raises:
+            ValueError: Si la clé HMAC contient moins de 16 octets.
+        """
         if len(sel_maitre) < 16:
             raise ValueError("La clé HMAC doit contenir au moins 16 octets.")
         self._sel = bytes(sel_maitre)

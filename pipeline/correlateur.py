@@ -97,7 +97,11 @@ class LienCorrelation:
     evidence: str = ""
 
     def __post_init__(self) -> None:
-        """Garantit un score fini et dans l'intervalle contractuel."""
+        """Garantit un score fini et dans l'intervalle contractuel.
+
+        Raises:
+            ValueError: Si le score ou la nature du lien contredit le type de corrélation.
+        """
         if not isfinite(self.score) or not 0.0 <= self.score <= 1.0:
             raise ValueError("Le score de corrélation doit être compris entre 0 et 1.")
         if self.correlation_type == "explicit" and self.score != 1.0:
@@ -117,7 +121,11 @@ class CampagneCve:
     score: float = 0.75
 
     def __post_init__(self) -> None:
-        """Valide la fenêtre de campagne et son score d'inférence."""
+        """Valide la fenêtre de campagne et son score d'inférence.
+
+        Raises:
+            ValueError: Si les dates, le score ou la référence CVE sont invalides.
+        """
         if self.active_until < self.active_from:
             raise ValueError("La date de fin de campagne précède sa date de début.")
         if not isfinite(self.score) or not 0.0 <= self.score <= 1.0:
@@ -252,7 +260,14 @@ def dedupliquer_indicateurs(indicateurs: Sequence[str | None]) -> tuple[str, ...
 
 
 def _normaliser_domaine_indicateur(valeur: str) -> str | None:
-    """Extrait un nom de domaine public normalisé depuis un domaine ou une URL."""
+    """Extrait un nom de domaine public normalisé depuis un domaine ou une URL.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Domaine normalisé ou None si l'indicateur est rejeté.
+    """
     texte = valeur.strip().casefold()
     if not texte or " " in texte:
         return None
@@ -274,6 +289,13 @@ def recouper_avis_kev(
     """Recoupe les CVE citées par le CERT-FR avec le catalogue KEV complet.
 
     Cette intersection documentaire ne confirme aucun incident.
+
+    Args:
+        avis: Avis de sécurité à analyser.
+        vulnerabilites: Entrées du catalogue KEV.
+
+    Returns:
+        Identifiants CVE communs aux deux sources, uniques et triés.
     """
     kev = {v.cve_id for v in vulnerabilites}
     return tuple(
@@ -454,7 +476,17 @@ def _correlations_exposition_sectorielle(
     severites_avis: Mapping[str, str],
     fenetre_jours: int,
 ) -> list[LienCorrelation]:
-    """Crée au plus un lien contextuel par incident, indexé par secteur et date."""
+    """Crée au plus un lien contextuel par incident, indexé par secteur et date.
+
+    Args:
+        incidents: Incidents pris en compte dans le calcul.
+        avis: Avis de sécurité à analyser.
+        severites_avis: Sévérités indexées par avis.
+        fenetre_jours: Écart temporel maximal en jours.
+
+    Returns:
+        Liens entre incidents et avis visant leur secteur.
+    """
     evenements_par_secteur: dict[str, list[date]] = defaultdict(list)
     secteur_par_incident: dict[str, str] = {}
     for incident in incidents:
@@ -560,7 +592,14 @@ def _correlations_exposition_sectorielle(
 
 
 def _normaliser_cve(valeur: str | None) -> str | None:
-    """Retourne une CVE normalisée uniquement si le champ contient une identité exacte."""
+    """Retourne une CVE normalisée uniquement si le champ contient une identité exacte.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Identifiant canonique ou None si le format est invalide.
+    """
     if valeur is None:
         return None
     cve = valeur.strip().upper()
@@ -568,7 +607,14 @@ def _normaliser_cve(valeur: str | None) -> str | None:
 
 
 def _normaliser_groupe(valeur: str | None) -> str:
-    """Normalise un nom de groupe pour comparer les alias sans rapprochement flou."""
+    """Normalise un nom de groupe pour comparer les alias sans rapprochement flou.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Clé de comparaison du groupe.
+    """
     if valeur is None:
         return ""
     normalise = re.sub(r"[^a-z0-9]+", " ", _normaliser_texte(valeur)).strip()
@@ -578,7 +624,14 @@ def _normaliser_groupe(valeur: str | None) -> str:
 
 
 def _dedupliquer_incidents(incidents: Sequence[Incident]) -> tuple[Incident, ...]:
-    """Déduplique les incidents d'entrée par identifiant en fusionnant leurs signaux."""
+    """Déduplique les incidents d'entrée par identifiant en fusionnant leurs signaux.
+
+    Args:
+        incidents: Incidents pris en compte dans le calcul.
+
+    Returns:
+        Incidents uniques avec leurs signaux fusionnés.
+    """
     par_id: dict[str, Incident] = {}
     for incident in incidents:
         existant = par_id.get(incident.id)
@@ -608,12 +661,26 @@ def _dedupliquer_incidents(incidents: Sequence[Incident]) -> tuple[Incident, ...
 
 
 def _normaliser_menace(valeur: str) -> str:
-    """Normalise le type de menace fourni par un modèle ou une énumération."""
+    """Normalise le type de menace fourni par un modèle ou une énumération.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Libellé normalisé du type de menace.
+    """
     return str(valeur).strip().casefold()
 
 
 def _normaliser_secteur(valeur: str | None) -> str | None:
-    """Projette un libellé de secteur ou un code de division NAF vers les macro-secteurs."""
+    """Projette un libellé de secteur ou un code de division NAF vers les macro-secteurs.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Macro-secteur correspondant au libellé ou au code NAF.
+    """
     if not valeur:
         return None
     libelle = _normaliser_texte(valeur)
@@ -636,7 +703,14 @@ def _normaliser_secteur(valeur: str | None) -> str | None:
 
 
 def _normaliser_texte(valeur: str) -> str:
-    """Retire accents et ponctuation pour comparer des libellés français déterministement."""
+    """Retire accents et ponctuation pour comparer des libellés français déterministement.
+
+    Args:
+        valeur: Valeur d'entrée avant traitement.
+
+    Returns:
+        Libellé prêt pour la comparaison.
+    """
     sans_accents = "".join(
         caractere
         for caractere in unicodedata.normalize("NFKD", valeur.casefold())
@@ -646,7 +720,15 @@ def _normaliser_texte(valeur: str) -> str:
 
 
 def _avis_est_critique(avis: AvisSecurite, severites: Mapping[str, str]) -> bool:
-    """N'accepte que le niveau critique explicite ou une mention de sévérité non ambiguë."""
+    """N'accepte que le niveau critique explicite ou une mention de sévérité non ambiguë.
+
+    Args:
+        avis: Avis de sécurité à analyser.
+        severites: Niveaux de sévérité disponibles pour les avis.
+
+    Returns:
+        True si l'avis présente un niveau critique explicite.
+    """
     severite = severites.get(str(avis.url))
     if severite is not None:
         return _normaliser_texte(severite) in {"critique", "critical"}
@@ -655,7 +737,14 @@ def _avis_est_critique(avis: AvisSecurite, severites: Mapping[str, str]) -> bool
 
 
 def _secteurs_cibles_avis(avis: AvisSecurite) -> set[str]:
-    """Déduit les secteurs associés aux technologies explicitement nommées dans l'avis."""
+    """Déduit les secteurs associés aux technologies explicitement nommées dans l'avis.
+
+    Args:
+        avis: Avis de sécurité à analyser.
+
+    Returns:
+        Secteurs concernés par l'avis.
+    """
     texte = f" {_normaliser_texte(f'{avis.title} {avis.extraire_resume}')} "
     return {
         secteur
@@ -665,7 +754,14 @@ def _secteurs_cibles_avis(avis: AvisSecurite) -> set[str]:
 
 
 def _cle_activite(activite: _ActiviteAvis) -> tuple[int, str]:
-    """Choisit de manière stable l'avis au signal de hausse le plus élevé d'une même date."""
+    """Choisit de manière stable l'avis au signal de hausse le plus élevé d'une même date.
+
+    Args:
+        activite: Activité sectorielle à classer.
+
+    Returns:
+        Clé de tri des activités sectorielles.
+    """
     return (
         -(activite.count_recent - activite.count_baseline),
         activite.advisory_url,
@@ -793,7 +889,14 @@ def calculer_synthese_analytique(
 def _dedupliquer_incidents_analytiques(
     incidents: Sequence[IncidentAnalytique],
 ) -> tuple[IncidentAnalytique, ...]:
-    """Déduplique les projections analytiques par identifiant d'incident."""
+    """Déduplique les projections analytiques par identifiant d'incident.
+
+    Args:
+        incidents: Incidents pris en compte dans le calcul.
+
+    Returns:
+        Incidents analytiques uniques par identifiant.
+    """
     priorite_statut = {"claimed": 1, "corroborated": 2, "confirmed": 3, "denied": 4}
     par_id: dict[str, IncidentAnalytique] = {}
     for incident in incidents:
@@ -825,7 +928,16 @@ def _dedupliquer_incidents_analytiques(
 def _calculer_top_acteurs(
     incidents: Sequence[IncidentAnalytique], as_of: date, top_n: int
 ) -> tuple[StatistiqueActeurMenace, ...]:
-    """Compare les périodes actuelles et précédentes pour chaque groupe revendiqué."""
+    """Compare les périodes actuelles et précédentes pour chaque groupe revendiqué.
+
+    Args:
+        incidents: Incidents pris en compte dans le calcul.
+        as_of: Date de référence du classement.
+        top_n: Nombre maximal de groupes à retenir.
+
+    Returns:
+        Classement des groupes sur la période de référence.
+    """
     current_7: Counter[str] = Counter()
     current_30: Counter[str] = Counter()
     previous_7: Counter[str] = Counter()
@@ -894,7 +1006,14 @@ def _calculer_top_acteurs(
 
 
 def _poids_impact(incident: IncidentAnalytique) -> float:
-    """Retourne les poids spécifiés, sans faire d'une revendication une attaque confirmée."""
+    """Retourne les poids spécifiés, sans faire d'une revendication une attaque confirmée.
+
+    Args:
+        incident: Incident à traiter.
+
+    Returns:
+        Poids combinant type de menace et criticité sectorielle.
+    """
     if str(incident.verification_status or "").strip().casefold() != "confirmed":
         return 0.0
     menace = _normaliser_menace(incident.threat_type)
@@ -915,7 +1034,16 @@ def _poids_impact(incident: IncidentAnalytique) -> float:
 
 
 def _impact_fenetre(impacts: Mapping[date, float], debut: date, fin: date) -> float:
-    """Calcule la tension pondérée d'une fenêtre avec une demi-vie de 14 jours."""
+    """Calcule la tension pondérée d'une fenêtre avec une demi-vie de 14 jours.
+
+    Args:
+        impacts: Poids cumulés par date.
+        debut: Premier jour inclus.
+        fin: Dernier jour inclus.
+
+    Returns:
+        Impact calculé sur la période demandée.
+    """
     total = sum(
         impact * exp(-log(2.0) * (fin - day).days / 14.0)
         for day, impact in impacts.items()
@@ -925,12 +1053,27 @@ def _impact_fenetre(impacts: Mapping[date, float], debut: date, fin: date) -> fl
 
 
 def _jours_inclusifs(debut: date, fin: date) -> tuple[date, ...]:
-    """Retourne les jours consécutifs d'une fenêtre bornée, extrémités incluses."""
+    """Retourne les jours consécutifs d'une fenêtre bornée, extrémités incluses.
+
+    Args:
+        debut: Premier jour inclus.
+        fin: Dernier jour inclus.
+
+    Returns:
+        Dates consécutives de la fenêtre, bornes incluses.
+    """
     return tuple(debut + timedelta(days=offset) for offset in range((fin - debut).days + 1))
 
 
 def _normaliser_code_departement(code: str | None) -> str | None:
-    """Valide les codes départementaux métropolitains, corses et ultramarins."""
+    """Valide les codes départementaux métropolitains, corses et ultramarins.
+
+    Args:
+        code: Code départemental à vérifier.
+
+    Returns:
+        Code canonique ou None pour un code invalide.
+    """
     if code is None:
         return None
     normalise = code.strip().upper()
@@ -940,7 +1083,14 @@ def _normaliser_code_departement(code: str | None) -> str | None:
 
 
 def _rangs_acteurs(comptages: Mapping[str, int]) -> dict[str, int]:
-    """Classe les groupes par volume puis par nom pour garantir un ordre déterministe."""
+    """Classe les groupes par volume puis par nom pour garantir un ordre déterministe.
+
+    Args:
+        comptages: Nombre d'incidents par groupe.
+
+    Returns:
+        Rang de chaque groupe à partir de un.
+    """
     return {
         group: rang
         for rang, (group, _) in enumerate(
@@ -951,7 +1101,15 @@ def _rangs_acteurs(comptages: Mapping[str, int]) -> dict[str, int]:
 
 
 def _top_acteurs(comptages: Mapping[str, int], top_n: int) -> tuple[str, ...]:
-    """Retourne un top-N stable à partir d'un compteur de groupes."""
+    """Retourne un top-N stable à partir d'un compteur de groupes.
+
+    Args:
+        comptages: Nombre d'incidents par groupe.
+        top_n: Nombre maximal de groupes à retenir.
+
+    Returns:
+        Noms des groupes classés par volume décroissant.
+    """
     return tuple(
         group
         for group, _ in sorted(
@@ -961,14 +1119,30 @@ def _top_acteurs(comptages: Mapping[str, int], top_n: int) -> tuple[str, ...]:
 
 
 def _changement_rang(previous: int | None, current: int | None) -> int | None:
-    """Une valeur positive représente une progression par rapport à la période passée."""
+    """Une valeur positive représente une progression par rapport à la période passée.
+
+    Args:
+        previous: Mesure de la période précédente.
+        current: Mesure de la période courante.
+
+    Returns:
+        Gain de places ou None en l'absence de rang comparable.
+    """
     if previous is None or current is None:
         return None
     return previous - current
 
 
 def _variation_pourcentage(current: int, previous: int) -> float | None:
-    """Retourne None si le volume passé est nul, car le pourcentage n'est pas défini."""
+    """Retourne None si le volume passé est nul, car le pourcentage n'est pas défini.
+
+    Args:
+        current: Mesure de la période courante.
+        previous: Mesure de la période précédente.
+
+    Returns:
+        Variation relative en pourcentage ou None si la base est nulle.
+    """
     if previous == 0:
         return None
     return round((current - previous) / previous * 100.0, 2)

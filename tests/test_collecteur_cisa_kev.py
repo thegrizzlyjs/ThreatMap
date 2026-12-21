@@ -16,11 +16,26 @@ Handler = Callable[[httpx.Request], httpx.Response]
 
 
 def run(tmp_path: Path, handler: Handler) -> tuple[ResultatExecution, Depot, list[httpx.Request]]:
-    """Lance le collecteur CISA KEV dans le contexte asynchrone du test."""
+    """Lance le collecteur CISA KEV dans le contexte asynchrone du test.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        handler: Fonction simulant les réponses HTTP.
+
+    Returns:
+        Résultat, dépôt et requêtes capturées pendant la collecte.
+    """
     requests: list[httpx.Request] = []
 
     def wrapped(request: httpx.Request) -> httpx.Response:
-        """Compte les invocations du client factice."""
+        """Compte les invocations du client factice.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse du gestionnaire après enregistrement de la requête.
+        """
         requests.append(request)
         return handler(request)
 
@@ -39,12 +54,23 @@ def run(tmp_path: Path, handler: Handler) -> tuple[ResultatExecution, Depot, lis
 
 
 def ok(_: httpx.Request) -> httpx.Response:
-    """Retourne une réponse factice valide du catalogue KEV."""
+    """Retourne une réponse factice valide du catalogue KEV.
+
+    Args:
+        _: Argument imposé par l'interface et ignoré ici.
+
+    Returns:
+        Réponse HTTP 200 contenant le catalogue de test.
+    """
     return httpx.Response(200, content=FIXTURE.read_bytes())
 
 
 def test_collects_and_builds_vulnerabilities(tmp_path: Path) -> None:
-    """Vérifie le scénario : collects and builds vulnerabilities."""
+    """Vérifie le scénario : collects and builds vulnerabilities.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     result, repo, requests = run(tmp_path, ok)
     assert result.status == "success" and result.items_new == 3
     assert requests[0].url.host == "www.cisa.gov"
@@ -57,10 +83,21 @@ def test_collects_and_builds_vulnerabilities(tmp_path: Path) -> None:
 
 
 def test_falls_back_to_official_github_mirror(tmp_path: Path) -> None:
-    """Vérifie le scénario : falls back to official github mirror."""
+    """Vérifie le scénario : falls back to official github mirror.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Répond au scénario simulé du miroir CISA."""
+        """Répond au scénario simulé du miroir CISA.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         if request.url.host == "www.cisa.gov":
             return httpx.Response(403)
         return ok(request)

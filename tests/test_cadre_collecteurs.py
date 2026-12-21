@@ -33,7 +33,14 @@ class FakeCollector(Collecteur):
     nom_source = "Fausse source"
 
     async def collecter(self, fetcher: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
-        """Émet les éléments configurés sans effectuer d'appel réseau."""
+        """Émet les éléments configurés sans effectuer d'appel réseau.
+
+        Args:
+            fetcher: Client HTTP utilisé pour les requêtes.
+
+        Yields:
+            Éléments produits à partir de la réponse simulée.
+        """
         data = (await fetcher.recuperer("https://example.org/items")).json()
         for entry in data["items"]:
             yield ElementCollecte(external_id=entry["id"], payload=entry)
@@ -55,18 +62,40 @@ class FailingCollector(FakeCollector):
     """Fournit un collecteur qui échoue après avoir émis un élément."""
 
     async def collecter(self, fetcher: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
-        """Émet un élément puis déclenche l'échec attendu par le test."""
+        """Émet un élément puis déclenche l'échec attendu par le test.
+
+        Args:
+            fetcher: Client HTTP utilisé pour les requêtes.
+
+        Yields:
+            Éléments produits à partir de la réponse simulée.
+
+        Raises:
+            ValueError: Après le premier élément, pour simuler un format inattendu.
+        """
         yield ElementCollecte(external_id="a", payload={"id": "a"})
         raise ValueError("format inattendu")
 
 
 def no_sleep(_: float) -> None:
-    """Remplace l'attente réelle par un délai nul dans les tests."""
+    """Remplace l'attente réelle par un délai nul dans les tests.
+
+    Args:
+        _: Argument imposé par l'interface et ignoré ici.
+    """
     return None
 
 
 def make_settings(tmp_path: Path, **overrides: object) -> Parametres:
-    """Construit les paramètres de pipeline isolés pour les tests."""
+    """Construit les paramètres de pipeline isolés pour les tests.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        **overrides: Paramètres remplaçant les valeurs de test par défaut.
+
+    Returns:
+        Configuration isolée dans le répertoire temporaire.
+    """
     sources = tmp_path / "SOURCES.md"
     sources.write_text(SOURCES, encoding="utf-8")
     values: dict[str, object] = {
@@ -78,10 +107,24 @@ def make_settings(tmp_path: Path, **overrides: object) -> Parametres:
 
 
 def items_transport(calls: list[httpx.Request]) -> httpx.MockTransport:
-    """Crée un transport HTTP factice qui renvoie les éléments demandés."""
+    """Crée un transport HTTP factice qui renvoie les éléments demandés.
+
+    Args:
+        calls: Journal des requêtes émises par le client.
+
+    Returns:
+        Transport de test fournissant les éléments de collecte.
+    """
 
     def handler(request: httpx.Request) -> httpx.Response:
-        """Répond au transport de test sans contacter de serveur."""
+        """Répond au transport de test sans contacter de serveur.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         calls.append(request)
         return httpx.Response(200, json={"items": [{"id": "a"}, {"id": "b"}]})
 
@@ -90,12 +133,21 @@ def items_transport(calls: list[httpx.Request]) -> httpx.MockTransport:
 
 @pytest.fixture
 def repo() -> Depot:
-    """Fournit un dépôt SQLite isolé pour les tests."""
+    """Fournit un dépôt SQLite isolé pour les tests.
+
+    Returns:
+        Dépôt SQLite réservé au scénario.
+    """
     return ouvrir_depot(":memory:")
 
 
 def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> None:
-    """Vérifie le scénario : fake collector runs without network."""
+    """Vérifie le scénario : fake collector runs without network.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        repo: Dépôt SQLite du pipeline.
+    """
     calls: list[httpx.Request] = []
     settings = make_settings(tmp_path)
     result = asyncio.run(
@@ -115,7 +167,11 @@ def test_fake_collector_runs_without_network(tmp_path: Path, repo: Depot) -> Non
 
 
 def test_cache_persistant_sans_corps(tmp_path: Path) -> None:
-    """Vérifie après réouverture SQLite le cache conditionnel et les données normalisées."""
+    """Vérifie après réouverture SQLite le cache conditionnel et les données normalisées.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+    """
     from pipeline.collecteurs.cisa_kev import CollecteurCisaKev
 
     chemin = str(tmp_path / "test.sqlite3")
@@ -123,6 +179,14 @@ def test_cache_persistant_sans_corps(tmp_path: Path) -> None:
     calls: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """Simule une réponse avec ETag puis une réponse 304.
+
+        Args:
+            request: Requête reçue par le transport simulé.
+
+        Returns:
+            Réponse HTTP prévue pour la requête du scénario.
+        """
         calls.append(request)
         if len(calls) == 1:
             return httpx.Response(
@@ -147,7 +211,12 @@ def test_cache_persistant_sans_corps(tmp_path: Path) -> None:
 
 
 def test_collector_respects_minimum_interval_between_runs(tmp_path: Path, repo: Depot) -> None:
-    """Vérifie le scénario : collector respects minimum interval between runs."""
+    """Vérifie le scénario : collector respects minimum interval between runs.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        repo: Dépôt SQLite du pipeline.
+    """
     settings = make_settings(tmp_path)
     first_calls: list[httpx.Request] = []
     second_calls: list[httpx.Request] = []
@@ -171,7 +240,12 @@ def test_collector_respects_minimum_interval_between_runs(tmp_path: Path, repo: 
 
 
 def test_unvalidated_source_is_not_executed(tmp_path: Path, repo: Depot) -> None:
-    """Vérifie le scénario : unvalidated source is not executed."""
+    """Vérifie le scénario : unvalidated source is not executed.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        repo: Dépôt SQLite du pipeline.
+    """
     calls: list[httpx.Request] = []
     result = asyncio.run(
         executer_collecteur(
@@ -184,7 +258,12 @@ def test_unvalidated_source_is_not_executed(tmp_path: Path, repo: Depot) -> None
 
 
 def test_disabled_source_is_not_executed(tmp_path: Path, repo: Depot) -> None:
-    """Vérifie le scénario : disabled source is not executed."""
+    """Vérifie le scénario : disabled source is not executed.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        repo: Dépôt SQLite du pipeline.
+    """
     calls: list[httpx.Request] = []
     settings = make_settings(tmp_path, sources_desactivees=frozenset({"fausse source"}))
     result = asyncio.run(
@@ -195,7 +274,12 @@ def test_disabled_source_is_not_executed(tmp_path: Path, repo: Depot) -> None:
 
 
 def test_failure_is_logged_and_keeps_collected_items(tmp_path: Path, repo: Depot) -> None:
-    """Vérifie le scénario : failure is logged and keeps collected items."""
+    """Vérifie le scénario : failure is logged and keeps collected items.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        repo: Dépôt SQLite du pipeline.
+    """
     calls: list[httpx.Request] = []
     result = asyncio.run(
         executer_collecteur(
@@ -267,7 +351,11 @@ def test_async_fetcher_retries_without_network() -> None:
     sleeps: list[float] = []
 
     async def sleep(delay: float) -> None:
-        """Mémorise le délai simulé sans suspendre le test."""
+        """Mémorise le délai simulé sans suspendre le test.
+
+        Args:
+            delay: Délai demandé en secondes.
+        """
         sleeps.append(delay)
 
     async def run() -> None:
@@ -296,12 +384,25 @@ def test_repository_sources_validation_statuses() -> None:
 
 
 def test_orchestrator_respects_concurrency_limit(tmp_path: Path, repo: Depot) -> None:
-    """Vérifie le scénario : orchestrator respects concurrency limit."""
+    """Vérifie le scénario : orchestrator respects concurrency limit.
+
+    Args:
+        tmp_path: Répertoire temporaire isolé du test.
+        repo: Dépôt SQLite du pipeline.
+    """
     active = 0
     maximum = 0
 
     async def execute(collector: Collecteur, _: Depot) -> ResultatExecution:
-        """Mesure le nombre de collecteurs actifs pendant le test."""
+        """Mesure le nombre de collecteurs actifs pendant le test.
+
+        Args:
+            collector: Collecteur du scénario.
+            _: Argument imposé par l'interface et ignoré ici.
+
+        Returns:
+            Résultat de l'exécution sous contrôle de concurrence.
+        """
         nonlocal active, maximum
         active += 1
         maximum = max(maximum, active)
@@ -320,7 +421,11 @@ def test_orchestrator_respects_concurrency_limit(tmp_path: Path, repo: Depot) ->
 
 
 def test_orchestrator_rejects_non_positive_concurrency_limit(repo: Depot) -> None:
-    """Vérifie le scénario : orchestrator rejects non positive concurrency limit."""
+    """Vérifie le scénario : orchestrator rejects non positive concurrency limit.
+
+    Args:
+        repo: Dépôt SQLite du pipeline.
+    """
     with pytest.raises(ValueError, match="limite de concurrence"):
         asyncio.run(executer_collecteurs([], repo, limite_concurrence=0))
 
