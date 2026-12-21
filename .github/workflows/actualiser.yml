@@ -1,0 +1,78 @@
+name: Actualiser les données de ThreatMap
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: threatmap-refresh
+  cancel-in-progress: false
+
+jobs:
+  actualiser:
+    if: github.repository == 'thegrizzlyjs/ThreatMap' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Demander une reconstruction de la version en production
+        env:
+          REFRESH_KEY: ${{ secrets.THREATMAP_REFRESH_SECRET }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, hmac, http.client, json, os, time
+          key = os.environ['REFRESH_KEY'].encode()
+          if len(key) < 32:
+              raise SystemExit("Clé d'actualisation absente")
+          from datetime import UTC, datetime
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              print('BUILD_TIME=' + datetime.now(UTC).isoformat(), file=env)
+          body = json.dumps({'action': 'refresh', 'timestamp': int(time.time())}).encode()
+          signature = hmac.new(key, body, hashlib.sha256).hexdigest()
+          conn = http.client.HTTPSConnection('threatmap-f4137def6ac9.herokuapp.com', timeout=20)
+          conn.request('POST', '/_ops/refresh', body, {
+              'X-Hub-Signature-256': 'sha256=' + signature,
+              'Content-Type': 'application/json',
+          })
+          status = conn.getresponse().status
+          conn.close()
+          if status != 202:
+              raise SystemExit(f"Reconstruction refusée (HTTP {status})")
+          PY
+      - name: Vérifier les quatre exports, la carte et le journal
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, time
+          from datetime import datetime
+          from urllib.request import urlopen
+
+          base = 'https://threatmap-f4137def6ac9.herokuapp.com/'
+          def fetch(path):
+              with urlopen(base + path, timeout=15) as response:
+                  return response.read()
+
+          started = datetime.fromisoformat(os.environ['BUILD_TIME'].replace('Z', '+00:00'))
+          for attempt in range(72):
+              try:
+                  stats = json.loads(fetch('data/stats.json'))
+                  stamp = stats['generated_at']
+                  if datetime.fromisoformat(stamp.replace('Z', '+00:00')) >= started:
+                      items = [json.loads(fetch('data/' + name)) for name in
+                               ('feed.json', 'incidents.geojson', 'departements.geojson')]
+                      if all(item['generated_at'] == stamp for item in items):
+                          ids = {feature['id'] for feature in items[1]['features']}
+                          vectors = json.loads(fetch('map-data/vectors-data.json'))
+                          if (len(ids) == stats['incidents_total']
+                                  and ids == {i['id'] for i in vectors['incidents']}
+                                  and {i['id'] for i in items[0]['incidents']} <= ids
+                                  and fetch('') and fetch('evenements/')):
+                              print('Publication vérifiée', stamp)
+                              break
+              except (OSError, KeyError, ValueError):
+                  pass
+              time.sleep(10)
+          else:
+              raise SystemExit('Publication non confirmée. Vérifier les retraits et le dyno web.')
+          PY
