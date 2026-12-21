@@ -8,7 +8,7 @@
     "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
     "check": "ASTRO_TELEMETRY_DISABLED=1 astro check && tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && node --test scripts/static-path.test.mjs",
     "audit": "node scripts/audit-dist.mjs",
     "test:e2e": "playwright test",
     "predev": "node scripts/sync_data.mjs",

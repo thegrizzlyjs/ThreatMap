@@ -1,10 +1,11 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveFilePath } from './static-path.mjs';
 
 const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url));
-const DIST_DIR = path.resolve(SCRIPTS_DIR, '../dist');
+const DIST_DIR = realpathSync(path.resolve(SCRIPTS_DIR, '../dist'));
 const PORT = Number.parseInt(process.env['PORT'] ?? '4322', 10);
 const HOST = process.env['HOST'] ?? (process.env['DYNO'] ? '0.0.0.0' : '127.0.0.1');
 
@@ -22,6 +23,7 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+/** Lit les règles de réponse HTTP du fichier _headers. */
 function parseHeadersFile(headersPath) {
   if (!existsSync(headersPath)) {
     return [];
@@ -50,6 +52,7 @@ function parseHeadersFile(headersPath) {
   return rules;
 }
 
+/** Compare le chemin à une règle exacte ou à un préfixe terminé par un joker. */
 function matchPattern(pattern, pathname) {
   if (pattern === '/*') return true;
   if (pattern.endsWith('/*')) {
@@ -57,27 +60,6 @@ function matchPattern(pattern, pathname) {
     return pathname.startsWith(prefix);
   }
   return pathname === pattern;
-}
-
-function resolveFilePath(pathname) {
-  let decoded;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return null;
-  }
-  const safePath = path.normalize(decoded).replace(/^(\.\.[/\\])+/, '');
-  let candidate = path.join(DIST_DIR, safePath);
-  if (existsSync(candidate) && statSync(candidate).isDirectory()) {
-    candidate = path.join(candidate, 'index.html');
-  } else if (!existsSync(candidate) && existsSync(`${candidate}.html`)) {
-    candidate = `${candidate}.html`;
-  }
-  const insideDist = candidate === DIST_DIR || candidate.startsWith(`${DIST_DIR}${path.sep}`);
-  if (!insideDist || !existsSync(candidate) || statSync(candidate).isDirectory()) {
-    return null;
-  }
-  return candidate;
 }
 
 const headerRules = parseHeadersFile(path.join(DIST_DIR, '_headers'));
@@ -99,7 +81,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const filePath = resolveFilePath(url.pathname);
+  const filePath = resolveFilePath(DIST_DIR, url.pathname);
 
   const responseHeaders = {};
   for (const rule of headerRules) {
