@@ -7,6 +7,7 @@ const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TOKENS_PATH = path.resolve(TEST_DIR, '../../styles/tokens.css');
 const GLOBAL_PATH = path.resolve(TEST_DIR, '../../styles/global.css');
 
+/** Extrait les propriétés personnalisées CSS pour les tests de contraste. */
 function extractCssVariables(blockBody: string): Record<string, string> {
   const vars: Record<string, string> = {};
   const varRegex = /(--soc-[a-z0-9-]+)\s*:\s*(#[0-9A-Fa-f]{6})\s*;/g;
@@ -20,18 +21,21 @@ function extractCssVariables(blockBody: string): Record<string, string> {
   return vars;
 }
 
+/** Calcule la luminance relative d'une couleur selon les règles WCAG. */
 function relativeLuminance(hex: string): number {
   const clean = hex.replace('#', '');
   const r = Number.parseInt(clean.slice(0, 2), 16) / 255;
   const g = Number.parseInt(clean.slice(2, 4), 16) / 255;
   const b = Number.parseInt(clean.slice(4, 6), 16) / 255;
 
+  /** Convertit une composante sRGB en intensité linéaire. */
   const toLinear = (c: number): number =>
     c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 
   return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 }
 
+/** Calcule le rapport de contraste WCAG entre deux couleurs. */
 function contrastRatio(fgHex: string, bgHex: string): number {
   const l1 = relativeLuminance(fgHex);
   const l2 = relativeLuminance(bgHex);

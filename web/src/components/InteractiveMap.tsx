@@ -36,6 +36,7 @@ export interface InteractiveMapProps {
 
 const ALLOWED_BADGE_MODIFIERS = new Set(['confirmed', 'corroborated', 'claimed', 'denied']);
 
+/** Détermine le thème à utiliser pour les couleurs de la carte. */
 function detectEffectiveTheme(): 'dark' | 'light' {
   if (typeof document === 'undefined') {
     return 'dark';
@@ -50,6 +51,7 @@ function detectEffectiveTheme(): 'dark' | 'light' {
   return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }
 
+/** Dessine le compteur d'incidents d'un groupe de points dans la palette active. */
 function createClusterBadgeImage(count: number, palette: MapThemePalette): ImageData {
   const size = 72;
   const canvas = document.createElement('canvas');
@@ -82,6 +84,7 @@ function createClusterBadgeImage(count: number, palette: MapThemePalette): Image
   return ctx.getImageData(0, 0, size, size);
 }
 
+/** Construit les éléments DOM de la fiche d'un incident pour la carte. */
 function buildIncidentPopupNode(props: Record<string, unknown>): HTMLElement {
   const card = document.createElement('div');
   card.className = 'soc-popup-card';
@@ -133,6 +136,7 @@ function buildIncidentPopupNode(props: Record<string, unknown>): HTMLElement {
   return card;
 }
 
+/** Cadre la carte sur le territoire demandé. */
 function applyTerritoryViewport(map: MapLibreMap, territoryId: TerritoryId): void {
   const viewport = getTerritoryViewport(territoryId);
   map.setMaxBounds(null);
@@ -152,6 +156,7 @@ function applyTerritoryViewport(map: MapLibreMap, territoryId: TerritoryId): voi
   ]);
 }
 
+/** Actualise les couleurs des couches de la carte pour le thème actif. */
 function applyPaletteToMap(map: MapLibreMap, theme: 'dark' | 'light'): void {
   const palette = MAP_THEME_PALETTES[theme];
   const prefix = `cluster-${theme}-`;
@@ -203,6 +208,7 @@ function applyPaletteToMap(map: MapLibreMap, theme: 'dark' | 'light'): void {
   }
 }
 
+/** Affiche la carte des incidents et synchronise ses couches avec les filtres. */
 export default function InteractiveMap({
   totalDepartments,
   totalLocated,
@@ -223,6 +229,7 @@ export default function InteractiveMap({
     `${totalDepartments} contours · ${totalLocated} incidents géolocalisés`,
   );
 
+  /** Actualise les sources de la carte en fonction des filtres actifs. */
   const syncFilteredSources = (currentFilters: SocFilterState): void => {
     const map = mapRef.current;
     const baseIncidents = incidentsRef.current;
@@ -322,6 +329,7 @@ export default function InteractiveMap({
     let mediaQuery: MediaQueryList | null = null;
     let handleMediaChange: (() => void) | null = null;
 
+    /** Initialise les couches et les interactions de la carte. */
     const init = async (): Promise<void> => {
       const container = containerRef.current;
       if (!container) {
@@ -623,6 +631,7 @@ export default function InteractiveMap({
     }
   }, [filters, mapReady]);
 
+  /** Recentre la carte sur la zone sélectionnée. */
   const handleTerritoryJump = (territoryId: TerritoryId): void => {
     const targetViewport = getTerritoryViewport(territoryId);
     const current = $socFilters.get();

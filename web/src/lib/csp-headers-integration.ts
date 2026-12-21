@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AstroIntegration } from 'astro';
 
+/** Extrait la politique de sécurité du contenu déclarée dans le HTML. */
 function extractMetaCsp(html: string): string | null {
   const match =
     /<meta\s+http-equiv=(?:"content-security-policy"|'content-security-policy')\s+content=(?:"([^"]+)"|'([^']+)')/i.exec(
@@ -11,6 +12,7 @@ function extractMetaCsp(html: string): string | null {
   return match?.[1] ?? match?.[2] ?? null;
 }
 
+/** Interdit les scripts dans la directive CSP des pages statiques. */
 function tightenScriptSrcToNone(csp: string): string {
   if (/script-src\s+[^;]+/i.test(csp)) {
     return csp.replace(/script-src\s+[^;]+/i, "script-src 'none'");

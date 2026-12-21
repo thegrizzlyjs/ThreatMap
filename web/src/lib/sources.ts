@@ -32,17 +32,20 @@ export interface GovernedSourcesBundle {
 const LIB_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_SOURCES_MD = path.resolve(resolveWebRoot(LIB_DIR), '../SOURCES.md');
 
+/** Découpe une ligne du tableau Markdown en cellules. */
 function splitMarkdownRow(line: string): string[] {
   const trimmed = line.trim();
   const stripped = trimmed.replace(/^\|/, '').replace(/\|$/, '');
   return stripped.split('|').map((cell) => cell.trim());
 }
 
+/** Reconnaît la ligne de séparation entre les titres et les données du tableau. */
 function isSeparatorRow(line: string): boolean {
   const cells = splitMarkdownRow(line);
   return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
 }
 
+/** Lit le premier tableau Markdown qui suit le repère demandé. */
 function extractFirstTableAfter(lines: string[], anchor: string): string[][] {
   const startIndex = lines.findIndex((line) => line.includes(anchor));
   if (startIndex === -1) {
@@ -73,6 +76,7 @@ function extractFirstTableAfter(lines: string[], anchor: string): string[][] {
   return rows;
 }
 
+/** Convertit le statut déclaré en statut de gouvernance des sources. */
 function normalizeStatus(raw: string): SourceGovernanceStatus {
   const normalized = raw.trim().toLowerCase();
   if (normalized === 'validated') return 'validated';

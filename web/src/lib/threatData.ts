@@ -37,10 +37,12 @@ export function resolveWebRoot(startDir: string = LIB_DIR): string {
 const WEB_ROOT = resolveWebRoot();
 const DEFAULT_DATA_DIR = path.join(WEB_ROOT, 'public/data');
 
+/** Détermine le répertoire des exports à utiliser pour la compilation. */
 function resolveDataDir(overrideDir?: string): string {
   return overrideDir ?? DEFAULT_DATA_DIR;
 }
 
+/** Lit un export JSON local et vérifie sa conformité au schéma Zod. */
 function loadAndValidateJson<S extends z.ZodType>(
   filePath: string,
   schema: S,
@@ -69,6 +71,7 @@ function loadAndValidateJson<S extends z.ZodType>(
   return result.data;
 }
 
+/** Charge et valide les entités GeoJSON des incidents. */
 export function loadIncidentsCollection(dataDir?: string): IncidentsCollection {
   const dir = resolveDataDir(dataDir);
   return loadAndValidateJson(
@@ -78,16 +81,19 @@ export function loadIncidentsCollection(dataDir?: string): IncidentsCollection {
   );
 }
 
+/** Charge et valide les statistiques du pipeline. */
 export function loadStats(dataDir?: string): Stats {
   const dir = resolveDataDir(dataDir);
   return loadAndValidateJson(path.join(dir, 'stats.json'), StatsSchema, 'stats.json');
 }
 
+/** Charge et valide le flux des événements publics. */
 export function loadFeed(dataDir?: string): Feed {
   const dir = resolveDataDir(dataDir);
   return loadAndValidateJson(path.join(dir, 'feed.json'), FeedSchema, 'feed.json');
 }
 
+/** Charge et valide les limites géographiques des départements. */
 export function loadDepartmentsGeoJson(geoDir?: string): DepartmentsGeoJson {
   const dir = resolveDataDir(geoDir);
   return loadAndValidateJson(
@@ -97,6 +103,7 @@ export function loadDepartmentsGeoJson(geoDir?: string): DepartmentsGeoJson {
   );
 }
 
+/** Construit les routes statiques et les propriétés des pages d'incident. */
 export function incidentPaths(features: IncidentsCollection['features']) {
   const seen = new Set<string>();
   return features.map((feature) => {
@@ -107,6 +114,7 @@ export function incidentPaths(features: IncidentsCollection['features']) {
   });
 }
 
+/** Formate un horodatage ISO en date courte UTC. */
 export function formatUtcShort(isoDate: string): string {
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) {

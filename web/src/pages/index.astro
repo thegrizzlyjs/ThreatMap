@@ -331,12 +331,14 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
 
     const items = Array.from(document.querySelectorAll<HTMLLIElement>('[data-incident-item]'));
 
+    /** Sélectionne une valeur uniquement si le menu la propose. */
     const setSelectIfValid = (el: HTMLSelectElement | null, value: string): void => {
       if (!el) return;
       const exists = Array.from(el.options).some((opt) => opt.value === value);
       el.value = exists ? value : 'all';
     };
 
+    /** Reporte les filtres actifs dans les contrôles de la console. */
     const syncUiFromFilters = (state: SocFilterState): void => {
       if (periodeSelect instanceof HTMLSelectElement) setSelectIfValid(periodeSelect, state.periode);
       if (secteurSelect instanceof HTMLSelectElement) setSelectIfValid(secteurSelect, state.secteur);

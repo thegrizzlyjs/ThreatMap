@@ -123,14 +123,17 @@ export const TERRITORY_VIEWPORTS: readonly TerritoryViewport[] = [
 const TERRITORY_IDS = new Set<string>(TERRITORY_VIEWPORTS.map((t) => t.id));
 const DROM_CODES = new Set<TerritoryId>(['971', '972', '973', '974', '976']);
 
+/** Vérifie si la valeur désigne un territoire pris en charge. */
 export function isTerritoryId(value: string | null | undefined): value is TerritoryId {
   return typeof value === 'string' && TERRITORY_IDS.has(value);
 }
 
+/** Renvoie le cadrage du territoire ou le premier cadrage disponible. */
 export function getTerritoryViewport(id: TerritoryId): TerritoryViewport {
   return TERRITORY_VIEWPORTS.find((t) => t.id === id) ?? TERRITORY_VIEWPORTS[0]!;
 }
 
+/** Détermine le territoire cartographique à partir du code départemental. */
 export function getTerritoryForDepartment(deptCode: string | null | undefined): TerritoryId {
   if (deptCode && DROM_CODES.has(deptCode as TerritoryId)) {
     return deptCode as TerritoryId;
@@ -168,6 +171,7 @@ export interface PopupVerificationBadge {
   readonly cssModifier: 'confirmed' | 'corroborated' | 'claimed' | 'denied';
 }
 
+/** Prépare le libellé et le style de vérification de la fiche cartographique. */
 export function getPopupVerificationBadge(
   status: VerificationStatus,
   sources: readonly SourceExport[] = [],

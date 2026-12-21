@@ -24,12 +24,14 @@
     const label = button.querySelector('[data-theme-label]');
     const mediaQuery = window.matchMedia('(prefers-color-scheme: light)');
 
+    /** Détermine le thème à appliquer selon les préférences disponibles. */
     const getEffectiveTheme = (): 'light' | 'dark' => {
       if (root.classList.contains('theme-light')) return 'light';
       if (root.classList.contains('theme-dark')) return 'dark';
       return mediaQuery.matches ? 'light' : 'dark';
     };
 
+    /** Applique le thème et le reporte dans l'URL si demandé. */
     const applyTheme = (theme: 'light' | 'dark', persistToUrl: boolean): void => {
       root.classList.toggle('theme-light', theme === 'light');
       root.classList.toggle('theme-dark', theme === 'dark');
@@ -44,6 +46,7 @@
       }
     };
 
+    /** Synchronise la navigation avec l'état courant de la page. */
     const syncNavigation = (): void => {
       for (const link of document.querySelectorAll<HTMLAnchorElement>('.soc-nav-item, #filter-events-link')) {
         link.search = location.search;

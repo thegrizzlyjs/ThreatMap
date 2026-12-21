@@ -14,6 +14,7 @@ export interface VectorHudBarProps {
   readonly generatedAt: string;
 }
 
+/** Présente les indicateurs des vecteurs de menace et leur sélection. */
 export default function VectorHudBar({ initialVectors, generatedAt }: VectorHudBarProps) {
   const filters = useSocFilters();
   const [payload, setPayload] = useState<VectorsDataPayload | null>(null);
@@ -54,6 +55,7 @@ export default function VectorHudBar({ initialVectors, generatedAt }: VectorHudB
     lastTriggerRef.current ??= document.querySelector<HTMLButtonElement>('[data-vector-btn="' + activeId + '"]');
     closeBtnRef.current?.focus();
 
+    /** Traite les raccourcis clavier de la fenêtre modale. */
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Tab') {
         const controls = closeBtnRef.current?.closest('section')?.querySelectorAll<HTMLElement>('button, a[href]');
@@ -74,6 +76,7 @@ export default function VectorHudBar({ initialVectors, generatedAt }: VectorHudB
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeId]);
 
+  /** Ferme la fenêtre modale active. */
   const closeModal = (): void => {
     updateSocFilters({ vecteur: 'all' });
     lastTriggerRef.current?.focus();

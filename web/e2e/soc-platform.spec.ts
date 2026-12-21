@@ -3,6 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 const ORIGIN = 'http://127.0.0.1:4322';
 
+/** Enregistre les erreurs du navigateur pendant le scénario Playwright. */
 function attachStrictMonitors(page: Page): {
   consoleErrors: string[];
   pageErrors: string[];
@@ -39,6 +40,7 @@ function attachStrictMonitors(page: Page): {
   return { consoleErrors, pageErrors, cspViolations, externalRequests };
 }
 
+/** Vérifie que le navigateur n'a signalé aucune erreur pendant le scénario. */
 async function assertCleanRuntime(
   page: Page,
   monitors: ReturnType<typeof attachStrictMonitors>,

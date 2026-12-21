@@ -19,6 +19,7 @@ export interface Props {
   departmentSummary: DepartmentSummary | null;
 }
 
+/** Génère les routes des incidents à partir des données validées. */
 export async function getStaticPaths() {
   const statsEntry = await getEntry('stats', 'current');
   const feedEntry = await getEntry('feed', 'current');

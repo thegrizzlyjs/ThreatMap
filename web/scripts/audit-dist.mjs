@@ -7,6 +7,7 @@ const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(SCRIPTS_DIR, '../dist');
 const ASTRO_DIR = path.join(DIST_DIR, '_astro');
 
+/** Parcourt récursivement les fichiers produits par la compilation. */
 function walkFiles(dir) {
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
