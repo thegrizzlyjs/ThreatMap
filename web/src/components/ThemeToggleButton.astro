@@ -44,6 +44,17 @@
       }
     };
 
+    const syncNavigation = (): void => {
+      for (const link of document.querySelectorAll<HTMLAnchorElement>('.soc-nav-item, #filter-events-link')) {
+        link.search = location.search;
+      }
+    };
+    document.addEventListener('click', syncNavigation, true);
+    syncNavigation();
+    window.addEventListener('popstate', () => {
+      const current = new URLSearchParams(location.search).get('theme');
+      applyTheme(current === 'light' || current === 'dark' ? current : mediaQuery.matches ? 'light' : 'dark', false);
+    });
     const urlTheme = new URLSearchParams(window.location.search).get('theme');
     if (urlTheme === 'light' || urlTheme === 'dark') {
       applyTheme(urlTheme, false);

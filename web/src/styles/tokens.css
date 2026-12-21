@@ -38,8 +38,6 @@
   --soc-focus-ring: #FDE047;
   --soc-warning-bg: #2E1D05;
   --soc-warning-text: #FDE68A;
-  --soc-demo-bg: #7F1D1D;
-  --soc-demo-text: #FFFFFF;
 
   /* Typographie & Dimensions Grille 100dvh */
   --soc-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -85,8 +83,6 @@
   --soc-focus-ring: #7C2D12;
   --soc-warning-bg: #FEF3C7;
   --soc-warning-text: #78350F;
-  --soc-demo-bg: #991B1B;
-  --soc-demo-text: #FFFFFF;
 
   --soc-shadow-panel: 0 12px 32px rgb(15 23 42 / 10%);
 }
@@ -123,8 +119,6 @@
     --soc-focus-ring: #7C2D12;
     --soc-warning-bg: #FEF3C7;
     --soc-warning-text: #78350F;
-    --soc-demo-bg: #991B1B;
-    --soc-demo-text: #FFFFFF;
 
     --soc-shadow-panel: 0 12px 32px rgb(15 23 42 / 10%);
   }
@@ -159,8 +153,6 @@
     --soc-focus-ring: #FDE047;
     --soc-warning-bg: #2E1D05;
     --soc-warning-text: #FDE68A;
-    --soc-demo-bg: #7F1D1D;
-    --soc-demo-text: #FFFFFF;
 
     --soc-shadow-panel: 0 12px 32px rgb(0 0 0 / 45%);
   }
@@ -197,8 +189,6 @@
   --soc-focus-ring: #7C2D12;
   --soc-warning-bg: #FEF3C7;
   --soc-warning-text: #78350F;
-  --soc-demo-bg: #991B1B;
-  --soc-demo-text: #FFFFFF;
 
   --soc-shadow-panel: 0 12px 32px rgb(15 23 42 / 10%);
 }
@@ -234,8 +224,6 @@
   --soc-focus-ring: #FDE047;
   --soc-warning-bg: #2E1D05;
   --soc-warning-text: #FDE68A;
-  --soc-demo-bg: #7F1D1D;
-  --soc-demo-text: #FFFFFF;
 
   --soc-shadow-panel: 0 12px 32px rgb(0 0 0 / 45%);
 }

@@ -94,7 +94,7 @@ export function buildUnifiedEvents(
       attribution: formatClaimAttribution(props),
       sourceName: primarySource?.name ?? 'OSINT',
       status: props.status,
-      statusMeta: getVerificationMeta(props.status),
+      statusMeta: getVerificationMeta(props.status, props.sources),
       department: props.department,
       commune: props.commune,
       nafSection: props.naf_section,

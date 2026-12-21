@@ -42,7 +42,7 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
   (« API, fichier ou autre ») et d'imiter le site.
   → ThreatMap ne publie que des incidents **dérivés et enrichis** (champs sélectionnés,
   rattachement Sirene, localisation à la commune, statut de vérification), jamais la réponse
-  brute. La réponse brute reste dans la base locale, qui n'est pas publiée.
+  brute. Les réponses HTTP ne sont pas archivées. Seules les métadonnées filtrées sont stockées.
 - **Attribution** (§ 6) : « Source : Ransomware.live » avec lien, sur chaque page ou interface
   affichant ces données.
 - **Pas de garantie** (§ 7) : l'inclusion d'une victime ne vaut pas confirmation, ce qui est

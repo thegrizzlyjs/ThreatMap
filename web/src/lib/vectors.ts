@@ -1,9 +1,8 @@
 import type { Feed, IncidentFeature, Stats } from './schemas';
 import { computeIncidentSeverity, SECTOR_TO_NAF } from './soc-filters';
 import type { GovernedSource } from './sources';
-import { getVerificationMeta } from './verification';
 
-export type VectorId = 'ransomware' | 'cve_kev' | 'cert_fr' | 'euvd' | 'misp' | 'oiv_sectors';
+export type VectorId = 'ransomware' | 'kev' | 'certfr' | 'euvd' | 'misp' | 'oiv';
 
 export interface VectorDistributionItem {
   readonly label: string;
@@ -42,8 +41,6 @@ export interface StaticVectorContext {
   readonly generatedAt: string;
   readonly vulnerabilitiesTotal: number;
   readonly advisoriesTotal: number;
-  readonly criticalAlertsCount: number;
-  readonly kevRansomwareCount: number;
   readonly kevVendors: readonly VectorDistributionItem[];
   readonly advisoryKinds: readonly VectorDistributionItem[];
   readonly euvdCount: number;
@@ -78,7 +75,6 @@ function toDistribution(
   counts: Map<string, number>,
   total: number,
   limit = 6,
-  badgeMap?: Map<string, string>,
 ): VectorDistributionItem[] {
   const safeTotal = Math.max(total, 1);
   return [...counts.entries()]
@@ -88,7 +84,6 @@ function toDistribution(
       label,
       count,
       percent: Math.round((count / safeTotal) * 100),
-      badge: badgeMap?.get(label),
     }));
 }
 
@@ -130,10 +125,8 @@ export function buildStaticVectorContext(
   governedSources: readonly GovernedSource[],
 ): StaticVectorContext {
   const vendorCounts = new Map<string, number>();
-  let kevRansomwareCount = 0;
   for (const vuln of feed.vulnerabilities) {
     vendorCounts.set(vuln.vendor_project, (vendorCounts.get(vuln.vendor_project) ?? 0) + 1);
-    if (vuln.known_ransomware_use) kevRansomwareCount++;
   }
 
   const advCounts = new Map<string, number>();
@@ -145,17 +138,10 @@ export function buildStaticVectorContext(
   const euvdSource = governedSources.find((s) => s.name.toLowerCase().includes('euvd'));
   const mispEntries = governedSources.filter((s) => s.name.toLowerCase().includes('misp'));
 
-  const correlatedCves = new Set<string>();
-  for (const alert of stats.critical_alerts) {
-    for (const cve of alert.correlated_cve) {
-      correlatedCves.add(cve);
-    }
-  }
-
   const mispSources: VectorDistributionItem[] = mispEntries.map((entry) => ({
     label: entry.name,
-    count: entry.status === 'validated' ? 1 : 0,
-    percent: entry.status === 'validated' ? 100 : 25,
+    count: 0,
+    percent: 0,
     badge: entry.status,
   }));
 
@@ -163,13 +149,11 @@ export function buildStaticVectorContext(
     generatedAt: stats.generated_at,
     vulnerabilitiesTotal: stats.vulnerabilities_total,
     advisoriesTotal: stats.advisories_total,
-    criticalAlertsCount: stats.critical_alerts.length + correlatedCves.size,
-    kevRansomwareCount,
     kevVendors: toDistribution(vendorCounts, feed.vulnerabilities.length, 5),
     advisoryKinds: toDistribution(advCounts, feed.advisories.length, 5),
     euvdCount: 0,
     euvdStatus: euvdSource?.status ?? 'to verify',
-    mispCount: correlatedCves.size,
+    mispCount: 0,
     mispSources,
   };
 }
@@ -179,18 +163,12 @@ export function computeVectorSummaries(
   staticContext: StaticVectorContext,
 ): VectorSummary[] {
   const groupCounts = new Map<string, number>();
-  const statusCounts = new Map<string, number>();
   const oivNafCounts = new Map<string, number>();
   let oivTotal = 0;
 
   for (const inc of filteredIncidents) {
     const groupLabel = `claimed by ${inc.claimedBy}`;
     groupCounts.set(groupLabel, (groupCounts.get(groupLabel) ?? 0) + 1);
-
-    const statusLabel = getVerificationMeta(
-      inc.status as 'claimed' | 'corroborated' | 'confirmed' | 'denied',
-    ).label;
-    statusCounts.set(statusLabel, (statusCounts.get(statusLabel) ?? 0) + 1);
 
     if (inc.nafSection && OIV_SET.has(inc.nafSection)) {
       oivTotal++;
@@ -217,16 +195,16 @@ export function computeVectorSummaries(
         ransomBreakdown.length > 0
           ? ransomBreakdown
           : [{ label: 'Aucune revendication pour cette sélection', count: 0, percent: 0 }],
-      actionHref: '/evenements/?kind=incident',
+      actionHref: '/evenements/?vecteur=ransomware',
       actionLabel: 'Voir les revendications',
     },
     {
-      id: 'cve_kev',
+      id: 'kev',
       label: 'CVE / KEV',
       subtitle: 'Failles exploitées',
       count: staticContext.vulnerabilitiesTotal,
       description:
-        'Catalogue des vulnérabilités activement exploitées recensées par la CISA (Known Exploited Vulnerabilities) corrélées aux campagnes.',
+        'Catalogue des vulnérabilités activement exploitées recensées par la CISA (Known Exploited Vulnerabilities) avec répartition sur les 200 dernières entrées au maximum.',
       attributionNote:
         'La corrélation par CVE relie des bulletins publics, jamais l’exploitation confirmée chez une victime sans preuve officielle.',
       governanceNote: 'Source validée : CISA KEV (CC0 1.0 Public Domain).',
@@ -241,11 +219,11 @@ export function computeVectorSummaries(
                 badge: 'validated',
               },
             ],
-      actionHref: '/evenements/?kind=vulnerability',
+      actionHref: '/evenements/?vecteur=kev',
       actionLabel: 'Explorer le catalogue KEV',
     },
     {
-      id: 'cert_fr',
+      id: 'certfr',
       label: 'CERT-FR',
       subtitle: 'Avis & Alertes ANSSI',
       count: staticContext.advisoriesTotal,
@@ -265,7 +243,7 @@ export function computeVectorSummaries(
                 badge: 'validated',
               },
             ],
-      actionHref: '/evenements/?kind=advisory',
+      actionHref: '/evenements/?vecteur=certfr',
       actionLabel: 'Voir les avis CERT-FR',
     },
     {
@@ -292,10 +270,10 @@ export function computeVectorSummaries(
     {
       id: 'misp',
       label: 'MISP',
-      subtitle: 'IoC corrélés',
+      subtitle: 'Flux en attente',
       count: staticContext.mispCount,
       description:
-        'Corrélations d’indicateurs et alertes techniques (CVE liées aux alertes critiques territoriales et flux MISP CIRCL / CERT-FR TLP:CLEAR).',
+        'Aucun événement MISP publié. Les correspondances de CVE entre avis et KEV sont comptées séparément.',
       attributionNote:
         'Aucune donnée personnelle ni adresse IP individuelle n’est exposée dans les exports publics.',
       governanceNote: 'Flux MISP CIRCL & CERT-FR TLP:CLEAR documentés dans SOURCES.md.',
@@ -314,7 +292,7 @@ export function computeVectorSummaries(
       actionLabel: 'Gouvernance des flux',
     },
     {
-      id: 'oiv_sectors',
+      id: 'oiv',
       label: 'OIV / SECTEURS',
       subtitle: 'Impacts critiques',
       count: oivTotal,

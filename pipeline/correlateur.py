@@ -268,6 +268,19 @@ def _normaliser_domaine_indicateur(valeur: str) -> str | None:
     return None
 
 
+def recouper_avis_kev(
+    avis: Sequence[AvisSecurite], vulnerabilites: Sequence[Vulnerabilite]
+) -> tuple[str, ...]:
+    """Recoupe les CVE citées par le CERT-FR avec le catalogue KEV complet.
+
+    Cette intersection documentaire ne confirme aucun incident.
+    """
+    kev = {v.cve_id for v in vulnerabilites}
+    return tuple(
+        sorted({cve.upper() for a in avis if a.source_name == "CERT-FR" for cve in a.cves} & kev)
+    )
+
+
 def correler_menaces_vulnerabilites(
     incidents: Sequence[Incident],
     avis: Sequence[AvisSecurite],

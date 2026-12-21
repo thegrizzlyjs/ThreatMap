@@ -1,4 +1,5 @@
-import type { DepartmentSummary, VerificationStatus } from './schemas';
+import type { DepartmentSummary, VerificationStatus, SourceExport } from './schemas';
+import { getVerificationMeta } from './verification';
 
 export type TerritoryId = 'metro' | '971' | '972' | '973' | '974' | '976';
 
@@ -167,31 +168,14 @@ export interface PopupVerificationBadge {
   readonly cssModifier: 'confirmed' | 'corroborated' | 'claimed' | 'denied';
 }
 
-const POPUP_BADGE_MAP: Record<VerificationStatus, PopupVerificationBadge> = {
-  confirmed: {
-    label: 'CONFIRMÉ ANSSI / CERT',
-    victimPrefix: 'Organisation confirmée',
-    cssModifier: 'confirmed',
-  },
-  corroborated: {
-    label: 'CORROBORÉ — NON CONFIRMÉ ANSSI',
-    victimPrefix: 'Victime présumée',
-    cssModifier: 'corroborated',
-  },
-  claimed: {
-    label: 'REVENDICATION NON VÉRIFIÉE',
-    victimPrefix: 'Victime présumée',
-    cssModifier: 'claimed',
-  },
-  denied: {
-    label: 'DÉMENTI OFFICIEL',
-    victimPrefix: 'Organisation citée (démenti)',
-    cssModifier: 'denied',
-  },
-};
-
-export function getPopupVerificationBadge(status: VerificationStatus): PopupVerificationBadge {
-  return POPUP_BADGE_MAP[status];
+export function getPopupVerificationBadge(
+  status: VerificationStatus,
+  sources: readonly SourceExport[] = [],
+): PopupVerificationBadge {
+  const { label, cssModifier } = getVerificationMeta(status, sources);
+  const victimPrefix = status === 'confirmed' ? 'Organisation confirmée'
+    : status === 'denied' ? 'Organisation citée (démenti)' : 'Organisation citée';
+  return { label, cssModifier, victimPrefix };
 }
 
 export interface MapIncidentProperties {
@@ -206,6 +190,7 @@ export interface MapIncidentProperties {
   readonly victimPrefix: string;
   readonly badgeModifier: 'confirmed' | 'corroborated' | 'claimed' | 'denied';
   readonly firstClaimDate: string;
+  readonly source: string;
   readonly department: string;
   readonly commune: string;
   readonly nafSection: string;
@@ -225,6 +210,7 @@ export interface MapIncidentFeature {
 }
 
 export interface MapIncidentsGeoJson {
+  readonly unlocated: readonly import('./soc-filters').FilterableIncident[];
   readonly type: 'FeatureCollection';
   readonly features: MapIncidentFeature[];
 }

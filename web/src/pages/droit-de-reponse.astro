@@ -9,11 +9,6 @@ import SocLayout from '@layouts/SocLayout.astro';
   interactiveTheme={false}
 >
   <article class="soc-prose">
-    <p class="soc-draft-notice" role="note">
-      <strong>Brouillon à valider.</strong> Ce texte doit être relu juridiquement avant toute mise
-      en ligne publique. Les mentions « À COMPLÉTER » sont à renseigner par le mainteneur.
-    </p>
-
     <h1>Droit de réponse, rectification et retrait</h1>
     <p>
       Votre organisation figure dans le jeu de données et vous souhaitez apporter une précision,
@@ -24,7 +19,7 @@ import SocLayout from '@layouts/SocLayout.astro';
     <h2>Comment faire une demande</h2>
     <ol>
       <li>
-        Écrivez à <strong>À COMPLÉTER (adresse de contact dédiée)</strong>. N&apos;utilisez pas les
+        Écrivez à <a href="mailto:thegrizzly.py@proton.me">thegrizzly.py@proton.me</a>. N&apos;utilisez pas les
         tickets publics GitHub si votre demande contient des informations sensibles.
       </li>
       <li>
@@ -38,9 +33,8 @@ import SocLayout from '@layouts/SocLayout.astro';
       </li>
     </ol>
 
-    <h2>Délais et traitement</h2>
+    <h2>Traitement des demandes</h2>
     <ul>
-      <li>Accusé de réception : sous 72 heures ouvrées (objectif, À VALIDER).</li>
       <li>
         Une erreur de rattachement est corrigée dès vérification : l&apos;incident est détaché de
         l&apos;organisation et dé-géolocalisé.
@@ -55,10 +49,9 @@ import SocLayout from '@layouts/SocLayout.astro';
       </li>
     </ul>
 
-    <h2>Droit de réponse (LCEN, article 6-IV)</h2>
-    <p>
-      Toute personne nommée ou désignée dispose d&apos;un droit de réponse, à exercer dans les trois
-      mois suivant la mise à disposition de l&apos;information (À VALIDER juridiquement).
-    </p>
+    <h2>Sécurité du logiciel</h2>
+    <p>Les vulnérabilités du logiciel sont traitées séparément via le
+      <a href="https://github.com/thegrizzlyjs/ThreatMap/security/advisories/new">formulaire privé GitHub</a>.
+      Merci de ne transmettre ni données personnelles de tiers ni extraits de fuite.</p>
   </article>
 </SocLayout>

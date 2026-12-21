@@ -2,7 +2,6 @@
 import { getEntry } from 'astro:content';
 import SocLayout from '@layouts/SocLayout.astro';
 import { isSafeHttpUrl } from '@lib/incidents';
-import { isDemoDataset } from '@lib/pipeline-data';
 import { loadGovernedSources } from '@lib/sources';
 
 const statsEntry = await getEntry('stats', 'current');
@@ -20,9 +19,7 @@ const collectorStatus = statsEntry?.data.sources ?? [];
   activeRoute="sources"
   layoutMode="document"
   interactiveTheme={false}
-  generatedAt={statsEntry?.data.generated_at}
   disclaimer={feedEntry?.data.disclaimer}
-  isDemo={isDemoDataset()}
 >
   <article class="soc-page-container" aria-labelledby="sources-page-heading">
     <h1 id="sources-page-heading">Sources &amp; Gouvernance OSINT</h1>
@@ -32,7 +29,7 @@ const collectorStatus = statsEntry?.data.sources ?? [];
       licence et de ses conditions de réutilisation.
     </p>
 
-    <h2>Sources validées et actives ({validatedSources.length})</h2>
+    <h2>Sources validées ({validatedSources.length})</h2>
     <div class="soc-table-wrap">
       <table class="soc-table">
         <thead>

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import gzip
 import hashlib
 import json
 from dataclasses import dataclass
@@ -15,7 +13,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class EntreeCacheHttp:
-    """Corps de réponse compressé et validateurs HTTP associés."""
+    """Corps de réponse en mémoire et validateurs HTTP associés."""
 
     content: bytes
     etag: str | None
@@ -24,22 +22,36 @@ class EntreeCacheHttp:
 
 
 class CacheHttp:
-    """Persiste les réponses utiles à une revalidation conditionnelle."""
+    """Garde les corps en mémoire et persiste les validateurs HTTP."""
 
-    def __init__(self, depot: Depot, namespace: str = "http") -> None:
+    def __init__(self, depot: Depot, namespace: str = "http-validators") -> None:
         """Configure le cache HTTP persistant et son espace de noms."""
         self._depot = depot
         self._namespace = namespace
+        self._pending: dict[str, EntreeCacheHttp] = {}
+
+    def valider(self) -> None:
+        """Persiste uniquement les validateurs après ingestion réussie des métadonnées."""
+        for cle, entree in self._pending.items():
+            document = {
+                "etag": entree.etag,
+                "last_modified": entree.last_modified,
+                "content_type": entree.content_type,
+            }
+            self._depot.enregistrer_cache(self._namespace, cle, json.dumps(document))
+        self._pending.clear()
 
     def obtenir(self, url: str) -> EntreeCacheHttp | None:
-        """Charge et décompresse une réponse en cache, ou ignore une entrée invalide.
+        """Charge une réponse en cache, ou ignore une entrée invalide.
 
         Args:
             url: URL cible associée à l'entrée recherchée.
 
         Returns:
-            Entrée ``EntreeCacheHttp`` décompressée si valide, sinon ``None``.
+            Entrée ``EntreeCacheHttp`` si valide, sinon ``None``.
         """
+        if _cle_cache(url) in self._pending:
+            return self._pending[_cle_cache(url)]
         valeur = self._depot.obtenir_cache(self._namespace, _cle_cache(url))
         if valeur is None:
             return None
@@ -47,14 +59,13 @@ class CacheHttp:
             document: Any = json.loads(valeur)
             if not isinstance(document, dict):
                 return None
-            corps = base64.b64decode(document["body"], validate=True)
             return EntreeCacheHttp(
-                content=gzip.decompress(corps),
+                content=b"",
                 etag=_option_str(document.get("etag")),
                 last_modified=_option_str(document.get("last_modified")),
                 content_type=str(document.get("content_type", "")),
             )
-        except (KeyError, TypeError, ValueError, gzip.BadGzipFile, OSError):
+        except (KeyError, TypeError, ValueError, OSError):
             return None
 
     def enregistrer(
@@ -66,7 +77,7 @@ class CacheHttp:
         last_modified: str | None,
         content_type: str,
     ) -> None:
-        """Enregistre une réponse 200 après compression gzip.
+        """Enregistre une réponse 200 en mémoire.
 
         Args:
             url: URL de la ressource mise en cache.
@@ -75,17 +86,7 @@ class CacheHttp:
             last_modified: En-tête ``Last-Modified`` optionnel.
             content_type: Type MIME déclaré dans la réponse.
         """
-        document = {
-            "body": base64.b64encode(gzip.compress(content, mtime=0)).decode("ascii"),
-            "etag": etag,
-            "last_modified": last_modified,
-            "content_type": content_type,
-        }
-        self._depot.enregistrer_cache(
-            self._namespace,
-            _cle_cache(url),
-            json.dumps(document, sort_keys=True, separators=(",", ":")),
-        )
+        self._pending[_cle_cache(url)] = EntreeCacheHttp(content, etag, last_modified, content_type)
 
 
 def _cle_cache(url: str) -> str:

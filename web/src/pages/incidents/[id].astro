@@ -1,8 +1,9 @@
 ---
+import { incidentEntriesForBuild } from '@lib/collections';
 import { getCollection, getEntry } from 'astro:content';
 import SocLayout from '@layouts/SocLayout.astro';
-import { getIncidentSlug, isSafeHttpUrl } from '@lib/incidents';
-import { isDemoDataset } from '@lib/pipeline-data';
+import { incidentPaths } from "@lib/threatData";
+import { isSafeHttpUrl } from '@lib/incidents';
 import {
   type DepartmentSummary,
   formatClaimAttribution,
@@ -13,9 +14,7 @@ import {
 export interface Props {
   feature: IncidentFeature;
   slug: string;
-  generatedAt: string;
   disclaimer: string;
-  isDemo: boolean;
   departmentName: string | null;
   departmentSummary: DepartmentSummary | null;
 }
@@ -23,7 +22,7 @@ export interface Props {
 export async function getStaticPaths() {
   const statsEntry = await getEntry('stats', 'current');
   const feedEntry = await getEntry('feed', 'current');
-  const incidentEntries = await getCollection('incidents');
+  const incidentEntries = await incidentEntriesForBuild();
   const departmentEntries = await getCollection('departments');
 
   if (!statsEntry || !feedEntry) {
@@ -32,21 +31,12 @@ export async function getStaticPaths() {
 
   const stats = statsEntry.data;
   const feed = feedEntry.data;
-  const isDemo = isDemoDataset();
 
   const deptNames = new Map<string, string>(
     departmentEntries.map((entry) => [entry.data.properties.code, entry.data.properties.nom]),
   );
 
-  const seenSlugs = new Set<string>();
-  return incidentEntries.map((entry) => {
-    const feature = entry.data;
-    const slug = getIncidentSlug(feature.properties.id);
-    if (seenSlugs.has(slug)) {
-      throw new Error(`Collision de slug détectée pour l'incident ${feature.properties.id} (${slug})`);
-    }
-    seenSlugs.add(slug);
-
+  return incidentPaths(incidentEntries.map(entry => entry.data)).map(({ feature, slug }) => {
     const deptCode = feature.properties.department;
     const departmentName = deptCode ? (deptNames.get(deptCode) ?? null) : null;
     const departmentSummary = deptCode ? (stats.departments_summary[deptCode] ?? null) : null;
@@ -56,9 +46,7 @@ export async function getStaticPaths() {
       props: {
         feature,
         slug,
-        generatedAt: stats.generated_at,
         disclaimer: feed.disclaimer,
-        isDemo,
         departmentName,
         departmentSummary,
       },
@@ -69,15 +57,13 @@ export async function getStaticPaths() {
 const {
   feature,
   slug,
-  generatedAt,
   disclaimer,
-  isDemo,
   departmentName,
   departmentSummary,
 } = Astro.props;
 
 const props = feature.properties;
-const verification = getVerificationMeta(props.status);
+const verification = getVerificationMeta(props.status, props.sources);
 const attribution = formatClaimAttribution(props);
 const coordinates = feature.geometry?.coordinates ?? null;
 ---
@@ -88,9 +74,7 @@ const coordinates = feature.geometry?.coordinates ?? null;
   activeRoute="incidents"
   layoutMode="document"
   interactiveTheme={false}
-  generatedAt={generatedAt}
   disclaimer={disclaimer}
-  isDemo={isDemo}
 >
   <article class="soc-report" aria-labelledby="report-heading">
     <nav class="soc-breadcrumb" aria-label="Fil d'Ariane">

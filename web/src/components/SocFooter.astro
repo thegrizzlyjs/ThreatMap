@@ -1,0 +1,48 @@
+---
+import '@styles/hud.css';
+import VectorHudBar from './VectorHudBar';
+import { incidentEntriesForBuild } from '@lib/collections';
+import { getEntry } from 'astro:content';
+import { loadGovernedSources } from '@lib/sources';
+import { buildCompactVectorIncidents, buildStaticVectorContext, computeVectorSummaries } from '@lib/vectors';
+import type { Stats } from '@lib/schemas';
+
+interface Props { interactive: boolean; stats: Stats }
+const { interactive, stats } = Astro.props;
+const feed = await getEntry('feed', 'current');
+if (!feed) throw new Error('Flux manquant');
+const incidents = (await incidentEntriesForBuild()).map(entry => entry.data);
+const vectors = computeVectorSummaries(
+  buildCompactVectorIncidents(incidents, stats),
+  buildStaticVectorContext(stats, feed.data, loadGovernedSources().sources),
+);
+---
+    <footer class="soc-footer" role="contentinfo">
+      <div class="soc-footer-vectors">
+        {interactive ? <VectorHudBar client:load initialVectors={vectors} generatedAt={stats.generated_at} /> :
+          <nav class="soc-vector-bar" aria-label="Compteurs par vecteur">
+            {vectors.map(v => <a class="soc-vector-card" href={'/?vecteur=' + v.id}>
+              <span class="soc-vector-name">{v.label}</span>
+              <span class="soc-vector-count">{v.count}</span>
+            </a>)}
+          </nav>}
+      </div>
+      <p class="soc-footer-sources">
+        Sources : <a href="https://www.ransomware.live/">Ransomware.live</a> ·{' '}
+        <a href="https://www.cert.ssi.gouv.fr/">CERT-FR (ANSSI)</a> ·{' '}
+        <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV</a> · Etalab, © contributeurs OpenStreetMap (ODbL)
+      </p>
+      <nav aria-label="Informations et droits">
+        <ul class="soc-footer-links">
+          <li><a href="/sources/">Sources</a></li>
+          <li><a href="/methodologie/">Méthodologie</a></li>
+          <li><a href="/a-propos/">À propos</a></li>
+          <li><a href="/mentions-legales/">Mentions légales</a></li>
+          <li><a href="/droit-de-reponse/">Droit de réponse et retrait</a></li>
+          <li><a href="https://github.com/thegrizzlyjs/ThreatMap">Code source</a></li>
+        </ul>
+      </nav>
+      <p class="soc-footer-compliance">
+        Données publiques · Sans compte ni traceur
+      </p>
+    </footer>

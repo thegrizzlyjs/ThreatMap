@@ -37,9 +37,7 @@ def test_collector_and_build(tmp_path: Path) -> None:
         requests.append(request)
         return httpx.Response(200, content=FIXTURE.read_bytes())
 
-    settings = Parametres(
-        fichier_sources=ROOT / "SOURCES.md", dossier_brut=tmp_path, delai_requete=0.0
-    )
+    settings = Parametres(fichier_sources=ROOT / "SOURCES.md", delai_requete=0.0)
     repo = ouvrir_depot(":memory:")
     result = asyncio.run(
         executer_collecteur(

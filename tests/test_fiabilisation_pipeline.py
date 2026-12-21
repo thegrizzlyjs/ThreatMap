@@ -267,7 +267,6 @@ def test_continuous_60_cycle_network_disconnection_simulation(tmp_path: Path) ->
     chemin_bd = tmp_path / "soak.sqlite3"
     parametres = Parametres(
         chemin_bd=str(chemin_bd),
-        dossier_brut=tmp_path / "raw",
         fichier_sources=sources_md,
         delai_requete=0.0,
         tentatives_max=3,

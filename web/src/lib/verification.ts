@@ -10,20 +10,20 @@ export interface VerificationMeta {
 const VERIFICATION_META_MAP: Record<VerificationStatus, VerificationMeta> = {
   claimed: {
     code: 'claimed',
-    label: 'Revendiqué (non confirmé)',
-    institutionalBadge: 'Allégation non vérifiée ANSSI / CERT',
+    label: 'REVENDICATION NON VÉRIFIÉE',
+    institutionalBadge: 'Allégation non vérifiée par une autorité',
     cssModifier: 'claimed',
   },
   corroborated: {
     code: 'corroborated',
-    label: 'Corroboré par sources tierces',
+    label: 'REVENDICATION NON VÉRIFIÉE · CORROBORÉE',
     institutionalBadge: 'Recoupement presse / OSINT (non confirmé ANSSI)',
     cssModifier: 'corroborated',
   },
   confirmed: {
     code: 'confirmed',
-    label: 'Confirmé publiquement',
-    institutionalBadge: 'Confirmation officielle (ANSSI / CERT / Organisation)',
+    label: 'CONFIRMÉ PUBLIQUEMENT',
+    institutionalBadge: 'Confirmation publique, sans attribution à l’ANSSI / CERT',
     cssModifier: 'confirmed',
   },
   denied: {
@@ -37,7 +37,26 @@ const VERIFICATION_META_MAP: Record<VerificationStatus, VerificationMeta> = {
 /**
  * Retourne les métadonnées éthiques et institutionnelles pour un statut de vérification.
  */
-export function getVerificationMeta(status: VerificationStatus): VerificationMeta {
+export function getVerificationMeta(
+  status: VerificationStatus,
+  sources: readonly { type: string; url: string }[] = [],
+): VerificationMeta {
+  if (
+    status === 'confirmed' &&
+    sources.some(
+      (source) =>
+        source.type === 'official_authority' &&
+        /^https:\/\/(?:www\.)?(?:cert\.(?:cyber|ssi)\.gouv\.fr|cyber\.gouv\.fr|ssi\.gouv\.fr)\//i.test(
+          source.url,
+        ),
+    )
+  ) {
+    return {
+      ...VERIFICATION_META_MAP.confirmed,
+      label: 'CONFIRMÉ ANSSI / CERT',
+      institutionalBadge: 'Confirmation institutionnelle documentée',
+    };
+  }
   return VERIFICATION_META_MAP[status];
 }
 

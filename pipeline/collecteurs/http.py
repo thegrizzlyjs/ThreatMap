@@ -4,7 +4,6 @@ import asyncio
 import hashlib
 import ipaddress
 import logging
-import os
 import random
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -62,6 +61,11 @@ def verifier_redirection(reponse: httpx.Response) -> None:
         return
     origine = reponse.request.url
     cible = origine.join(reponse.headers["location"])
+    if "X-API-KEY" in reponse.request.headers and (origine.host, origine.port) != (
+        cible.host,
+        cible.port,
+    ):
+        raise RedirectionRefuseeError("Changement d’origine avec clé API")
     hote = (cible.host or "").rstrip(".").casefold()
     if cible.scheme not in {"http", "https"}:
         raise RedirectionRefuseeError(f"Redirection refusée : schéma {cible.scheme!r} interdit")
@@ -344,7 +348,6 @@ class ClientHttp:
             NetworkTransientError: Si une erreur réseau transitoire persiste.
             httpx.HTTPStatusError: Si le serveur retourne un code d'erreur HTTP final.
         """
-        _verifier_mode_hors_ligne()
         tentative: int = 0
         while True:
             self._attendre_tour()
@@ -480,7 +483,6 @@ class ClientHttpAsync:
             httpx.HTTPStatusError: Pour tout autre statut HTTP d'erreur non réessayable.
             RuntimeError: Si la boucle s'interrompt anormalement ou sans corps pour 304.
         """
-        _verifier_mode_hors_ligne()
         url_requete = str(httpx.Request("GET", url, params=params).url)
         hote = httpx.URL(url_requete).host or ""
         sans_cache = any(
@@ -674,9 +676,3 @@ def _attendre_apres(reponse: httpx.Response) -> float | None:
             return max(0.0, (date_attente - datetime.now(UTC)).total_seconds())
         except (TypeError, ValueError, OverflowError):
             return None
-
-
-def _verifier_mode_hors_ligne() -> None:
-    """Empêche tout accès réseau lorsque le mode de démonstration est actif."""
-    if os.environ.get("THREATMAP_DEMO_MODE", "").lower() == "true":
-        raise RuntimeError("Les requêtes réseau sont désactivées en mode démonstration")

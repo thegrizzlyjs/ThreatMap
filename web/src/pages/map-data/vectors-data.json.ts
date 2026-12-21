@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
-import { getCollection, getEntry } from 'astro:content';
+import { incidentEntriesForBuild } from '@lib/collections';
+import { getEntry } from 'astro:content';
 import { loadGovernedSources } from '@lib/sources';
 import {
   buildCompactVectorIncidents,
@@ -10,7 +11,7 @@ import {
 export const GET: APIRoute = async () => {
   const statsEntry = await getEntry('stats', 'current');
   const feedEntry = await getEntry('feed', 'current');
-  const incidentEntries = await getCollection('incidents');
+  const incidentEntries = await incidentEntriesForBuild();
 
   if (!statsEntry || !feedEntry) {
     return new Response(JSON.stringify({ error: 'collections indisponibles' }), {

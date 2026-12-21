@@ -1,11 +1,12 @@
 """Configuration globale et garde-fou réseau hermétique pour la suite pytest."""
 
+import json
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from pipeline.demonstration import flux_demonstration
 from pipeline.stockage import Depot, ouvrir_depot
 
 
@@ -33,6 +34,11 @@ def depot_isole() -> Iterator[Depot]:
 
 
 @pytest.fixture
-def flux_demo_statiques() -> dict[str, Any]:
+def flux_http() -> dict[str, Any]:
     """Retourne les charges utiles statiques des flux simulés pour tests hors ligne."""
-    return flux_demonstration(seed=42)
+    racine = Path(__file__).parent / "fixtures"
+    return {
+        "ransomware_live": json.loads((racine / "ransomware_live/victims_fr.json").read_text()),
+        "cisa_kev": json.loads((racine / "cisa_kev/kev_sample.json").read_text()),
+        "cert_fr": (racine / "cert_fr/alerte_feed.xml").read_bytes(),
+    }

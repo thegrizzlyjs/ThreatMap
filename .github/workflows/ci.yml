@@ -21,7 +21,7 @@ jobs:
       - name: Configuration de Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
       - name: Configuration de uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -54,17 +54,17 @@ jobs:
       - name: Configuration de Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
       - name: Configuration de uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
 
-      - name: Génération des exports de démonstration
+      - name: Collecte publique avant les tests hors ligne
         run: |
           uv sync --all-groups --locked
-          uv run python -m pipeline exporter-demonstration --count 100
+          uv run python -m pipeline actualiser
 
       - name: Configuration de Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -87,6 +87,9 @@ jobs:
 
       - name: Audit CSP, taille du store et étanchéité éthique
         run: npm --prefix web run audit
+
+      - name: Contrôler le paquet statique Heroku
+        run: bash scripts/release.sh --check
 
       - name: Installation navigateur Playwright
         run: npm --prefix web exec -- playwright install --with-deps chromium

@@ -14,13 +14,14 @@ import {
   type Stats,
 } from './schemas';
 import { computeIncidentSeverity } from './soc-filters';
+import { buildCompactVectorIncidents } from './vectors';
 
 /**
  * Construit le GeoJSON des incidents géolocalisés destiné à l'îlot MapLibre GL.
  */
 export function buildMapIncidentsGeoJson(
   incidents: readonly IncidentFeature[],
-  stats?: Stats,
+  stats: Stats,
 ): MapIncidentsGeoJson {
   const features: MapIncidentFeature[] = [];
 
@@ -29,12 +30,12 @@ export function buildMapIncidentsGeoJson(
       continue;
     }
     const props = feature.properties;
-    const badge = getPopupVerificationBadge(props.status);
+    const badge = getPopupVerificationBadge(props.status, props.sources);
     const slug = getIncidentSlug(props.id);
     const href = getIncidentHref(props.id);
     const claimedBy = props.claimed_by?.trim() || 'source non attribuée';
     const claimAttribution = formatClaimAttribution(props);
-    const deptSummary = props.department ? stats?.departments_summary[props.department] : undefined;
+    const deptSummary = props.department ? stats.departments_summary[props.department] : undefined;
     const severity = computeIncidentSeverity(props.status, deptSummary?.status);
 
     const searchBlob = [
@@ -67,6 +68,7 @@ export function buildMapIncidentsGeoJson(
         victimPrefix: badge.victimPrefix,
         badgeModifier: badge.cssModifier,
         firstClaimDate: props.first_claim_date,
+        source: props.sources.map(s => s.name).join(' · '),
         department: props.department ?? '',
         commune: props.commune ?? '',
         nafSection: props.naf_section ?? '',
@@ -80,6 +82,9 @@ export function buildMapIncidentsGeoJson(
   return {
     type: 'FeatureCollection',
     features,
+    unlocated: buildCompactVectorIncidents(
+      incidents.filter(f => !f.geometry && f.properties.department), stats,
+    ),
   };
 }
 
