@@ -102,7 +102,8 @@ jobs:
       - name: Vérifier le démarrage du serveur après nettoyage Heroku
         run: |
           npm run heroku-cleanup
-          DYNO=web.1 PORT=4322 node web/scripts/serve-dist.mjs &
+          NODE_ENV=production npm run build
+          HOST=127.0.0.1 PORT=4322 node web/scripts/serve-dist.mjs &
           server=$!
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:4322/data/stats.json | cmp - web/data/stats.json

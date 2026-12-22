@@ -7,7 +7,7 @@ import { createRefreshHandler } from './refresh.mjs';
 
 const SCRIPTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(SCRIPTS_DIR, '..');
-const onDyno = Boolean(process.env.DYNO && process.env.THREATMAP_REGISTRY_KEY);
+const onDyno = Boolean(process.env.DYNO);
 let live = onDyno ? stage(webRoot) : { published: path.join(webRoot, 'dist') };
 let paused = false;
 const PORT = Number.parseInt(process.env['PORT'] ?? '4322', 10);
@@ -109,7 +109,10 @@ const enqueue = onDyno ? createQueue({
   },
   report: (reason, success, err) => {
     if (success) console.log('Published', reason, stats.generated_at);
-    else console.error('Refresh failed', reason, err?.code ?? 'validation');
+    else {
+      const phase = err?.stderr?.match(/refresh-stage=(registry|pipeline|astro|verify)/)?.[1];
+      console.error('Refresh failed', reason, phase ?? 'validation', err?.code ?? 'unknown');
+    }
   },
 }) : undefined;
 const refresh = createRefreshHandler({

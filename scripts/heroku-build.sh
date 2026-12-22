@@ -12,6 +12,8 @@ elif [[ $(uname -s) == Linux ]]; then
   mkdir -p .runtime-bin
   install -m 755 "$(command -v git)" .runtime-bin/git
 fi
+phase=registry
+trap 'echo "refresh-stage=$phase" >&2' ERR
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
 export CYBERCARTE_DB_PATH="$workdir/collecte.sqlite3"
@@ -39,12 +41,15 @@ else
   fi
 fi
 
+phase=pipeline
 python -m pipeline actualiser
+phase=astro
 unset THREATMAP_HMAC_KEY RANSOMWARE_LIVE_API_KEY
 if [[ ${1:-} != --refresh ]]; then
   npm --prefix web ci --include=dev --no-audit --no-fund
 fi
 npm run build
+phase=verify
 if [[ -n ${revision:-} ]]; then
   latest=$(GIT_SSH_COMMAND="$ssh_cmd" git ls-remote --exit-code "$registry" refs/heads/main | cut -f1)
   if [[ "$latest" != "$revision" ]]; then
