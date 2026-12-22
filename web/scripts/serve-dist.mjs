@@ -94,10 +94,10 @@ function loadGeneration(dir) {
 let { rules: headerRules, stats } = loadGeneration(live.published);
 
 const enqueue = onDyno ? createQueue({
-  compile: () => build(webRoot),
+  compile: (countUntil) => build(webRoot, countUntil),
   pause: () => {
     // At boot or upon withdrawal, never serve old claims until the registry is checked.
-    if (stats.incidents_total > 0) paused = true;
+    if (stats.incidents_total > 0 || stats.national_claims) paused = true;
   },
   publish: () => {
     const next = stage(webRoot);

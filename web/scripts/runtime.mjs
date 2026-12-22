@@ -14,11 +14,13 @@ export function stage(webRoot) {
   return { dir, published };
 }
 
-export async function build(webRoot) {
+export async function build(webRoot, countUntil) {
   const env = { ...process.env };
   delete env.THREATMAP_REFRESH_SECRET;
   delete env.THREATMAP_WEBHOOK_SECRET;
-  await execute('bash', ['scripts/heroku-build.sh', '--refresh'], {
+  const args = ['scripts/heroku-build.sh', '--refresh'];
+  if (Number.isSafeInteger(countUntil)) args.push(String(countUntil));
+  await execute('bash', args, {
     cwd: path.dirname(webRoot),
     env,
     timeout: 600_000,
@@ -31,10 +33,10 @@ export function createQueue({ compile, publish, pause, report }) {
   async function drain() {
     running = true;
     while (pending) {
-      const reason = pending;
+      const { reason, countUntil } = pending;
       pending = undefined;
       try {
-        await compile();
+        await compile(countUntil);
         if (!pending) {
           publish();
           report(reason, true);
@@ -45,9 +47,9 @@ export function createQueue({ compile, publish, pause, report }) {
     }
     running = false;
   }
-  return (reason) => {
+  return (reason, countUntil) => {
     if (reason !== 'schedule') pause();
-    pending = reason;
+    pending = { reason, countUntil };
     if (!running) void drain();
   };
 }

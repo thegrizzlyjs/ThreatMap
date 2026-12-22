@@ -98,3 +98,16 @@ test('never publishes failed builds and accepts a later retry', async () => {
   await Promise.resolve();
   assert.deepEqual(state, [false, 'published', true]);
 });
+
+test('only a new signed schedule authorizes one short national count window', async () => {
+  const events = [];
+  const refresh = handler((...args) => events.push(args));
+  const timestamp = Math.floor(Date.now() / 1000) + 1;
+  const count = {action: 'refresh', timestamp, national: true};
+  assert.equal(await refresh(request({...count,timestamp:timestamp-10},scheduleKey,'refresh')),429);
+  assert.equal(await refresh(request(count,scheduleKey,'refresh')),202);
+  assert.equal(await refresh(request(count,scheduleKey,'refresh')),204);
+  assert.equal(await refresh(request({...count,timestamp:timestamp+1},scheduleKey,'refresh')),429);
+  assert.equal(await refresh(request({...registry,national:true})),202);
+  assert.deepEqual(events,[['schedule',timestamp+300],['registry']]);
+});
