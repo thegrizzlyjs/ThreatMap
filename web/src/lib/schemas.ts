@@ -169,6 +169,10 @@ export const StatsSchema = z
     vulnerabilities_total: z.number().int(),
     advisories_total: z.number().int(),
     sources: z.array(SourceFreshnessSchema),
+    national_claims: z.strictObject({
+      month: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/),
+      count: z.number().int().nonnegative(),
+    }).nullable().default(null),
     bulletin_totals: z.record(z.string(), z.number().int().nonnegative()),
     cert_kev_cves: z.array(z.string().regex(/^CVE-\d{4}-\d{4,}$/)),
   })
