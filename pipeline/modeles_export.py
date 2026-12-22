@@ -258,6 +258,13 @@ class AlerteCritiqueExport(Strict):
     correlated_cve: tuple[str, ...]
 
 
+class SyntheseNationale(Strict):
+    """Nombre de noms distincts du mois de découverte, France entière."""
+
+    month: str = Field(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+    count: int = Field(ge=0)
+
+
 class Statistiques(Strict):
     """Agrégats statistiques publics (stats.json)."""
 
@@ -290,6 +297,7 @@ class Statistiques(Strict):
     # État de fraîcheur des différentes sources
     sources: tuple[FraicheurSource, ...]
     bulletin_totals: dict[str, int]
+    national_claims: SyntheseNationale | None = None
     cert_kev_cves: tuple[str, ...] = ()
 
 

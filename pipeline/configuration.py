@@ -38,6 +38,7 @@ class Parametres:
     sources_desactivees: frozenset[str] = field(default_factory=frozenset)
     # Clé d'API optionnelle pour le service Ransomware.live
     cle_api_ransomware_live: str | None = None
+    fin_synthese: int | None = None
     # Clé HMAC facultative, injectée par l'environnement pour les exclusions persistantes
     cle_hmac: str | None = None
 
@@ -83,7 +84,12 @@ class Parametres:
                 nom.strip().lower() for nom in desactivees.split(",") if nom.strip()
             ),
             # Récupère la clé d'API Ransomware.live ou None si vide
-            cle_api_ransomware_live=env.get("RANSOMWARE_LIVE_API_KEY") or None,
+            cle_api_ransomware_live=(env.get("RANSOMWARE_LIVE_API_KEY") or None)
+            if not env.get("DYNO") or "THREATMAP_COUNT_UNTIL" in env
+            else None,
+            fin_synthese=int(env["THREATMAP_COUNT_UNTIL"])
+            if "THREATMAP_COUNT_UNTIL" in env
+            else None,
             # Récupère la clé HMAC sans fournir de valeur par défaut codée en dur
             cle_hmac=env.get("THREATMAP_HMAC_KEY") or None,
         )

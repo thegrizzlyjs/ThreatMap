@@ -215,6 +215,28 @@
       ],
       "title": "ResumeDepartement",
       "type": "object"
+    },
+    "SyntheseNationale": {
+      "additionalProperties": false,
+      "description": "Nombre de noms distincts du mois de découverte, France entière.",
+      "properties": {
+        "month": {
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "title": "Month",
+          "type": "string"
+        },
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "month",
+        "count"
+      ],
+      "title": "SyntheseNationale",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -310,6 +332,17 @@
       },
       "title": "Bulletin Totals",
       "type": "object"
+    },
+    "national_claims": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SyntheseNationale"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "cert_kev_cves": {
       "default": [],

@@ -201,7 +201,9 @@ def principal(argv: list[str] | None = None) -> int:
         # Génère tous les fichiers d'exportation statiques consommés par Astro
         repo = ouvrir_depot(parametres)
         with closing(repo.conn):
-            for path in ecrire_exports(repo, parametres.dossier_export):
+            for path in ecrire_exports(
+                repo, parametres.dossier_export, synthese=parametres.fin_synthese is not None
+            ):
                 print(f"Écrit : {path}")
         # Termine avec succès
         return 0
