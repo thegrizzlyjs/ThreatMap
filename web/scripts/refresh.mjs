@@ -19,12 +19,12 @@ function registryEvent(payload, event) {
   return changed ? 202 : 204;
 }
 
-export function createRefreshHandler({ revision, token, webhookKey, scheduleKey, send = fetch }) {
+export function createRefreshHandler({ webhookKey, scheduleKey, enqueue }) {
   const deliveries = new Map();
   return async function refresh(req) {
     const webhook = req.url === '/_ops/registry';
     const key = webhook ? webhookKey : scheduleKey;
-    if (!key || key.length < 32 || !token || !/^[0-9a-f]{40}$/.test(revision)) return 503;
+    if (!key || key.length < 32 || !enqueue) return 503;
     const signature = req.headers['x-hub-signature-256'];
     if (!/^sha256=[0-9a-f]{64}$/.test(signature)) return 403;
     if (Number(req.headers['content-length']) > maxBytes) return 413;
@@ -60,32 +60,11 @@ export function createRefreshHandler({ revision, token, webhookKey, scheduleKey,
     deliveries.set(signature, seconds + freshness);
 
     try {
-      const response = await send('https://api.heroku.com/apps/threatmap/builds', {
-        method: 'POST',
-        redirect: 'error',
-        signal: AbortSignal.timeout(7500),
-        headers: {
-          Authorization: 'Bearer ' + token,
-          Accept: 'application/vnd.heroku+json; version=3',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          source_blob: {
-            version: revision,
-            url: 'https://github.com/thegrizzlyjs/ThreatMap/archive/' + revision + '.tar.gz',
-          },
-        }),
-      });
-      if (!response.ok) {
-        console.error('Heroku build rejected', response.status);
-        deliveries.delete(signature);
-        return 502;
-      }
-      console.log('Heroku build accepted', webhook ? 'registry' : 'schedule');
+      enqueue(webhook ? 'registry' : 'schedule');
       return 202;
     } catch {
       deliveries.delete(signature);
-      return 502;
+      return 503;
     }
   };
 }

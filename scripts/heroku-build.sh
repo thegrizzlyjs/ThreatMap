@@ -2,7 +2,18 @@
 # Heroku-26 classic buildpacks. All private material stays outside the slug.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unset THREATMAP_HEROKU_TOKEN THREATMAP_REFRESH_SECRET THREATMAP_WEBHOOK_SECRET
+unset THREATMAP_REFRESH_SECRET THREATMAP_WEBHOOK_SECRET
+# Heroku-26 ships Git only in the build image. Keep the matching client for SSH.
+if [[ ${1:-} == --refresh ]]; then
+  export PATH="$PWD/.runtime-bin:$PATH"
+  export RAYON_NUM_THREADS=2
+  export NODE_OPTIONS="--max-old-space-size=288"
+elif [[ $(uname -s) == Linux ]]; then
+  mkdir -p .runtime-bin
+  install -m 755 "$(command -v git)" .runtime-bin/git
+fi
+phase=registry
+trap 'echo "refresh-stage=$phase" >&2' ERR
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
 export CYBERCARTE_DB_PATH="$workdir/collecte.sqlite3"
@@ -12,8 +23,6 @@ export CYBERCARTE_EXPORT_DIR=web/data
 if [[ ${THREATMAP_PUBLIC_CI:-} == 1 && ${GITHUB_ACTIONS:-} == true && -z ${SOURCE_VERSION:-} ]]; then
   [[ -z ${RANSOMWARE_LIVE_API_KEY:-} && -z ${THREATMAP_REGISTRY_KEY:-} && -z ${THREATMAP_HMAC_KEY:-} ]]
 else
-  [[ ${SOURCE_VERSION:-} =~ ^[0-9a-f]{40}$ ]]
-  printf '%s\n' "$SOURCE_VERSION" > .deployed-revision
   : "${THREATMAP_REGISTRY_KEY:?}" "${THREATMAP_HMAC_KEY:?}"
   registry=ssh://git@ssh.github.com:443/thegrizzlyjs/ThreatMap-Registry.git
   printf '%s' "$THREATMAP_REGISTRY_KEY" | base64 -d > "$workdir/key"
@@ -32,10 +41,15 @@ else
   fi
 fi
 
+phase=pipeline
 python -m pipeline actualiser
+phase=astro
 unset THREATMAP_HMAC_KEY RANSOMWARE_LIVE_API_KEY
-npm --prefix web ci --include=dev --no-audit --no-fund
+if [[ ${1:-} != --refresh ]]; then
+  npm --prefix web ci --include=dev --no-audit --no-fund
+fi
 npm run build
+phase=verify
 if [[ -n ${revision:-} ]]; then
   latest=$(GIT_SSH_COMMAND="$ssh_cmd" git ls-remote --exit-code "$registry" refs/heads/main | cut -f1)
   if [[ "$latest" != "$revision" ]]; then
