@@ -48,7 +48,7 @@ def fake_api(calls: list[httpx.Request]) -> httpx.MockTransport:
         """Simule une réponse HTTP contrôlée par le scénario de test."""
         calls.append(request)
         if request.url.host == "recherche-entreprises.api.gouv.fr":
-            if request.url.path.startswith(("/siren/", "/siret/")):
+            if request.url.params.get("q", "").isdigit():
                 body = (FIXTURES / "recherche_entreprises.json").read_bytes()
                 return httpx.Response(200, content=body)
             query = request.url.params.get("q", "")
@@ -224,7 +224,8 @@ def test_direct_siren_lookup_uses_official_endpoint(repo: Depot) -> None:
     )
     results = directory.rechercher_par_siren("123456789")
     assert [item.siren for item in results] == ["123456789"]
-    assert calls[0].url.path == "/siren/123456789"
+    assert calls[0].url.path == "/search"
+    assert dict(calls[0].url.params) == {"q": "123456789", "minimal": "true", "include": "siege"}
     assert directory.adresse_pour_geocodage("12345678900016") == "1 RUE FICTIVE 69001 LYON"
     assert directory.fetcher.responses == []
 
