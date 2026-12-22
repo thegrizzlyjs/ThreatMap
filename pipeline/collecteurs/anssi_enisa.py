@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import AsyncIterator, Mapping
+from datetime import datetime
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 import feedparser  # type: ignore[import-untyped]
 
-from pipeline.collecteurs._metadata import metadonnees_publiques, objet_mapping
+from pipeline.collecteurs._metadata import date_publique, metadonnees_publiques, objet_mapping
 from pipeline.collecteurs.base import Collecteur, ElementCollecte
 from pipeline.collecteurs.http import ClientHttpAsync
 
@@ -21,13 +22,13 @@ _EUVD_ID = re.compile(r"^EUVD-[0-9]{4}-[0-9]+$", re.IGNORECASE)
 
 
 class CollecteurEuvd(Collecteur):
-    """Parcourt l'API EUVD et ne conserve que l'identifiant, la date et l'URL."""
+    """Consulte la première page EUVD et ne conserve que l'identifiant, la date et l'URL."""
 
     nom_source = NOM_EUVD
     cadence_minimale_secondes = 3600
 
     async def collecter(self, client_http: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
-        """Parcourt les résultats paginés EUVD et émet leurs métadonnées publiques.
+        """Consulte les résultats récents EUVD et émet leurs métadonnées publiques.
 
         Args:
             client_http: Client HTTP asynchrone gérant cadence, retries et cache.
@@ -35,33 +36,44 @@ class CollecteurEuvd(Collecteur):
         Yields:
             Éléments collectés limités à l'identifiant EUVD, la date et le lien.
         """
-        page = 0
-        size = 100
-        while True:
-            url = f"{URL_EUVD}/api/search?{urlencode({'page': page, 'size': size})}"
-            document = (
-                await client_http.recuperer(
-                    url, headers={"Accept": "application/json", "Cache-Control": "no-store"}
-                )
-            ).json()
-            entries = _lignes_euvd(document)
-            for entry in entries:
-                identifier = _premier_texte(entry, ("enisaId", "euvdId", "id"))
-                if identifier is None or _EUVD_ID.fullmatch(identifier) is None:
-                    continue
-                link = f"{URL_EUVD}/api/enisaid?{urlencode({'id': identifier})}"
-                yield ElementCollecte(
-                    external_id=identifier,
-                    payload=metadonnees_publiques(
-                        identifier,
-                        _premier_texte(entry, ("published", "publishedDate", "date")),
-                        self.nom_source,
-                        link,
-                    ),
-                )
-            if len(entries) < size:
-                break
-            page += 1
+        url = f"{URL_EUVD}/api/search?{urlencode({'page': 0, 'size': 100})}"
+        document = (
+            await client_http.recuperer(
+                url, headers={"Accept": "application/json", "Cache-Control": "no-store"}
+            )
+        ).json()
+        entries = _lignes_euvd(document)
+        if not entries:
+            raise ValueError("Page EUVD vide ou inconnue")
+        emitted = False
+        for entry in entries[:100]:
+            identifier = _premier_texte(entry, ("enisaId", "euvdId", "id"))
+            if not identifier or not _EUVD_ID.fullmatch(identifier):
+                continue
+            identifier = identifier.upper()
+            stamp = _premier_texte(entry, ("datePublished", "published", "publishedDate", "date"))
+            day: str | None
+            try:
+                day = datetime.strptime(stamp or "", "%b %d, %Y, %I:%M:%S %p").date().isoformat()
+            except ValueError:
+                day = date_publique(stamp)
+            if day is None:
+                continue
+            payload = metadonnees_publiques(
+                identifier,
+                day,
+                self.nom_source,
+                f"https://euvd.enisa.europa.eu/vulnerability/{identifier}",
+            )
+            aliases = entry.get("aliases")
+            if isinstance(aliases, str):
+                cves = sorted(set(re.findall(r"\bCVE-[0-9]{4}-[0-9]{4,10}\b", aliases)))[:10]
+                if cves:
+                    payload["cves"] = cves
+            emitted = True
+            yield ElementCollecte(external_id=identifier, payload=payload)
+        if not emitted:
+            raise ValueError("Aucune référence EUVD valide")
 
 
 class CollecteurCertEu(Collecteur):
@@ -88,28 +100,26 @@ class CollecteurCertEu(Collecteur):
         )
         parsed = feedparser.parse(response.content)
         entries: list[Any] = parsed.get("entries", [])
-        for index, value in enumerate(entries):
+        emitted = False
+        for value in entries[:100]:
             entry = objet_mapping(value)
-            if entry is None:
+            if not entry:
                 continue
-            link = entry.get("link")
-            if not isinstance(link, str) or not _lien_cert_eu(link):
+            match = re.fullmatch(
+                r"https://(?:www\.)?cert\.europa\.eu/publications/security-advisories/([0-9]{4}-[0-9]{3,5})/?",
+                str(entry.get("link")),
+            )
+            day = date_publique(entry.get("published") or entry.get("updated"))
+            if not match or not day:
                 continue
-            identifier = entry.get("id")
-            if not isinstance(identifier, str) or not identifier.strip():
-                identifier = link
-            publication = entry.get("published")
-            if not isinstance(publication, str) or not publication:
-                publication = entry.get("updated")
+            identifier = "CERT-EU-" + match[1]
+            emitted = True
             yield ElementCollecte(
                 external_id=identifier,
-                payload=metadonnees_publiques(
-                    f"cert-eu-{index}-{identifier[:64]}",
-                    publication,
-                    self.nom_source,
-                    link,
-                ),
+                payload=metadonnees_publiques(identifier, day, self.nom_source, match[0]),
             )
+        if not emitted:
+            raise ValueError("Aucun avis CERT-EU valide")
 
 
 def _lignes_euvd(document: object) -> list[Mapping[str, Any]]:
@@ -140,9 +150,3 @@ def _premier_texte(mapping: Mapping[str, Any], keys: tuple[str, ...]) -> str | N
         if isinstance(value, str) and value.strip():
             return value.strip()
     return None
-
-
-def _lien_cert_eu(value: str) -> bool:
-    """Vérifie qu'un lien HTTPS pointe exactement vers le domaine officiel CERT-EU."""
-    parsed = urlsplit(value)
-    return parsed.scheme == "https" and parsed.hostname == "cert.europa.eu"

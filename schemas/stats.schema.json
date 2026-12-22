@@ -304,6 +304,13 @@
       "title": "Sources",
       "type": "array"
     },
+    "bulletin_totals": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "title": "Bulletin Totals",
+      "type": "object"
+    },
     "cert_kev_cves": {
       "default": [],
       "items": {
@@ -327,7 +334,8 @@
     "critical_alerts",
     "vulnerabilities_total",
     "advisories_total",
-    "sources"
+    "sources",
+    "bulletin_totals"
   ],
   "title": "Statistiques",
   "type": "object",

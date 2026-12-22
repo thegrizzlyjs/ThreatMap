@@ -333,6 +333,31 @@ class Depot:
 
         return self._executer_ecriture(_inserer)
 
+    def remplacer_bulletins(self, source: str, elements: Sequence[tuple[str, str, str]]) -> int:
+        """Remplace atomiquement les références d’une source après collecte complète.
+
+        Args:
+            source: Nom officiel du flux de bulletins.
+            elements: Triplets source, identifiant et métadonnées validées.
+
+        Returns:
+            Nombre de fiches absentes de la génération précédente ou modifiées.
+        """
+        from typing import get_args
+
+        from pipeline.modeles_export import SOURCE_BULLETIN
+
+        if source not in get_args(SOURCE_BULLETIN) or any(row[0] != source for row in elements):
+            raise ValueError("Source de bulletins incorrecte")
+        with self.transaction():
+            previous = {
+                row.external_id: row.payload
+                for row in self.lister_elements_bruts_non_traites(source)
+            }
+            self.conn.execute("DELETE FROM raw_items WHERE source = ?", (source,))
+            self.inserer_elements_bruts(elements)
+            return sum(previous.get(k) != v for k, v in {k: v for _, k, v in elements}.items())
+
     def inserer_elements_bruts(
         self,
         elements: Sequence[tuple[str, str, str]],

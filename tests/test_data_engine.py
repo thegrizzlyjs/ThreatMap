@@ -81,6 +81,7 @@ def test_dashboard_metrics_and_cve_correlations_are_transparent() -> None:
             ],
             "vulnerabilities_total": 1,
             "advisories_total": 1,
+            "bulletin_totals": {},
             "sources": [],
         }
     )
@@ -131,6 +132,7 @@ def test_dashboard_metrics_and_cve_correlations_are_transparent() -> None:
                     "source_url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
                 }
             ],
+            "bulletins": [],
             "advisories": [
                 {
                     "source_name": "CERT-FR",
