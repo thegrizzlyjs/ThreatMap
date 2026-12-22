@@ -40,6 +40,7 @@ from pipeline.modeles_export import (
     ProprietesIncident,
     SourceExport,
     Statistiques,
+    SyntheseNationale,
 )
 
 # Couche d'accès aux données
@@ -428,13 +429,16 @@ def _ecrire_geojson_temporaire(
     return _creer_fichier_temporaire(destination, _ecrire), agregats
 
 
-def ecrire_exports(repo: Depot, out_dir: Path, now: datetime | None = None) -> list[Path]:
+def ecrire_exports(
+    repo: Depot, out_dir: Path, now: datetime | None = None, *, synthese: bool = False
+) -> list[Path]:
     """Génère les exports en parcours paginé puis les publie atomiquement.
 
     Args:
         repo: Dépôt SQLite source des incidents, vulnérabilités et avis.
         out_dir: Répertoire de publication des fichiers exportés.
         now: Horodatage UTC optionnel à inscrire dans les en-têtes d'export.
+        synthese: Autorise uniquement un compteur national pour les revendications.
 
     Returns:
         Liste des chemins des fichiers d'export générés dans ``out_dir``.
@@ -459,7 +463,19 @@ def ecrire_exports(repo: Depot, out_dir: Path, now: datetime | None = None) -> l
             vulnerabilities=tuple(vulnerabilites[:FEED_LIMIT]),
             advisories=tuple(avis[:FEED_LIMIT]),
         )
+        national = None
+        if synthese:
+            runs = repo.lister_executions_collecteurs("ransomware.live")
+            if agregats.incidents_total or repo.lister_elements_bruts_non_traites(
+                "ransomware.live"
+            ):
+                raise ValueError("Données individuelles interdites en mode synthèse")
+            if runs and runs[-1].status == "success":
+                national = SyntheseNationale(
+                    month=runs[-1].started_at[:7], count=runs[-1].items_seen
+                )
         stats = Statistiques(
+            national_claims=national,
             bulletin_totals=totals,
             generated_at=generated_at,
             incidents_total=agregats.incidents_total,

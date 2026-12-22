@@ -78,7 +78,7 @@ class CollecteurRansomwareLive(Collecteur):
     ) -> None:
         """Initialise le collecteur avec la fenêtre d'historique en mois."""
         super().__init__(parametres)
-        self.mois: int = mois or months
+        self.mois: int = 1 if parametres.fin_synthese is not None else (mois or months)
         self.months: int = self.mois
         self.aujourdhui: date = aujourdhui or today or datetime.now(UTC).date()
         self.today: date = self.aujourdhui
@@ -102,6 +102,12 @@ class CollecteurRansomwareLive(Collecteur):
         Yields:
             Éléments collectés pour les victimes françaises nettoyées.
         """
+        deadline = self.parametres.fin_synthese
+        if deadline is not None:
+            now = datetime.now(UTC).timestamp()
+            if not now <= deadline <= now + 315:
+                raise ValueError("Autorisation de comptage expirée")
+            client_http.tentatives_max = 0
         en_tetes: dict[str, str] = {
             "Cache-Control": "no-store",
             "X-API-KEY": self.parametres.cle_api_ransomware_live or "",
@@ -156,7 +162,7 @@ def extraire_victimes(donnees: Any) -> list[dict[str, Any]]:
         ValueError: Si la charge utile ne contient pas de liste de victimes exploitable.
     """
     if isinstance(donnees, dict):
-        donnees = donnees.get("victims", donnees.get("data", []))
+        donnees = donnees.get("victims", donnees.get("data"))
     if not isinstance(donnees, list):
         raise ValueError("Réponse ransomware.live inattendue : liste de victimes absente")
     return [entree for entree in donnees if isinstance(entree, dict)]

@@ -3,8 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 unset THREATMAP_REFRESH_SECRET THREATMAP_WEBHOOK_SECRET
-# Adding a personal key must not authorise public data redistribution or stop other feeds.
-if [[ ${THREATMAP_CLAIMS_APPROVED:-} != 1 ]]; then
+# Only a fresh, signed workflow request may enable the in-memory national counter.
+# Neither builds, restarts nor registry deliveries contact the supplier.
+unset THREATMAP_COUNT_UNTIL
+if [[ ${1:-} == --refresh && ${2:-} =~ ^[0-9]{10}$ && -n ${DYNO:-} ]]; then
+  export THREATMAP_COUNT_UNTIL="$2"
+else
   unset RANSOMWARE_LIVE_API_KEY
 fi
 # Heroku-26 ships Git only in the build image. Keep the matching client for SSH.

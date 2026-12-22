@@ -6,7 +6,7 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
 
 | name | URL | type | license or terms of use | reuse allowed | attribution | status (to verify / validated / rejected) | check date |
 |---|---|---|---|---|---|---|---|
-| ransomware.live | https://www.ransomware.live/ | agrégateur de revendications | CGU ransomware.live (https://www.ransomware.live/t&c) | oui, usage non commercial avec attribution ; pas de republication des données brutes ni de redistribution sous forme d'API ou de flux | « Source : Ransomware.live » avec lien vers https://www.ransomware.live sur chaque page affichant ces données | validated | 2026-10-17 |
+| ransomware.live | https://www.ransomware.live/ | agrégateur de revendications | CGU ransomware.live (https://www.ransomware.live/t&c) | oui, usage non commercial avec attribution ; pas de republication des données brutes ni de redistribution sous forme d'API ou de flux | « Source : Ransomware.live » avec lien vers https://www.ransomware.live sur chaque page affichant ces données | validated | 2026-12-22 |
 | CERT-FR | https://www.cert.ssi.gouv.fr/ | autorité publique | Licence Ouverte / Open Licence 2.0 (etalab-2.0), sauf mention contraire | oui, y compris commercial, sous réserve d'attribution ; pas d'usage du logo ANSSI ; pas de framing | « Source : CERT-FR (ANSSI) », lien vers l'avis ou l'alerte d'origine et date de dernière mise à jour | validated | 2026-10-17 |
 | CISA KEV | https://www.cisa.gov/known-exploited-vulnerabilities-catalog | catalogue de vulnérabilités | Creative Commons Zero 1.0 (CC0) | oui, sans restriction ; pas d'usage du logo CISA ni du sceau DHS, pas d'allégation d'approbation | non exigée ; on cite « Source : CISA Known Exploited Vulnerabilities Catalog » par transparence | validated | 2026-10-17 |
 | NVD CVE API | https://nvd.nist.gov/developers/vulnerabilities | CVE récentes | NIST, politique de réutilisation des données | Métadonnées datées avec attribution | NIST NVD, sélection et normalisation par ThreatMap | validated | 2026-12-22 |
@@ -40,9 +40,10 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
   interroger plus souvent. Interdiction de relayer les requêtes des utilisateurs finaux, de
   **redistribuer les données sous forme d'API ou de flux**, de **publier les données brutes**
   (« API, fichier ou autre ») et d'imiter le site.
-  → ThreatMap ne publie que des incidents **dérivés et enrichis** (champs sélectionnés,
-  rattachement Sirene, localisation à la commune, statut de vérification), jamais la réponse
-  brute. Les réponses HTTP ne sont pas archivées. Seules les métadonnées filtrées sont stockées.
+  → Sur Heroku, seul le nombre de noms distincts du mois en France est publié avec le mois.
+  Toutes les données individuelles restent en mémoire le temps du calcul. Les appels provenant
+  des utilisateurs du site sont exclus. Le workflow limite les appels et aucun détail ni flux
+  individuel de cette source n’est diffusé.
 - **Attribution** (§ 6) : « Source : Ransomware.live » avec lien, sur chaque page ou interface
   affichant ces données.
 - **Pas de garantie** (§ 7) : l'inclusion d'une victime ne vaut pas confirmation, ce qui est
@@ -50,7 +51,7 @@ Statuts possibles : `to verify`, `validated`, `rejected`.
 - **Point d'attention** : la publication d'un fichier statique `incidents.geojson` lu par le
   site pourrait être assimilée à un « flux » par le mainteneur de ransomware.live. Il est
   recommandé de **demander une confirmation écrite** via https://www.ransomware.live/support
-  avant la mise en ligne publique (T18).
+  avant toute publication individuelle. Revue du 22 décembre 2026 pour le seul comptage national.
 
 ### CERT-FR
 

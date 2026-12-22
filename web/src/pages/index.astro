@@ -170,6 +170,17 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
           </form>
         </details>
 
+        {stats.national_claims ? (
+          <section aria-labelledby="france-claims">
+            <h3 class="soc-section-heading" id="france-claims">France · {stats.national_claims.month}</h3>
+            <p class="soc-metric-row"><span>Noms distincts cités</span>
+              <data value={stats.national_claims.count}>{stats.national_claims.count}</data>
+            </p>
+            <p class="soc-incident-meta">Revendications non vérifiées · Total national hors filtres.
+              <a href="/methodologie/#synthese-nationale"> Méthode de calcul</a>
+            </p>
+          </section>
+        ) : (<>
         <h3 class="soc-section-heading">Activité revendiquée (30j)</h3>
         <ul class="soc-metric-list">
           {
@@ -193,6 +204,7 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
             )
           }
         </ul>
+        </>)}
       </div>
     </aside>
 
@@ -280,7 +292,8 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
           }
         </ul>
         <p id="feed-empty-state" class="soc-empty-state" hidden={sortedIncidents.length > 0}>
-          {sortedIncidents.length ? 'Aucun signalement ne correspond aux critères sélectionnés.' :
+          {stats.national_claims ? 'Le total national de Ransomware.live ne comporte aucune localisation individuelle.' :
+            sortedIncidents.length ? 'Aucun signalement ne correspond aux critères sélectionnés.' :
             'Aucune revendication disponible. Les avis CERT-FR et les vulnérabilités KEV ne sont pas des incidents géolocalisés.'}
         </p>
         {sortedIncidents.length === 0 && <>

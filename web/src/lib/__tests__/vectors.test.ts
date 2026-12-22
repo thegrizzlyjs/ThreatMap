@@ -36,7 +36,7 @@ describe('Vecteurs stratégiques SOC & Panneaux HUD', () => {
     ]);
 
     const ransomware = summaries[0]!;
-    expect(ransomware.count).toBe(stats.incidents_total);
+    expect(ransomware.count).toBe(stats.national_claims?.count ?? stats.incidents_total);
     expect(ransomware.attributionNote).toContain('claimed by');
     expect(ransomware.breakdown.some((b) => b.label.startsWith('claimed by '))).toBe(stats.incidents_total > 0);
 

@@ -55,6 +55,11 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
       <a href="/sources/">Méthode et licences</a>
     </p>
 
+    {stats.national_claims && (
+      <p>En France, {stats.national_claims.count} noms distincts figurent dans les revendications
+        non vérifiées découvertes en {stats.national_claims.month} par <a href="https://www.ransomware.live/">Ransomware.live</a>.
+        Ce total national reste hors des filtres du journal.</p>
+    )}
     <form
       id="soc-events-filters"
       class="soc-events-toolbar"
@@ -76,7 +81,7 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
         <label for="events-kind">Type d&apos;événement</label>
         <select id="events-kind" name="vecteur" class="soc-select">
           <option value="all">Tous les types</option>
-          <option value="ransomware">Incidents revendiqués</option>
+          <option value="ransomware">Fiches de revendications</option>
           <option value="certfr">Avis CERT-FR</option>
           <option value="kev">Vulnérabilités KEV</option>
           <option value="oiv">Secteurs critiques</option>

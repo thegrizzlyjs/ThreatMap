@@ -21,6 +21,8 @@ function registryEvent(payload, event) {
 
 export function createRefreshHandler({ webhookKey, scheduleKey, enqueue }) {
   const deliveries = new Map();
+  const boot = Math.floor(Date.now() / 1000);
+  let nextCount = 0;
   return async function refresh(req) {
     const webhook = req.url === '/_ops/registry';
     const key = webhook ? webhookKey : scheduleKey;
@@ -60,7 +62,15 @@ export function createRefreshHandler({ webhookKey, scheduleKey, enqueue }) {
     deliveries.set(signature, seconds + freshness);
 
     try {
-      enqueue(webhook ? 'registry' : 'schedule');
+      if (!webhook && payload.national === true) {
+        // A signature predating this process cannot be replayed after a restart.
+        if (!Number.isSafeInteger(seconds) || seconds <= boot || seconds > now + 15 ||
+            now > seconds + 120 || now < nextCount) return 429;
+        nextCount = now + 45 * 60;
+        enqueue('schedule', seconds + 300);
+      } else {
+        enqueue(webhook ? 'registry' : 'schedule');
+      }
       return 202;
     } catch {
       deliveries.delete(signature);

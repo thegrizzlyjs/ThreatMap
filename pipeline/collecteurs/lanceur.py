@@ -24,7 +24,9 @@ from pipeline.collecteurs.base import Collecteur
 # Client HTTP de collecte et ses réponses
 from pipeline.collecteurs.cache import CacheHttp
 from pipeline.collecteurs.http import ClientHttpAsync
+from pipeline.collecteurs.ransomware_live import analyser_revendication, identifiant_incident
 from pipeline.conformite import ExclusionEngine, minimiser_charge_utile
+from pipeline.enrichissement.normalisation import normaliser_nom
 from pipeline.modeles_export import SOURCE_BULLETIN, Bulletin
 from pipeline.observabilite.metrics import METRIQUES
 
@@ -119,6 +121,8 @@ async def executer_collecteur(
     observes: int = 0
     nouveaux: int = 0
     lot: list[tuple[str, str, str]] = []
+    synthese = source == "ransomware.live" and parametres.fin_synthese is not None
+    noms: set[str] = set()
     snapshot = source in get_args(SOURCE_BULLETIN)
     taille_lot: int = 100
     statut: str = "success"
@@ -133,6 +137,16 @@ async def executer_collecteur(
                         extra={"collector": source, "run_id": id_run},
                     )
                     continue
+                if synthese:
+                    # No row, identifier, or name from this source goes to SQLite.
+                    claim = analyser_revendication(element.payload)
+                    if claim and not exclusion.est_element_exclu(
+                        identifiant_incident(claim), element.payload
+                    ):
+                        nom = normaliser_nom(claim.victim)
+                        if nom:
+                            noms.add(nom)
+                    continue
                 observes += 1
                 charge_propre = minimiser_charge_utile(element.payload)
                 charge_utile: str = json.dumps(charge_propre, ensure_ascii=False, sort_keys=True)
@@ -143,6 +157,8 @@ async def executer_collecteur(
                     _, inseres = depot.inserer_elements_bruts(lot)
                     nouveaux += inseres
                     lot.clear()
+            if synthese:
+                observes = len(noms)
     except Exception as exc:  # noqa: BLE001 - une source en échec ne bloque pas les autres
         statut = "failed"
         erreur = type(exc).__name__

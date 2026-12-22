@@ -128,3 +128,69 @@ def test_helpers() -> None:
     assert normaliser_domaine("abc.onion") is None
     assert normaliser_domaine("pas un domaine") is None
     assert analyser_revendication({"victim": "x"}) is None
+
+
+def test_national_only_is_deduplicated_and_never_stores_claims(tmp_path: Path) -> None:
+    """Contrôle le total après retrait et l'absence de noms ou de fiches en sortie."""
+    import time
+    from uuid import uuid4
+
+    from pipeline.exportation import ecrire_exports
+    from pipeline.registre import ajouter, ecrire
+    from pipeline.securite import SecuriteDonnees
+    from pipeline.stockage.registre import importer, signer
+
+    key = SecuriteDonnees(uuid4().bytes)
+    repo = ouvrir_depot(":memory:", securite=key)
+    registry = ajouter(signer((), key), key, "organization", "Exemple Industrie", "privacy", None)
+    path = tmp_path / "registry.json"
+    ecrire(path, registry, key)
+    importer(path, repo)
+    requests: list[httpx.Request] = []
+
+    def response(request: httpx.Request) -> httpx.Response:
+        """Renvoie deux fois les mêmes revendications."""
+        requests.append(request)
+        return httpx.Response(200, json={"victims": json.loads(FIXTURE.read_bytes()) * 2})
+
+    collector = CollecteurRansomwareLive(parametres(fin_synthese=int(time.time()) + 200))
+    result = asyncio.run(
+        executer_collecteur(collector, repo, transport=httpx.MockTransport(response))
+    )
+    assert result.status == "success" and result.items_seen == 1
+    assert len(requests) == 1
+    assert not repo.lister_elements_bruts_non_traites(result.source)
+    docs = {p.name: p.read_text() for p in ecrire_exports(repo, tmp_path / "public", synthese=True)}
+    assert json.loads(docs["stats.json"])["national_claims"]["count"] == 1
+    assert not json.loads(docs["feed.json"])["incidents"]
+    assert not json.loads(docs["incidents.geojson"])["features"]
+    for forbidden in ("groupe-fictif", "Exemple Industrie", "mairie-exemple.fr", "autre-groupe"):
+        assert not any(forbidden in text for text in docs.values())
+    repo.conn.close()
+
+
+def test_expired_or_failed_synthesis_never_retries() -> None:
+    """Une autorisation périmée ne produit aucun appel, un 429 reste isolé."""
+    import time
+
+    assert (
+        Parametres.depuis_env(
+            {"DYNO": "web.1", "RANSOMWARE_LIVE_API_KEY": "test"}
+        ).cle_api_ransomware_live
+        is None
+    )
+    requests: list[httpx.Request] = []
+
+    def response(request: httpx.Request) -> httpx.Response:
+        """Signale une limite de débit."""
+        requests.append(request)
+        return httpx.Response(429)
+
+    for remaining, expected in [(-1, 0), (180, 1)]:
+        collector = CollecteurRansomwareLive(parametres(fin_synthese=int(time.time()) + remaining))
+        repo = ouvrir_depot(":memory:")
+        result = asyncio.run(
+            executer_collecteur(collector, repo, transport=httpx.MockTransport(response))
+        )
+        assert result.status == "failed" and len(requests) == expected
+        repo.conn.close()

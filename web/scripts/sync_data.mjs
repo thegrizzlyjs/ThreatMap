@@ -45,6 +45,13 @@ try {
     'Aucune collecte réussie',
   );
   const features = incidents.features;
+  if (stats.national_claims) {
+    ok(successful.has('ransomware.live') && !features.length && !feed.incidents.length,
+      'Synthèse nationale incompatible avec les fiches individuelles');
+  }
+  if (process.env.DYNO || process.env.SOURCE_VERSION) {
+    ok(!features.length && !feed.incidents.length, 'Publication individuelle désactivée sur Heroku');
+  }
   ok(new Set(features.map((f) => f.id)).size === features.length, 'Identifiants dupliqués');
   ok(
     features.length === stats.incidents_total &&

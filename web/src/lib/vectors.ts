@@ -43,6 +43,7 @@ export interface StaticVectorContext {
   readonly advisoriesTotal: number;
   readonly kevVendors: readonly VectorDistributionItem[];
   readonly advisoryKinds: readonly VectorDistributionItem[];
+  readonly nationalClaims: Stats['national_claims'];
   readonly euvdCount: number;
   readonly euvdStatus: string;
   readonly mispCount: number;
@@ -154,6 +155,7 @@ export function buildStaticVectorContext(
     advisoriesTotal: stats.advisories_total,
     kevVendors: toDistribution(vendorCounts, feed.vulnerabilities.length, 5),
     advisoryKinds: toDistribution(advCounts, feed.advisories.length, 5),
+    nationalClaims: stats.national_claims,
     euvdCount: countFor('EUVD ENISA'),
     euvdStatus: statusFor(euvdSource?.name ?? 'EUVD ENISA'),
     mispCount,
@@ -180,6 +182,7 @@ export function computeVectorSummaries(
     }
   }
 
+  const national = staticContext.nationalClaims;
   const ransomBreakdown = toDistribution(groupCounts, filteredIncidents.length, 6);
   const oivBreakdown = toDistribution(oivNafCounts, oivTotal, 6);
 
@@ -187,19 +190,23 @@ export function computeVectorSummaries(
     {
       id: 'ransomware',
       label: 'RANSOMWARE',
-      subtitle: 'Revendications DLS',
-      count: filteredIncidents.length,
-      description:
+      subtitle: national ? 'France · ' + national.month : 'Revendications DLS',
+      count: national?.count ?? filteredIncidents.length,
+      description: national
+        ? 'Noms distincts cités dans les revendications non vérifiées découvertes en France en ' +
+          national.month + '. Ce total national reste indépendant des filtres de la carte.'
+        :
         'Revendications publiques de rançongiciel issues des sites de divulgation (DLS) et recoupements OSINT correspondant aux filtres actifs.',
       attributionNote:
         'Mention obligatoire : toute entrée « claimed by » demeure une allégation non vérifiée hors confirmation publique ou ANSSI/CERT.',
       governanceNote: 'Source validée : Ransomware.live (métadonnées publiques uniquement).',
-      breakdown:
-        ransomBreakdown.length > 0
+      breakdown: national
+        ? [{ label: 'France · revendications non vérifiées', count: national.count, percent: national.count ? 100 : 0 }]
+        : ransomBreakdown.length > 0
           ? ransomBreakdown
           : [{ label: 'Aucune revendication pour cette sélection', count: 0, percent: 0 }],
-      actionHref: '/evenements/?vecteur=ransomware',
-      actionLabel: 'Voir les revendications',
+      actionHref: national ? '/methodologie/#synthese-nationale' : '/evenements/?vecteur=ransomware',
+      actionLabel: national ? 'Comprendre le calcul' : 'Voir les revendications',
     },
     {
       id: 'kev',

@@ -4,7 +4,8 @@ on:
     - cron: '17 */6 * * *'
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  actions: read
 
 concurrency:
   group: threatmap-refresh
@@ -16,7 +17,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Respecter la cadence de la collecte nationale entre dynos
+        id: cadence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Concurrency serialises these runs. Retries and recent attempts never poll again.
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/actualiser.yml/runs?per_page=100" > "$RUNNER_TEMP/runs.json"
+          python3 - <<'PY'
+          import json, os, time
+          from datetime import datetime
+          from pathlib import Path
+          runs = json.loads((Path(os.environ['RUNNER_TEMP']) / 'runs.json').read_text())['workflow_runs']
+          current = int(os.environ['GITHUB_RUN_ID'])
+          if not any(r['id'] == current for r in runs):
+              raise SystemExit("Exécution absente de l’historique")
+          recent = any(r['id'] != current and
+                       datetime.fromisoformat(r['updated_at'].replace('Z', '+00:00')).timestamp() > time.time() - 2700
+                       for r in runs)
+          if recent or os.environ['GITHUB_RUN_ATTEMPT'] != '1':
+              print("Collecte différée pour respecter le délai entre deux appels.")
+          else:
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+                  print('allowed=true', file=out)
+          PY
       - name: Demander une reconstruction de la version en production
+        if: steps.cadence.outputs.allowed == 'true'
         env:
           REFRESH_KEY: ${{ secrets.THREATMAP_REFRESH_SECRET }}
         run: |
@@ -28,7 +55,7 @@ jobs:
           from datetime import UTC, datetime
           with open(os.environ['GITHUB_ENV'], 'a') as env:
               print('BUILD_TIME=' + datetime.now(UTC).isoformat(), file=env)
-          body = json.dumps({'action': 'refresh', 'timestamp': int(time.time())}).encode()
+          body = json.dumps({'action': 'refresh', 'timestamp': int(time.time()), 'national': True}).encode()
           signature = hmac.new(key, body, hashlib.sha256).hexdigest()
           conn = http.client.HTTPSConnection('threatmap-f4137def6ac9.herokuapp.com', timeout=20)
           conn.request('POST', '/_ops/refresh', body, {
@@ -41,6 +68,7 @@ jobs:
               raise SystemExit(f"Reconstruction refusée (HTTP {status})")
           PY
       - name: Vérifier les quatre exports, la carte et le journal
+        if: steps.cadence.outputs.allowed == 'true'
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -68,6 +96,8 @@ jobs:
                                   and ids == {i['id'] for i in vectors['incidents']}
                                   and {i['id'] for i in items[0]['incidents']} <= ids
                                   and fetch('') and fetch('evenements/')):
+                              if stats.get('national_claims') is None or ids or items[0]['incidents']:
+                                  raise SystemExit('Synthèse nationale absente ou données individuelles présentes')
                               print('Publication vérifiée', stamp)
                               break
               except (OSError, KeyError, ValueError):
