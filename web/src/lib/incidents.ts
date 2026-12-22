@@ -47,7 +47,7 @@ export function isSafeHttpUrl(rawUrl: string): boolean {
   }
 }
 
-export type UnifiedEventKind = 'incident' | 'advisory' | 'vulnerability';
+export type UnifiedEventKind = 'incident' | 'advisory' | 'vulnerability' | 'nvd' | 'certeu' | 'misp' | 'euvd';
 
 export interface UnifiedEvent {
   readonly id: string;
@@ -150,6 +150,28 @@ export function buildUnifiedEvents(
       knownRansomwareUse: vuln.known_ransomware_use,
       href: null,
       externalUrl: isSafeHttpUrl(vuln.source_url) ? vuln.source_url : null,
+    });
+  }
+
+  for (const ref of feed.bulletins) {
+    const kind = ref.source === 'EUVD ENISA' ? 'euvd' : ref.source === 'NVD CVE API' ? 'nvd'
+      : ref.source === 'CERT-EU Advisories' ? 'certeu' : 'misp';
+    const labels = { euvd: 'EUVD', nvd: 'CVE · NVD', certeu: 'Avis CERT-EU', misp: 'Statistique MISP' };
+    events.push({
+      id: ref.source + '/' + ref.id,
+      kind,
+      kindLabel: labels[kind],
+      date: ref.published_at,
+      title: kind === 'misp' ? (ref.count === 1 ? '1 fiche publique' : ref.count + ' fiches publiques') : ref.id,
+      attribution: ref.source,
+      sourceName: ref.source,
+      status: null, statusMeta: null, department: null, commune: null, nafSection: null, group: null,
+      excerpt: ref.cvss !== null ? 'Score CVSS du NIST · ' + ref.cvss.toFixed(1) + '/10'
+        : ref.cves.length ? ref.cves.join(', ') : null,
+      cves: kind === 'nvd' ? [ref.id] : ref.cves,
+      knownRansomwareUse: false,
+      href: null,
+      externalUrl: isSafeHttpUrl(ref.url) ? ref.url : null,
     });
   }
 

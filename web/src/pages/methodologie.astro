@@ -28,9 +28,8 @@ import SocLayout from '@layouts/SocLayout.astro';
         sur une fenêtre de 30 jours.
       </li>
       <li>
-        <strong>Rattachement et géocodage :</strong> sous réserve de validation des deux sources, réconciliation via l&apos;API Recherche
-        d&apos;entreprises (DINUM) et positionnement au centre de la commune via la Géoplateforme
-        IGN (jamais à une adresse exacte).
+        <strong>Rattachement et géocodage.</strong> Le pipeline utilise l&apos;API Recherche
+        d&apos;entreprises (DINUM) et la Base Adresse Nationale de l’IGN. La carte affiche le centre de la commune.
       </li>
       <li>
         <strong>Validation double contrat :</strong> validation côté Python par Pydantic v2 et
@@ -68,7 +67,7 @@ import SocLayout from '@layouts/SocLayout.astro';
     <p>
       Ransomware.live · CERT-FR (ANSSI, Licence Ouverte 2.0) · CISA KEV (CC0 1.0) · DINUM Recherche
       d&apos;entreprises · IGN Géoplateforme · Contours Etalab (© contributeurs OpenStreetMap,
-      ODbL).
+      ODbL). Le <a href="/sources/">registre des sources</a> détaille aussi les apports du NIST, de l’ENISA, du CERT-EU et du CIRCL.
     </p>
   </article>
 </SocLayout>

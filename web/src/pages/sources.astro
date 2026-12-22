@@ -29,6 +29,16 @@ const collectorStatus = statsEntry?.data.sources ?? [];
       licence et de ses conditions de réutilisation.
     </p>
 
+    <p>
+      Les références EUVD proviennent de l’ENISA. ThreatMap extrait les identifiants et
+      normalise les dates des avis CERT-EU sous <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+      Les statistiques MISP comptent les fiches publiques de chaque manifeste, avec des doublons possibles entre sources.
+      Le journal affiche jusqu’à 200 journées par manifeste.
+    </p>
+    <p>
+      Les données du <a href="https://doi.org/10.18434/M3436">NIST NVD</a> sont sélectionnées et normalisées
+      lors de chaque export. <span lang="en">This product uses data from the NVD API but is not endorsed or certified by the NVD.</span>
+    </p>
     <h2>Sources validées ({validatedSources.length})</h2>
     <div class="soc-table-wrap">
       <table class="soc-table">

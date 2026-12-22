@@ -41,7 +41,10 @@ describe('Vecteurs stratégiques SOC & Panneaux HUD', () => {
     expect(ransomware.breakdown.some((b) => b.label.startsWith('claimed by '))).toBe(stats.incidents_total > 0);
 
     const euvd = summaries[3]!;
-    expect(euvd.governanceNote).toContain('to verify');
+    expect(euvd.count).toBe(stats.bulletin_totals['EUVD ENISA'] ?? 0);
+    expect(summaries[4]!.count).toBe(
+      (stats.bulletin_totals['MISP CIRCL OSINT'] ?? 0) + (stats.bulletin_totals['MISP CERT-FR TLP:CLEAR'] ?? 0),
+    );
 
     const oiv = summaries[5]!;
     expect(oiv.count).toBe(compact.filter(i => ['Q','O','D','E','H','J','K','C'].includes(i.nafSection)).length);

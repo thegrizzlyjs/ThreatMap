@@ -169,6 +169,7 @@ export const StatsSchema = z
     vulnerabilities_total: z.number().int(),
     advisories_total: z.number().int(),
     sources: z.array(SourceFreshnessSchema),
+    bulletin_totals: z.record(z.string(), z.number().int().nonnegative()),
     cert_kev_cves: z.array(z.string().regex(/^CVE-\d{4}-\d{4,}$/)),
   })
   .strict();
@@ -216,6 +217,15 @@ export const FeedSchema = z
     incidents: z.array(IncidentPropertiesSchema),
     vulnerabilities: z.array(VulnerabilitySchema),
     advisories: z.array(SecurityAdvisorySchema),
+    bulletins: z.array(z.strictObject({
+      source: z.enum(['EUVD ENISA', 'CERT-EU Advisories', 'NVD CVE API', 'MISP CIRCL OSINT', 'MISP CERT-FR TLP:CLEAR']),
+      id: z.string().regex(/^(?:(?:EUVD|CVE|CERT-EU)-[0-9]{4}-[0-9]{1,10}|[0-9]{4}-[0-9]{2}-[0-9]{2})$/),
+      published_at: z.iso.date(),
+      url: PublicUrlSchema.refine(value => value.startsWith('https://')),
+      count: z.number().int().positive(),
+      cves: z.array(z.string().regex(/^CVE-[0-9]{4}-[0-9]{4,10}$/)),
+      cvss: z.number().min(0).max(10).nullable(),
+    })),
   })
   .strict();
 
