@@ -201,7 +201,7 @@ class RepertoireEntreprises:
         )
 
     def rechercher_par_siren(self, siren: str) -> list[CandidatEntreprise]:
-        """Recherche une unité légale par SIREN via la route officielle dédiée.
+        """Recherche une unité légale par SIREN via la recherche exacte.
 
         Args:
             siren: Numéro SIREN sur neuf chiffres.
@@ -213,8 +213,9 @@ class RepertoireEntreprises:
         if not _identifiant_valide(identifiant, 9):
             self.dernier_statut_non_diffusible = False
             return []
-        candidats = self._rechercher(f"siren:{identifiant}", f"{API_BASE_URL}/siren/{identifiant}")
-        if not candidats and self.fallback_insee:
+        candidats = self._rechercher(f"siren:{identifiant}", API_SEARCH_URL, {"q": identifiant})
+        candidats = [c for c in candidats if c.siren == identifiant[:9]]
+        if not candidats and not self.dernier_statut_non_diffusible and self.fallback_insee:
             data = self.fallback_insee.rechercher_siren(identifiant)
             if data is not None:
                 candidats, non_diffusible = _analyser_reponse(data)
@@ -222,7 +223,7 @@ class RepertoireEntreprises:
         return candidats
 
     def rechercher_par_siret(self, siret: str) -> list[CandidatEntreprise]:
-        """Recherche un établissement par SIRET via la route officielle dédiée.
+        """Recherche un établissement par SIRET via la recherche exacte.
 
         Args:
             siret: Numéro SIRET sur quatorze chiffres.
@@ -234,9 +235,10 @@ class RepertoireEntreprises:
         if not _identifiant_valide(identifiant, 14):
             self.dernier_statut_non_diffusible = False
             return []
-        candidats = self._rechercher(f"siret:{identifiant}", f"{API_BASE_URL}/siret/{identifiant}")
+        candidats = self._rechercher(f"siret:{identifiant}", API_SEARCH_URL, {"q": identifiant})
         non_diffusible = self.dernier_statut_non_diffusible
-        if not candidats and self.fallback_insee:
+        candidats = [c for c in candidats if c.siren == identifiant[:9]]
+        if not candidats and not self.dernier_statut_non_diffusible and self.fallback_insee:
             data = self.fallback_insee.rechercher_siren(identifiant[:9])
             if data is not None:
                 candidats, fallback_non_diffusible = _analyser_reponse(data)
@@ -263,7 +265,11 @@ class RepertoireEntreprises:
                 return [CandidatEntreprise(**entry) for entry in entries]
             except (TypeError, ValueError, KeyError, json.JSONDecodeError):
                 self.dernier_statut_non_diffusible = False
-        response = self.fetcher.recuperer(url, params=params, conserver_reponse=False)
+        response = self.fetcher.recuperer(
+            url,
+            params={**(params or {}), "minimal": "true", "include": "siege"},
+            conserver_reponse=False,
+        )
         payload: Any = response.json()
         candidates, non_diffusible = _analyser_reponse(payload)
         self._adresses_geocodage.update(_adresses_pour_geocodage(payload, candidates))
@@ -463,7 +469,7 @@ def _est_entite_juridique_publiable(result: dict[str, Any]) -> bool:
     statut_legal = result.get("etat_administratif") or result.get("etat_administratif_unite_legale")
     return (
         bool(re.fullmatch(r"\d{9}", str(result.get("siren") or "")))
-        and not nature.startswith("1")
+        and bool(re.fullmatch(r"[4-9][0-9]{3}", nature))
         and statut_legal in (None, "A")
         and result.get("statut_diffusion", "O") == "O"
         and siege.get("statut_diffusion_etablissement", "O") == "O"

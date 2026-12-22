@@ -72,6 +72,19 @@ try {
       'Source inconnue dans ' + key,
     );
   }
+  const seen = new Set();
+  for (const item of feed.bulletins) {
+    const key = item.source + '/' + item.id;
+    ok(!seen.has(key) && successful.has(item.source) && Object.hasOwn(stats.bulletin_totals, item.source),
+      'Bulletin dupliqué ou sans provenance');
+    seen.add(key);
+  }
+  for (const [source, total] of Object.entries(stats.bulletin_totals)) {
+    const rows = feed.bulletins.filter(item => item.source === source);
+    const count = rows.reduce((sum, item) => sum + item.count, 0);
+    ok(successful.has(source) && rows.length <= 200 && count <= total &&
+      (rows.length === 200 || count === total), 'Totaux incohérents pour ' + source);
+  }
   const { generated_at, ...geometry } = departments;
   deepStrictEqual(
     geometry,

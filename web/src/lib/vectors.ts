@@ -138,11 +138,14 @@ export function buildStaticVectorContext(
   const euvdSource = governedSources.find((s) => s.name.toLowerCase().includes('euvd'));
   const mispEntries = governedSources.filter((s) => s.name.toLowerCase().includes('misp'));
 
+  const countFor = (name: string) => stats.bulletin_totals[name] ?? 0;
+  const statusFor = (name: string) => stats.sources.find(s => s.source === name)?.last_status ?? 'indisponible';
+  const mispCount = mispEntries.reduce((sum, entry) => sum + countFor(entry.name), 0);
   const mispSources: VectorDistributionItem[] = mispEntries.map((entry) => ({
     label: entry.name,
-    count: 0,
-    percent: 0,
-    badge: entry.status,
+    count: countFor(entry.name),
+    percent: mispCount ? Math.round(100 * countFor(entry.name) / mispCount) : 0,
+    badge: statusFor(entry.name),
   }));
 
   return {
@@ -151,9 +154,9 @@ export function buildStaticVectorContext(
     advisoriesTotal: stats.advisories_total,
     kevVendors: toDistribution(vendorCounts, feed.vulnerabilities.length, 5),
     advisoryKinds: toDistribution(advCounts, feed.advisories.length, 5),
-    euvdCount: 0,
-    euvdStatus: euvdSource?.status ?? 'to verify',
-    mispCount: 0,
+    euvdCount: countFor('EUVD ENISA'),
+    euvdStatus: statusFor(euvdSource?.name ?? 'EUVD ENISA'),
+    mispCount,
     mispSources,
   };
 }
@@ -254,26 +257,26 @@ export function computeVectorSummaries(
       description:
         'Base européenne des vulnérabilités EUVD (ENISA) destinée à croiser les bulletins de sécurité de l’Union européenne.',
       attributionNote:
-        'Gouvernance stricte : aucun chiffre n’est extrapolé tant que le connecteur reste en attente de validation juridique.',
-      governanceNote: `Statut SOURCES.md : ${staticContext.euvdStatus} (collecteur inactif par défaut).`,
+        'ENISA · Sélection des 100 premières références renvoyées par EUVD.',
+      governanceNote: `Dernière collecte EUVD · ${staticContext.euvdStatus}`,
       breakdown: [
         {
-          label: 'EUVD ENISA (revue juridique en attente)',
+          label: 'Références EUVD publiées',
           count: staticContext.euvdCount,
-          percent: 0,
+          percent: staticContext.euvdCount ? 100 : 0,
           badge: staticContext.euvdStatus,
         },
       ],
-      actionHref: '/sources/',
-      actionLabel: 'Consulter SOURCES.md',
+      actionHref: '/evenements/?vecteur=euvd',
+      actionLabel: 'Voir les références EUVD',
     },
     {
       id: 'misp',
       label: 'MISP',
-      subtitle: 'Flux en attente',
+      subtitle: 'Fiches publiques',
       count: staticContext.mispCount,
       description:
-        'Aucun événement MISP publié. Les correspondances de CVE entre avis et KEV sont comptées séparément.',
+        'Total des fiches publiques par manifeste. Une fiche peut être reprise par plusieurs sources.',
       attributionNote:
         'Aucune donnée personnelle ni adresse IP individuelle n’est exposée dans les exports publics.',
       governanceNote: 'Flux MISP CIRCL & CERT-FR TLP:CLEAR documentés dans SOURCES.md.',
@@ -282,14 +285,14 @@ export function computeVectorSummaries(
           ? staticContext.mispSources
           : [
               {
-                label: 'Flux MISP en attente de validation',
+                label: 'Aucun manifeste disponible',
                 count: 0,
                 percent: 0,
                 badge: 'to verify',
               },
             ],
-      actionHref: '/sources/',
-      actionLabel: 'Gouvernance des flux',
+      actionHref: '/evenements/?vecteur=misp',
+      actionLabel: 'Voir les totaux par date',
     },
     {
       id: 'oiv',
@@ -299,7 +302,7 @@ export function computeVectorSummaries(
       description:
         'Signalements visant des entités relevant de secteurs essentiels ou critiques (Santé Q, Administration O, Numérique J, Industrie C, Énergie D/E, Transport H, Finance K).',
       attributionNote:
-        'Le rattachement sectoriel NAF provient de l’API Recherche d’entreprises (DINUM) et respecte les seuils de confiance.',
+        'Le secteur NAF provient de la DINUM. Il ne prouve aucune désignation officielle comme OIV.',
       governanceNote: 'Calcul temps réel synchronisé avec les filtres multicritères.',
       breakdown:
         oivBreakdown.length > 0

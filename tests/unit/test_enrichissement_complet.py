@@ -150,7 +150,7 @@ def test_repertoire_entreprises_fallback_cache_and_address_extraction(depot_isol
     def handler(request: httpx.Request) -> httpx.Response:
         """Simule des réponses Recherche d'entreprises vides ou partielles."""
         appels.append(request.url.path)
-        if request.url.path == "/search":
+        if request.url.path == "/search" and not request.url.params["q"].isdigit():
             return httpx.Response(
                 200,
                 json={
@@ -282,7 +282,11 @@ def test_geocoder_handles_corrupt_cache_http_errors_and_fallbacks(
                 json={
                     "features": [
                         {
-                            "properties": {"citycode": "69123", "city": "Lyon"},
+                            "properties": {
+                                "type": "municipality",
+                                "citycode": "69123",
+                                "city": "Lyon",
+                            },
                             "geometry": {"coordinates": [4.8357, 45.758]},
                         }
                     ]

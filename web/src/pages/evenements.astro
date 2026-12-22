@@ -48,6 +48,13 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
       dans le catalogue KEV complet. Ce recoupement ne confirme aucun incident.
     </p>
 
+    <p>
+      La sélection NIST contient {stats.bulletin_totals['NVD CVE API'] ?? '—'} CVE sur les sept derniers jours.
+      Le flux CERT-EU contient {stats.bulletin_totals['CERT-EU Advisories'] ?? '—'} avis.
+      Les lignes MISP regroupent les fiches publiques par jour et par source.
+      <a href="/sources/">Méthode et licences</a>
+    </p>
+
     <form
       id="soc-events-filters"
       class="soc-events-toolbar"
@@ -73,6 +80,8 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
           <option value="certfr">Avis CERT-FR</option>
           <option value="kev">Vulnérabilités KEV</option>
           <option value="oiv">Secteurs critiques</option>
+          <option value="certeu">Avis CERT-EU</option>
+          <option value="nvd">CVE du NIST</option>
           <option value="euvd">EUVD</option>
           <option value="misp">MISP</option>
         </select>
@@ -189,7 +198,7 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
                         {ev.statusMeta.label}
                       </span>
                     ) : (
-                      <span class="soc-badge soc-badge--nominal">Source officielle</span>
+                      <span class="soc-badge soc-badge--nominal">{ev.kind === 'misp' ? 'Décompte public' : 'Source officielle'}</span>
                     )}
                   </td>
                   <td>
@@ -202,7 +211,7 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
                       <a href={ev.href}>Fiche rapport</a>
                     ) : ev.externalUrl ? (
                       <a href={ev.externalUrl} rel="noopener noreferrer">
-                        Avis source
+                        Consulter la source
                       </a>
                     ) : (
                       '—'
@@ -224,7 +233,7 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
   <script>
     import { matchesIncidentFilter } from '@lib/soc-filters';
     import { $socFilters, hydrateSocFiltersFromUrl, resetSocFilters, updateSocFilters } from '@lib/filterStore';
-    import type { VectorId } from '@lib/vectors';
+    import type { SocFilterState } from '@lib/filterStore';
 
     const generatedAt = document.querySelector<HTMLElement>('.soc-page-container')!.dataset['generatedAt'];
     const form = document.querySelector<HTMLFormElement>('#soc-events-filters')!;
@@ -233,7 +242,7 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
     const status = form.querySelector<HTMLSelectElement>('#events-status')!;
     const dept = form.querySelector<HTMLSelectElement>('#events-dept')!;
     const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('[data-event-row]'));
-    const kinds = { incident: 'ransomware', vulnerability: 'kev', advisory: 'certfr' };
+    const kinds = { incident: 'ransomware', vulnerability: 'kev', advisory: 'certfr', nvd: 'nvd', certeu: 'certeu', euvd: 'euvd', misp: 'misp' };
 
     hydrateSocFiltersFromUrl();
     $socFilters.subscribe(state => {
@@ -259,7 +268,7 @@ const statusOrder: VerificationStatus[] = ['claimed', 'corroborated', 'confirmed
     });
     form.addEventListener('submit', event => event.preventDefault());
     q.addEventListener('input', () => updateSocFilters({q: q.value}));
-    vector.addEventListener('change', () => updateSocFilters({vecteur: vector.value as VectorId | 'all'}));
+    vector.addEventListener('change', () => updateSocFilters({vecteur: vector.value as SocFilterState['vecteur']}));
     status.addEventListener('change', () => updateSocFilters({statut: status.value}));
     dept.addEventListener('change', () => updateSocFilters({dept: dept.value}));
     document.getElementById('events-reset')!.addEventListener('click', () => resetSocFilters());

@@ -291,8 +291,9 @@ def test_repository_sources_validation_statuses() -> None:
     for name in ("ransomware.live", "cert-fr", "cisa kev"):
         assert name in statuses
     assert est_source_active("absente", statuses) == (False, "absente de SOURCES.md")
-    assert statuses["nvd cve api"] == "to verify"
-    assert not est_source_active("NVD CVE API", statuses)[0]
+    assert statuses["nvd cve api"] == "validated"
+    assert est_source_active("NVD CVE API", statuses)[0]
+    assert not est_source_active("API INSEE Sirene v3", statuses)[0]
 
 
 def test_orchestrator_respects_concurrency_limit(tmp_path: Path, repo: Depot) -> None:

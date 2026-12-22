@@ -19,7 +19,7 @@ from datetime import UTC, date, datetime
 
 # Manipulation des chemins de fichiers
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any, TextIO, get_args
 
 from pipeline.correlateur import IncidentAnalytique, calculer_synthese_analytique, recouper_avis_kev
 
@@ -28,7 +28,9 @@ from pipeline.modeles_export import (
     ATTRIBUTION,
     DISCLAIMER,
     EXPORTS,
+    SOURCE_BULLETIN,
     STATUS_LABELS,
+    Bulletin,
     CollectionIncidents,
     Departements,
     ElementIncident,
@@ -56,6 +58,29 @@ def _departements(now: datetime) -> Departements:
     return Departements.model_validate(
         {**json.loads(reference.read_text("utf-8")), "generated_at": now}
     )
+
+
+def _bulletins(repo: Depot) -> tuple[tuple[Bulletin, ...], dict[str, int]]:
+    """Sélectionne les références récentes et compte les fiches par source."""
+    selected: list[Bulletin] = []
+    totals: dict[str, int] = {}
+    for source in get_args(SOURCE_BULLETIN):
+        runs = repo.lister_executions_collecteurs(source)
+        if not runs:
+            continue
+        last = runs[-1]
+        if (last.error or "").startswith("cadence minimale"):
+            last = next((run for run in reversed(runs) if run.status != "skipped"), last)
+        if last.status != "success":
+            continue
+        rows = [
+            Bulletin.model_validate_json(item.payload)
+            for item in repo.lister_elements_bruts_non_traites(source)
+        ]
+        rows.sort(key=lambda row: (row.published_at, row.id), reverse=True)
+        totals[source] = sum(row.count for row in rows)
+        selected.extend(rows[:FEED_LIMIT])
+    return tuple(selected), totals
 
 
 def construire_elements(repo: Depot) -> list[ElementIncident]:
@@ -155,7 +180,9 @@ def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, st
         features=tuple(features),
     )
     # Instancie le flux feed.json
+    bulletins, totals = _bulletins(repo)
     feed = Flux(
+        bulletins=bulletins,
         generated_at=now,
         disclaimer=DISCLAIMER,
         attribution=ATTRIBUTION,
@@ -165,6 +192,7 @@ def construire_exports(repo: Depot, now: datetime | None = None) -> dict[str, st
     )
     # Instancie les statistiques stats.json
     stats = Statistiques(
+        bulletin_totals=totals,
         generated_at=now,
         incidents_total=len(incidents),
         incidents_located=sum(1 for f in features if f.geometry),
@@ -421,7 +449,9 @@ def ecrire_exports(repo: Depot, out_dir: Path, now: datetime | None = None) -> l
         chemins_temporaires["incidents.geojson"] = chemin_geojson
         vulnerabilites = repo.lister_vulnerabilites()
         avis = repo.lister_avis()
+        bulletins, totals = _bulletins(repo)
         flux = Flux(
+            bulletins=bulletins,
             generated_at=generated_at,
             disclaimer=DISCLAIMER,
             attribution=ATTRIBUTION,
@@ -430,6 +460,7 @@ def ecrire_exports(repo: Depot, out_dir: Path, now: datetime | None = None) -> l
             advisories=tuple(avis[:FEED_LIMIT]),
         )
         stats = Statistiques(
+            bulletin_totals=totals,
             generated_at=generated_at,
             incidents_total=agregats.incidents_total,
             incidents_located=agregats.incidents_localises,

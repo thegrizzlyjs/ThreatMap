@@ -29,6 +29,11 @@ ATTRIBUTION: list[str] = [
     "Source : Ransomware.live",
     "Source : CERT-FR (ANSSI), Licence Ouverte 2.0",
     "Source : CISA Known Exploited Vulnerabilities Catalog (CC0 1.0)",
+    "NIST NVD (doi:10.18434/M3436), sélection et normalisation à la date de génération. "
+    "This product uses data from the NVD API but is not endorsed or certified by the NVD.",
+    "ENISA EUVD, références normalisées par ThreatMap.",
+    "CERT-EU, avis indexés et dates normalisées par ThreatMap (https://creativecommons.org/licenses/by/4.0/).",
+    "Comptages ThreatMap des manifestes CIRCL et CERT-FR (ANSSI), par date de publication.",
     "Rattachement : Recherche d'entreprises (DINUM), Géoplateforme (IGN)",
 ]
 
@@ -168,6 +173,27 @@ class CollectionIncidents(Strict):
     features: tuple[ElementIncident, ...]
 
 
+SOURCE_BULLETIN = Literal[
+    "EUVD ENISA", "CERT-EU Advisories", "NVD CVE API", "MISP CIRCL OSINT", "MISP CERT-FR TLP:CLEAR"
+]
+
+
+class Bulletin(Strict):
+    """Référence institutionnelle ou nombre quotidien de fiches MISP publiques."""
+
+    source: SOURCE_BULLETIN
+    id: str = Field(
+        pattern=r"^(?:(?:EUVD|CVE|CERT-EU)-[0-9]{4}-[0-9]{1,10}|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+    )
+    published_at: date
+    url: str = Field(
+        pattern=r"^https://(?:euvd\.enisa\.europa\.eu/vulnerability/EUVD-[0-9-]+|(?:www\.)?cert\.europa\.eu/publications/security-advisories/[0-9-]+/?|nvd\.nist\.gov/vuln/detail/CVE-[0-9-]+|www\.circl\.lu/doc/misp/feed-osint/|misp\.cert\.ssi\.gouv\.fr/feed-misp/)$"
+    )
+    count: int = Field(default=1, ge=1)
+    cves: tuple[Annotated[str, Field(pattern=r"^CVE-[0-9]{4}-[0-9]{4,10}$")], ...] = ()
+    cvss: float | None = Field(default=None, ge=0, le=10)
+
+
 class Flux(Strict):
     """Flux complet des actualités et alertes cyber (feed.json)."""
 
@@ -183,6 +209,7 @@ class Flux(Strict):
     vulnerabilities: tuple[Vulnerabilite, ...]
     # Liste des avis et alertes officiels
     advisories: tuple[AvisSecurite, ...]
+    bulletins: tuple[Bulletin, ...]
 
 
 class FraicheurSource(Strict):
@@ -262,6 +289,7 @@ class Statistiques(Strict):
     advisories_total: int
     # État de fraîcheur des différentes sources
     sources: tuple[FraicheurSource, ...]
+    bulletin_totals: dict[str, int]
     cert_kev_cves: tuple[str, ...] = ()
 
 

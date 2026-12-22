@@ -69,6 +69,7 @@ def _stats() -> Statistiques:
     return Statistiques(
         generated_at=datetime(2026, 12, 6, tzinfo=UTC),
         incidents_total=3,
+        bulletin_totals={},
         incidents_located=0,
         by_status={"claimed": 1, "confirmed": 1, "denied": 1},
         by_department={"75": 1, "69": 1, "2A": 1},

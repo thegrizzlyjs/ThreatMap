@@ -21,7 +21,7 @@ export interface SocFilterState {
   readonly statut: string;
   readonly q: string;
   readonly zone: Zone;
-  readonly vecteur: VectorId | 'all';
+  readonly vecteur: VectorId | 'nvd' | 'certeu' | 'all';
 }
 
 export const DEFAULT_SOC_FILTERS: SocFilterState = {
@@ -57,7 +57,7 @@ export function parseFilters(p: URLSearchParams): SocFilterState {
     severite: choice(p.get('severite'), ['critique', 'elevee', 'moderee', 'dementi'], 'all'),
     vecteur: choice(
       p.get('vecteur'),
-      ['ransomware', 'kev', 'certfr', 'euvd', 'misp', 'oiv'],
+      ['ransomware', 'kev', 'certfr', 'euvd', 'misp', 'oiv', 'nvd', 'certeu'],
       'all',
     ),
     statut: p.get('statut') || 'all',

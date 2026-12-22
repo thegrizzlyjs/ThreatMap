@@ -13,16 +13,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from time import perf_counter
 
+# Interfaces et modèles des collecteurs
+from typing import get_args
+
 # Client HTTP httpx pour les types de transport
 import httpx
 
-# Interfaces et modèles des collecteurs
 from pipeline.collecteurs.base import Collecteur
 
 # Client HTTP de collecte et ses réponses
 from pipeline.collecteurs.cache import CacheHttp
 from pipeline.collecteurs.http import ClientHttpAsync
 from pipeline.conformite import ExclusionEngine, minimiser_charge_utile
+from pipeline.modeles_export import SOURCE_BULLETIN, Bulletin
 from pipeline.observabilite.metrics import METRIQUES
 
 # Fonctions de vérification du statut des sources
@@ -116,6 +119,7 @@ async def executer_collecteur(
     observes: int = 0
     nouveaux: int = 0
     lot: list[tuple[str, str, str]] = []
+    snapshot = source in get_args(SOURCE_BULLETIN)
     taille_lot: int = 100
     statut: str = "success"
     erreur: str | None = None
@@ -132,8 +136,10 @@ async def executer_collecteur(
                 observes += 1
                 charge_propre = minimiser_charge_utile(element.payload)
                 charge_utile: str = json.dumps(charge_propre, ensure_ascii=False, sort_keys=True)
+                if snapshot:
+                    Bulletin.model_validate_json(charge_utile)
                 lot.append((source, element.external_id, charge_utile))
-                if len(lot) >= taille_lot:
+                if not snapshot and len(lot) >= taille_lot:
                     _, inseres = depot.inserer_elements_bruts(lot)
                     nouveaux += inseres
                     lot.clear()
@@ -146,11 +152,14 @@ async def executer_collecteur(
             "Échec de collecte : %s", erreur, extra={"collector": source, "run_id": id_run}
         )
     finally:
-        if lot:
+        if lot and not snapshot:
             _, inseres = depot.inserer_elements_bruts(lot)
             nouveaux += inseres
             lot.clear()
         with depot.transaction():
+            if snapshot and statut == "success":
+                # Ne remplacer la fenêtre qu’après validation de toutes les pages.
+                nouveaux = depot.remplacer_bulletins(source, lot)
             if statut == "success" and client.cache:
                 client.cache.valider()
             depot.terminer_execution_collecteur(
@@ -158,7 +167,7 @@ async def executer_collecteur(
                 status=statut,
                 items_seen=observes,
                 items_new=nouveaux,
-                responses=len(client.responses),
+                responses=len(client.statuts_http),
                 error=erreur,
             )
         duree = perf_counter() - debut

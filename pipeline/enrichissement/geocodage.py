@@ -142,7 +142,7 @@ class GeocodeurCommunes:
     ) -> LocalisationCommune | None:
         """Recherche le centroïde de la commune et valide le résultat au niveau L2."""
         try:
-            response = self._requete(commune_name)
+            response = self._requete(commune_name, commune_code)
             return analyser_localisation(
                 response.json(),
                 commune_code,
@@ -154,7 +154,7 @@ class GeocodeurCommunes:
         except (httpx.HTTPError, ValueError):
             return None
 
-    def _requete(self, query: str) -> Any:
+    def _requete(self, query: str, commune_code: str | None = None) -> Any:
         """Appelle le service sans archiver l'URL ou le corps de la réponse."""
         maintenant = self.fetcher.clock()
         if self._dernier_appel is not None:
@@ -164,7 +164,12 @@ class GeocodeurCommunes:
         self._dernier_appel = self.fetcher.clock()
         return self.fetcher.recuperer(
             API_URL,
-            params={"q": query, "index": "address", "limit": 1},
+            params={
+                "q": query,
+                "index": "address",
+                "limit": 1,
+                **({"type": "municipality", "citycode": commune_code} if commune_code else {}),
+            },
             conserver_reponse=False,
         )
 
@@ -265,7 +270,7 @@ def analyser_localisation(
                 continue
             if expected_department and api_department and expected_department != api_department:
                 continue
-        elif commune_code and api_commune_code != commune_code:
+        elif properties.get("type") != "municipality" or api_commune_code != commune_code:
             continue
 
         return LocalisationCommune(

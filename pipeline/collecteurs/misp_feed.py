@@ -1,134 +1,92 @@
-"""Connecteurs de manifest MISP, stockant uniquement date, source et lien."""
-
-from __future__ import annotations
+"""Comptages publics MISP par date, sans téléchargement des événements."""
 
 import re
-from collections.abc import AsyncIterator, Mapping
-from datetime import UTC, timedelta
-from email.utils import format_datetime, parsedate_to_datetime
-from typing import Any
-from urllib.parse import quote
+from collections import Counter
+from collections.abc import AsyncIterator
+from datetime import date
 
-from pipeline.collecteurs._metadata import metadonnees_publiques, objet_mapping
+from pipeline.collecteurs._metadata import objet_mapping
 from pipeline.collecteurs.base import Collecteur, ElementCollecte
 from pipeline.collecteurs.http import ClientHttpAsync
 
 URL_CIRCL = "https://www.circl.lu/doc/misp/feed-osint/"
 URL_CERT_FR = "https://misp.cert.ssi.gouv.fr/feed-misp/"
-_IDENTIFIANT_MANIFEST = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
+_UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.I)
+_PUBLIC = {"tlp:clear", "tlp:white", "pap:clear", "pap:white"}
+
+
+def _public(tags: object) -> bool:
+    """Refuse les marquages absents, contradictoires ou inconnus."""
+    if not isinstance(tags, list):
+        return False
+    clear = False
+    for tag in tags:
+        if not isinstance(tag, dict) or not isinstance(tag.get("name"), str):
+            return False
+        name = tag["name"].strip().casefold()
+        if name.startswith(("tlp", "pap")) and name not in _PUBLIC:
+            return False
+        clear |= name in {"tlp:clear", "tlp:white"}
+    return clear
 
 
 class CollecteurMispFeed(Collecteur):
-    """Lit un manifest et ses événements, sans persister le contenu des événements."""
+    """Réduit le manifeste aux statistiques autorisées avant toute persistance."""
 
     nom_source: str
     base_url: str
+    cadence_minimale_secondes = 1800
 
     async def collecter(self, client_http: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
-        """Parcourt le manifest MISP et émet uniquement les métadonnées des événements.
+        """Compte les fiches publiques par jour dans un seul manifeste.
 
         Args:
-            client_http: Client HTTP asynchrone configuré pour le flux MISP.
+            client_http: Client HTTP du collecteur.
 
         Yields:
-            Éléments collectés limités aux métadonnées publiques des événements.
+            Un total par date, sans identifiant ni attribut d'événement.
         """
-        manifest_url = f"{self.base_url}manifest.json"
-        headers = _entetes_manifest(client_http, manifest_url)
-        manifest = (await client_http.recuperer(manifest_url, headers=headers)).json()
-        identifiers = _identifiants_manifest(manifest)
-        for token in identifiers:
-            event_url = f"{self.base_url}{quote(token, safe='-_')}.json"
-            document = objet_mapping(
-                (
-                    await client_http.recuperer(
-                        event_url,
-                        headers={"Accept": "application/json", "Cache-Control": "no-store"},
-                    )
-                ).json()
-            )
-            event = objet_mapping(document.get("Event")) if document is not None else None
-            if event is None:
-                event = document
-            if event is None:
+        response = await client_http.recuperer(
+            self.base_url + "manifest.json",
+            headers={"Accept": "application/json", "Cache-Control": "no-store"},
+        )
+        manifest = objet_mapping(response.json())
+        if manifest is None or (manifest and not any(_UUID.fullmatch(k) for k in manifest)):
+            raise ValueError("Format du manifeste MISP inconnu")
+        counts: Counter[str] = Counter()
+        for key, raw in manifest.items():
+            entry = objet_mapping(raw)
+            if not _UUID.fullmatch(key) or not entry or not _public(entry.get("Tag")):
                 continue
-            event_id = event.get("id")
-            identifiant = (
-                event_id.strip()
-                if isinstance(event_id, str) and _IDENTIFIANT_MANIFEST.fullmatch(event_id)
-                else token
-            )
+            if str(entry.get("distribution", "3")) != "3":
+                continue
+            try:
+                day = date.fromisoformat(str(entry.get("date"))).isoformat()
+            except ValueError:
+                continue
+            counts[day] += 1
+        for day, count in sorted(counts.items(), reverse=True):
             yield ElementCollecte(
-                external_id=identifiant,
-                payload=metadonnees_publiques(
-                    identifiant, event.get("date"), self.nom_source, event_url
-                ),
+                external_id=day,
+                payload={
+                    "id": day,
+                    "published_at": day,
+                    "count": count,
+                    "source": self.nom_source,
+                    "url": self.base_url,
+                },
             )
 
 
 class CollecteurMispCircl(CollecteurMispFeed):
-    """Flux public CIRCL OSINT."""
+    """Statistiques publiques CIRCL OSINT."""
 
     nom_source = "MISP CIRCL OSINT"
     base_url = URL_CIRCL
-    cadence_minimale_secondes = 1800
 
 
 class CollecteurMispCertFr(CollecteurMispFeed):
-    """Flux MISP TLP:CLEAR du CERT-FR (à valider avant activation)."""
+    """Statistiques publiques du CERT-FR."""
 
     nom_source = "MISP CERT-FR TLP:CLEAR"
     base_url = URL_CERT_FR
-    cadence_minimale_secondes = 1800
-
-
-def _entetes_manifest(client: ClientHttpAsync, url: str) -> dict[str, str]:
-    """Revalide le manifest avec une marge de 24 heures sur Last-Modified."""
-    headers = {"Accept": "application/json"}
-    cache = client.cache
-    entry = cache.obtenir(url) if cache is not None else None
-    if entry is not None and entry.last_modified is not None:
-        try:
-            date_modification = parsedate_to_datetime(entry.last_modified)
-            if date_modification.tzinfo is None:
-                date_modification = date_modification.replace(tzinfo=UTC)
-            headers["If-Modified-Since"] = format_datetime(
-                date_modification - timedelta(days=1), usegmt=True
-            )
-        except (TypeError, ValueError, OverflowError):
-            # Ignore une date Last-Modified invalide pour relancer un téléchargement complet.
-            pass
-    return headers
-
-
-def _identifiants_manifest(document: object) -> list[str]:
-    """Extrait des noms de fichiers sûrs des variantes usuelles de manifest MISP."""
-    candidates: list[object] = []
-    if isinstance(document, list):
-        candidates.extend(document)
-    else:
-        mapping = objet_mapping(document)
-        if mapping is None:
-            return []
-        for key in ("files", "events", "manifest"):
-            value = mapping.get(key)
-            if isinstance(value, list):
-                candidates.extend(value)
-                break
-            if isinstance(value, Mapping):
-                candidates.extend(value.keys())
-                break
-        else:
-            candidates.extend(mapping.keys())
-
-    identifiers: list[str] = []
-    for candidate in candidates:
-        if isinstance(candidate, Mapping):
-            item: Mapping[str, Any] | None = objet_mapping(candidate)
-            candidate = item.get("uuid", item.get("id")) if item is not None else None
-        if not isinstance(candidate, str):
-            continue
-        token = candidate.removesuffix(".json")
-        if _IDENTIFIANT_MANIFEST.fullmatch(token) and token not in identifiers:
-            identifiers.append(token)
-    return identifiers

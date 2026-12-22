@@ -22,7 +22,11 @@ La commande `actualiser` enchaîne les sous-commandes `collecter`, `construire-i
 
 Seules les sources marquées `validated` dans [SOURCES.md](SOURCES.md) sont autorisées. CERT-FR et CISA KEV sont publics. `RANSOMWARE_LIVE_API_KEY` permet la collecte PRO des revendications françaises, avec une cadence minimale de 30 minutes. Ne pas redistribuer le flux original. Confirmer les conditions de publication des fichiers dérivés avec Ransomware.live avant exposition publique de ces revendications.
 
-Tant que les API de recherche d’entreprises et de géocodage IGN sont en attente, aucun rattachement automatique à une commune n’est exécuté. Seuls les centroïdes communaux de précision L2 sont cartographiés comme points. Un département connu sans point contribue à la choroplèthe. EUVD, MISP, NVD et CERT-EU restent en attente. Un compteur nul peut donc indiquer une absence de collecte.
+La recherche DINUM utilise `/search` en mode minimal. Seules les personnes morales actives et diffusibles sont admissibles. La BAN via l’IGN fournit des points communaux de précision L2. Un département connu sans point contribue à la choroplèthe. Les deux services interviennent uniquement pour une organisation à rattacher.
+
+`feed.json` ajoute `bulletins` et `stats.json` ajoute `bulletin_totals`. Le NIST NVD est consulté sans clé ou avec `NVD_API_KEY` sur sept jours, avec extraction du score CVSS du NIST lorsqu’il existe. EUVD est limité à la première page de 100 références. Les avis CERT-EU proviennent du RSS. Les deux manifestes MISP alimentent des totaux par date pour les seules fiches publiques, sans charger les événements. Le journal limite chaque source à 200 lignes. Un total absent indique une source indisponible. Voir [SOURCES.md](SOURCES.md) pour les licences et restrictions.
+
+Sur Heroku, la base est recréée à chaque reconstruction. Les cadences SQLite ne persistent donc pas entre déclencheurs. Maintenir Ransomware.live désactivé tant que la cadence de 30 minutes entre appels n’est pas garantie entre redémarrages et que la publication des données dérivées n’est pas autorisée.
 
 Chaque revendication porte la mention `claimed by` et un statut. Un recoupement entre un avis CERT-FR et une CVE du KEV ne confirme aucune attaque contre une organisation. Le journal inclut toutes les revendications exportées et les 200 dernières publications de chaque catégorie institutionnelle. Les compteurs institutionnels couvrent le catalogue local complet.
 

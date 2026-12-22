@@ -260,3 +260,16 @@ test('restaure les filtres par historique et conserve une carte mobile utilisabl
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
 });
+
+test('relie chaque filtre de veille aux seules références du flux publié', async ({page}) => {
+  const sources = ['NVD CVE API', 'CERT-EU Advisories', 'EUVD ENISA', 'MISP '];
+  const feed = await (await page.request.get('/data/feed.json')).json() as { bulletins: {source: string}[] };
+  await page.goto('/evenements/');
+  for (const [index, kind] of ['nvd', 'certeu', 'euvd', 'misp'].entries()) {
+    await page.selectOption('#events-kind', kind);
+    await expect.poll(() => new URL(page.url()).searchParams.get('vecteur')).toBe(kind);
+    const total = feed.bulletins.filter(b => b.source.startsWith(sources[index]!)).length;
+    await expect(page.locator('[data-event-row]:visible')).toHaveCount(total);
+    await expect(page.locator(`[data-kind="${kind}"]:visible`)).toHaveCount(total);
+  }
+});

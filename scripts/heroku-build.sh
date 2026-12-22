@@ -3,6 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 unset THREATMAP_REFRESH_SECRET THREATMAP_WEBHOOK_SECRET
+# Adding a personal key must not authorise public data redistribution or stop other feeds.
+if [[ ${THREATMAP_CLAIMS_APPROVED:-} != 1 ]]; then
+  unset RANSOMWARE_LIVE_API_KEY
+fi
 # Heroku-26 ships Git only in the build image. Keep the matching client for SSH.
 if [[ ${1:-} == --refresh ]]; then
   export PATH="$PWD/.runtime-bin:$PATH"
@@ -35,16 +39,12 @@ else
   revision=$(git -C "$workdir/repo" rev-parse HEAD)
   git -C "$workdir/repo" show HEAD:exclusions.json > "$workdir/exclusions.json"
   python -m pipeline.registre --file "$workdir/exclusions.json" import
-  if [[ -n ${RANSOMWARE_LIVE_API_KEY:-} && ${THREATMAP_CLAIMS_APPROVED:-} != 1 ]]; then
-    echo "Vérifier les droits de diffusion des revendications avant publication." >&2
-    exit 1
-  fi
 fi
 
 phase=pipeline
 python -m pipeline actualiser
 phase=astro
-unset THREATMAP_HMAC_KEY RANSOMWARE_LIVE_API_KEY
+unset THREATMAP_HMAC_KEY RANSOMWARE_LIVE_API_KEY NVD_API_KEY
 if [[ ${1:-} != --refresh ]]; then
   npm --prefix web ci --include=dev --no-audit --no-fund
 fi

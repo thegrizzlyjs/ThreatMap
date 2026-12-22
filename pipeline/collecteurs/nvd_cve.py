@@ -40,7 +40,7 @@ class CollecteurNvdCve(Collecteur):
         self._maintenant = maintenant
 
     async def collecter(self, client_http: ClientHttpAsync) -> AsyncIterator[ElementCollecte]:
-        """Récupère une fenêtre glissante de 120 jours avec pagination NVD.
+        """Récupère une fenêtre glissante de sept jours avec pagination NVD.
 
         Args:
             client_http: Client HTTP asynchrone utilisé pour interroger l'API NVD 2.0.
@@ -52,7 +52,7 @@ class CollecteurNvdCve(Collecteur):
             ValueError: Si la réponse JSON NVD ne respecte pas la structure attendue.
         """
         fin = self._maintenant().astimezone(UTC)
-        debut = fin - timedelta(days=120)
+        debut = fin - timedelta(days=7)
         params_base: dict[str, str | int] = {
             "pubStartDate": debut.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             "pubEndDate": fin.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
@@ -63,8 +63,8 @@ class CollecteurNvdCve(Collecteur):
             headers["apiKey"] = self._api_key
 
         start_index = 0
-        while True:
-            if start_index and not self._api_key:
+        for _ in range(10):
+            if start_index:
                 await self._sleep(6.0)
             params: dict[str, str | int] = {**params_base, "startIndex": start_index}
             response = await client_http.recuperer(URL_API, params=params, headers=headers)
@@ -84,14 +84,35 @@ class CollecteurNvdCve(Collecteur):
                 if not isinstance(identifiant, str) or _CVE_ID.fullmatch(identifiant) is None:
                     continue
                 link = f"https://nvd.nist.gov/vuln/detail/{identifiant}"
-                yield ElementCollecte(
-                    external_id=identifiant,
-                    payload=metadonnees_publiques(identifiant, cve.get("published"), "NVD", link),
+                payload = metadonnees_publiques(
+                    identifiant, cve.get("published"), self.nom_source, link
                 )
+                if "published_at" not in payload or cve.get("vulnStatus") == "Rejected":
+                    continue
+                metrics = objet_mapping(cve.get("metrics")) or {}
+                for version in ("V40", "V31", "V30"):
+                    rows = metrics.get("cvssMetric" + version)
+                    if isinstance(rows, list):
+                        for row in rows:
+                            if not isinstance(row, dict) or row.get("source") != "nvd@nist.gov":
+                                continue
+                            score = (objet_mapping(row.get("cvssData")) or {}).get("baseScore")
+                            if (
+                                isinstance(score, (float, int))
+                                and not isinstance(score, bool)
+                                and 0 <= score <= 10
+                            ):
+                                payload["cvss"] = score
+                                break
+                    if "cvss" in payload:
+                        break
+                yield ElementCollecte(external_id=identifiant, payload=payload)
 
             total = document.get("totalResults")
             if not isinstance(total, int) or start_index + len(vulnerabilities) >= total:
                 break
             if not vulnerabilities:
-                break
+                raise ValueError("Pagination NVD incomplète")
             start_index += len(vulnerabilities)
+        else:
+            raise ValueError("Pagination NVD excessive")

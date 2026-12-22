@@ -61,7 +61,10 @@ def verifier_redirection(reponse: httpx.Response) -> None:
         return
     origine = reponse.request.url
     cible = origine.join(reponse.headers["location"])
-    if "X-API-KEY" in reponse.request.headers and (origine.host, origine.port) != (
+    if any(k in reponse.request.headers for k in ("X-API-KEY", "apiKey")) and (
+        origine.host,
+        origine.port,
+    ) != (
         cible.host,
         cible.port,
     ):
@@ -591,7 +594,8 @@ class ClientHttpAsync:
                 sha256=hashlib.sha256(reponse.content).hexdigest(),
                 content_type=reponse.headers.get("content-type", ""),
             )
-            self.responses.append(recue)
+            if not sans_cache:
+                self.responses.append(recue)
             cache_reponse_autorise = (
                 "no-store" not in reponse.headers.get("cache-control", "").casefold()
             )
